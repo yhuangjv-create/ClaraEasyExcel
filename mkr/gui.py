@@ -1091,6 +1091,19 @@ class SidecarWindow(QWidget):
         self._apply_geometry()
         self._refresh_status()
 
+        # Quietly re-attach once Excel shows up.  connect() never launches
+        # Excel itself, so this only ever binds to a window the user opened.
+        self._attach_timer = QTimer(self)
+        self._attach_timer.setInterval(4000)
+        self._attach_timer.timeout.connect(self._auto_attach)
+        self._attach_timer.start()
+
+    def _auto_attach(self) -> None:
+        if not Config.get().auto_connect or self.bridge.is_connected():
+            return
+        self.bridge.connect()
+        self._refresh_status()
+
     # ---------- window chrome ----------
     def _build_window(self) -> None:
         # NOTE: no Qt.Tool here.  A tool window gets no taskbar button, so

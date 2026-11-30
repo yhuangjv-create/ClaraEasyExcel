@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.3.11-blue)
+![Version](https://img.shields.io/badge/version-1.3.12-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -59,7 +59,7 @@ stable for a decade — we rely on that.
 
 ## Features
 
-### Formula engine (v1.3.11 — 5 core formulas)
+### Formula engine (v1.3.12 — 5 core formulas)
 
 Every formula ships with a complete **guide → write → diagnose** pipeline:
 
@@ -195,7 +195,22 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.3.11 (2026-11-27)
+### Latest — v1.3.12 (2026-11-30)
+
+- **The app no longer opens Excel by itself.**  `connect()` used to retry for
+  8 s and then `Dispatch` a new visible Excel with a blank workbook when no
+  window was found — so on a cold start the helper could pop up an empty
+  workbook just before the user's own Excel appeared.  Starting the sidecar now
+  only *attaches* to Excel that is already running; if none is found the status
+  line reads “Excel not running — please open Excel first”, and the window
+  quietly retries attaching every 4 s (respecting `auto_connect`).
+- The retry loop is down from 8 × 1 s to 3 × 0.2 s, so a cold start no longer
+  freezes the UI for seconds.
+- `_we_started_it` / the `Quit()` branch in `co_uninit()` are gone: the app
+  never owns an Excel instance, so it never closes one.
+- New test `tests/test_bridge_no_spawn.py` asserts `Dispatch` is never called.
+
+### v1.3.11 (2026-11-27)
 
 - **No more green in the status gradient.**  The cool end was an icy cyan
   (`#8BE9FD`), whose green channel dominates once it blends into white or into

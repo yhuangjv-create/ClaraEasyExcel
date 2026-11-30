@@ -13,9 +13,11 @@ Connection strategy (deterministic, no guesswork):
     (left over from older builds that used Dispatch) would otherwise hijack
     every write: its ActiveCell is A1, which is exactly the “it says it wrote
     to A1 but nothing appeared in my file” bug.
-  * We never Dispatch while any Excel window exists.  Only when Excel is not
-    running at all do we start a visible instance and mark _we_started_it, so
-    the workbook we create is the one we write into and the one we close.
+  * We never Dispatch while any Excel window exists.  In fact we never start
+    Excel at all: launching the sidecar must not pop up a blank workbook, and a
+    fresh blank instance would also steal the write target.  When no Excel is
+    running `connect()` simply reports "excel_not_running" and the window keeps
+    retrying in the background until the user opens Excel.
 
 _rebind() policy (called before every read/write):
   * Keep the proxy pinned to the same Excel window, so the ActiveCell read and
@@ -25,7 +27,7 @@ _rebind() policy (called before every read/write):
 
 CoInitialize / CoUninitialize:
   * Called ONCE at app start (co_init) and ONCE at app shutdown (co_uninit),
-    both on the GUI thread.  Only co_uninit calls Quit() if _we_started_it.
+    both on the GUI thread.  We never own Excel, so co_uninit never Quits it.
 """
 from __future__ import annotations
 
@@ -107,7 +109,6 @@ class ExcelComBridge:
         self._excel: Any = None
         self._hwnd: int | None = None  # main window of the Excel we are bound to
         self._co_inited = False
-        self._we_started_it = False
 
     # ---------- apartment ----------
     def co_init(self) -> None:
@@ -117,14 +118,8 @@ class ExcelComBridge:
 
     def co_uninit(self) -> None:
         if pythoncom is not None and self._co_inited:
-            # We created this Excel → safe to quit
-            if self._we_started_it and self._excel is not None:
-                try:
-                    self._excel.Quit()
-                except Exception:
-                    pass
+            # The user owns every Excel instance we attach to → never Quit().
             self._excel = None
-            self._we_started_it = False
             pythoncom.CoUninitialize()
             self._co_inited = False
 
@@ -220,7 +215,7 @@ class ExcelComBridge:
             if not raw:
                 return None
             unk = pythoncom.ObjectFromAddress(raw, pythoncom.IID_IDispatch)
-            return win32com.client.dynamic.Dispatch(unk).Application
+            return win32com.client.dynamic.Dispatch(unk).Application  # wraps an existing object
         except Exception:
             return None
 
@@ -256,7 +251,6 @@ class ExcelComBridge:
                 continue
             self._excel = app
             self._hwnd = hwnd
-            self._we_started_it = False
             return True
 
         # Nothing but unsaved blank workbooks → use the first one.
@@ -271,7 +265,6 @@ class ExcelComBridge:
                 continue
             self._excel = app
             self._hwnd = hwnd
-            self._we_started_it = False
             return True
 
         # Fallback: the instance registered itself in the COM ROT.  Only trust
@@ -283,7 +276,6 @@ class ExcelComBridge:
             if hwnd in windows and app.ActiveWorkbook is not None:
                 self._excel = app
                 self._hwnd = hwnd
-                self._we_started_it = False
                 return True
         except Exception:
             pass
@@ -306,25 +298,18 @@ class ExcelComBridge:
         #    second instance while Excel is running: a fresh blank workbook
         #    has its ActiveCell in A1, which is exactly the “says it wrote to
         #    A1 but nothing appeared in my file” bug.
-        for _ in range(8):
+        for attempt in range(3):
             if self._try_attach():
                 return {"ok": True, "data": self.workbook_name()}
-            time.sleep(1.0)
+            if attempt < 2:
+                time.sleep(0.2)  # ride out an Excel that is still starting
 
-        # 2) Excel really is not running → start one so the user can work.
+        # 2) No Excel window → never launch one ourselves.  Starting the
+        #    sidecar used to pop up a blank Excel (visible on a cold start,
+        #    because the attach retries finished before the user's Excel
+        #    appeared).  The window retries attaching every few seconds instead.
         if not self._excel_hwnds():
-            try:
-                app = win32com.client.Dispatch("Excel.Application")
-                app.Visible = True
-                app.Workbooks.Add()
-                self._excel = app
-                self._hwnd = int(app.Hwnd)
-                self._we_started_it = True
-                return {"ok": True, "data": self.workbook_name()}
-            except Exception as exc:
-                self._excel = None
-                self._we_started_it = False
-                return {"ok": False, "error": str(exc)}
+            return {"ok": False, "error": "excel_not_running"}
 
         # 3) Excel is up but unreachable (modal dialog, protected view, …).
         #    Say so instead of silently writing into some other workbook.
@@ -338,7 +323,6 @@ class ExcelComBridge:
         except Exception:
             self._excel = None
             self._hwnd = None
-            self._we_started_it = False
             return False
 
     # ---------- _rebind: called before every COM access ----------

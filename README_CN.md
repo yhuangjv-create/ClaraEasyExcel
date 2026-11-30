@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.3.11-blue)
+![版本](https://img.shields.io/badge/version-1.3.12-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -58,7 +58,7 @@ Excel 新手快速编写常用内部公式和（规划中）VBA 宏：
 
 ## 功能特性
 
-### 公式引擎（v1.3.11 — 5 个核心公式）
+### 公式引擎（v1.3.12 — 5 个核心公式）
 
 每个公式都自带完整的 **引导 → 生成 → 诊断** 流水线：
 
@@ -191,7 +191,19 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.3.11（2026-11-27）
+### 最新 — v1.3.12（2026-11-30）
+
+- **软件不再自行启动 Excel。** `connect()` 原本会重试 8 秒，仍找不到窗口时就用
+  `Dispatch` 新建一个可见的 Excel 并加一个空白工作簿——冷启动时用户自己的 Excel
+  稍晚出现，就会看到多出来的空白 Excel。现在启动软件只"附着"到已打开的 Excel；
+  找不到时状态栏显示"Excel 未运行 — 请先打开 Excel 文件"，窗口每 4 秒静默重试
+  （遵守 `auto_connect` 设置）。
+- 重试由 8 次 × 1 秒改为 3 次 × 0.2 秒，冷启动不再卡住界面数秒。
+- 删除 `_we_started_it` 及 `co_uninit()` 里的 `Quit()` 分支：软件从不拥有 Excel
+  实例，也就绝不会关闭用户的 Excel。
+- 新增测试 `tests/test_bridge_no_spawn.py`，断言 `Dispatch` 永远不会被调用。
+
+### v1.3.11（2026-11-27）
 
 - **状态栏渐变里不再出现绿色。** 原来的冷端是冰青色 `#8BE9FD`，它与白色或紫色背景
   混合时绿通道会占上风，看起来发绿。现在改为金黄 `#FFD479` → 白 → 蓝紫 `#9DB8FF`，
