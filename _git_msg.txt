@@ -1,4 +1,6 @@
-v1.3.16: single-click to open formula wizard
+v1.3.17: wizard body scrolls, tips never hidden
 
-Changed Home card list signal from itemDoubleClicked to itemClicked so
-one tap launches the formula wizard instead of requiring a double-click.
+Wrapped the Wizard step body (title -> tips) in a QScrollArea so the
+tips / hint labels at the bottom stay scrollable when the window is too
+small to show them all. Bottom button row (Cancel / Back / Next) stays
+pinned outside the scroll area, always visible.

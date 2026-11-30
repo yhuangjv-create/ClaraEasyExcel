@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.3.16-blue)
+![版本](https://img.shields.io/badge/version-1.3.17-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -191,7 +191,11 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.3.16（2026-11-30）
+### 最新 — v1.3.17（2026-11-30）
+
+- **向导步骤内容区现在支持滚动。** 每个向导步骤底部的注意事项（tips）和提示在窗口较小时会被压缩看不见——因为底部按钮行占满了剩余空间。现在步骤主体（标题 → tips）放进 `QScrollArea`，底部按钮行固定在窗口底下，窗口太小时可以滚动查看 tips。
+
+### v1.3.16（2026-11-30）
 
 - **首页公式卡片单击即可启动向导。** 原来公式列表用的是 `itemDoubleClicked` 信号，需要双击才会打开。改为 `itemClicked`，现在单击卡片就能进入向导。
 

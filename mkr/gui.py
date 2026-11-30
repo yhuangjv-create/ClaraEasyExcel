@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -486,8 +487,21 @@ class WizardScreen(QWidget):
         self._build_ui()
 
     def _build_ui(self) -> None:
-        v = QVBoxLayout(self)
-        v.setContentsMargins(10, 6, 10, 7)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(10, 6, 10, 7)
+        outer.setSpacing(4)
+
+        # Scroll area holds everything except the bottom button row, so the
+        # tips / hints area can scroll when the window is too small to show
+        # them all at once.  The button row stays pinned to the bottom.
+        self._scroll = QScrollArea()
+        self._scroll.setWidgetResizable(True)
+        self._scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+
+        scroll_host = QWidget()
+        v = QVBoxLayout(scroll_host)
+        v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(4)
 
         self.step_title = QLabel()
@@ -545,7 +559,10 @@ class WizardScreen(QWidget):
 
         v.addStretch(1)
 
-        # bottom buttons
+        self._scroll.setWidget(scroll_host)
+        outer.addWidget(self._scroll, stretch=1)
+
+        # bottom buttons (outside scroll area → always visible)
         bottom = QHBoxLayout()
         self.btn_cancel = QPushButton()
         self.btn_cancel.setStyleSheet(Style.BTN_GHOST)
@@ -559,7 +576,7 @@ class WizardScreen(QWidget):
         self.btn_next = QPushButton()
         self.btn_next.setStyleSheet(Style.BTN)
         bottom.addWidget(self.btn_next)
-        v.addLayout(bottom)
+        outer.addLayout(bottom)
 
     # ---------- wizard flow ----------
     def start(self, formula_name: str) -> None:

@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.3.16-blue)
+![Version](https://img.shields.io/badge/version-1.3.17-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -195,7 +195,16 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.3.16 (2026-11-30)
+### Latest — v1.3.17 (2026-11-30)
+
+- **Wizard step body now scrolls when the window is too small.**  The tips
+  section and hint labels at the bottom of each wizard step were getting
+  compressed out of view because the bottom button row claimed all the
+  remaining space.  The step body (title → tips) now lives inside a
+  `QScrollArea` while the button row stays pinned to the bottom, so on a
+  compact window the user can scroll the tips into view.
+
+### v1.3.16 (2026-11-30)
 
 - **Home formula cards now open with a single click.**  The card list used
   `itemDoubleClicked`, so users had to double-tap to launch the wizard.
