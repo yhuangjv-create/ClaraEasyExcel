@@ -478,6 +478,7 @@ class WizardScreen(QWidget):
         self._pick_ticks = 0
         self._pick_pressed = False            # left button seen down since enter
         self._pick_click_done = False         # a full click (down→up) completed
+        self._pick_saw_change = False         # has sig != base["ref"] been seen
         self._pick_minimized = False  # did we minimise the window for pick mode?
         self._pick_timer = QTimer(self)
         self._pick_timer.setInterval(200)  # 200 ms → a click is captured in ~400 ms
@@ -731,6 +732,7 @@ class WizardScreen(QWidget):
         self._pick_ticks = 0
         self._pick_pressed = False
         self._pick_click_done = False
+        self._pick_saw_change = False
         self._update_pick_buttons()
         self.warn_label.setText(tr("pick_mode_active", lang=lang))
         # Get the sidecar out of the way so Excel receives the click cleanly.
@@ -768,16 +770,20 @@ class WizardScreen(QWidget):
     def _poll_pick(self) -> None:
         """QTimer tick: capture the selection once the user has finished choosing.
 
-        Three guards, learned from real use:
-          * **button must be up** — a column-header drag from B to D pauses on
-            B:B long enough for a poll to fire; confirming there froze the
-            range at one column, and popping the window up mid-drag aborted
-            the drag altogether;
-          * **address stable across two polls** — a click confirms in ~400 ms;
-          * **worksheet must not change** — clicking another sheet tab is
-            navigation, not a pick.  Confirming on it was why “pick a range on
-            Sheet2” was impossible: the moment Sheet2 was activated its A1 was
-            captured and the window jumped back.
+        Guards (learned from real use):
+          * **button must be up** — dragging from B to D pauses on B:B long enough
+            for a poll to fire; confirming there freezes one column and popping
+            the window mid-drag aborts the drag altogether.
+          * **address stable across two polls** — a click confirms in ~400 ms.
+          * **worksheet switch is navigation, never a pick** — clicking another
+            tab re-baselines the selection.  Rebasing also resets
+            _pick_pressed so a “click done” that originated from the tab-click
+            cannot leak into the new sheet and confirm A1 by accident.
+          * **click-done alone never confirms** — the old `sig != base["ref"]
+            or _pick_click_done` treated every down→up as a pick, including
+            the one that follows a sheet switch (Excel auto-selects A1).
+            A click now only confirms if we also saw the address genuinely
+            diverge from the baseline at least once (_pick_saw_change).
         """
         lang = Config.get().lang
         if not self.isVisible():
@@ -785,9 +791,6 @@ class WizardScreen(QWidget):
             return
         self._pick_ticks += 1
         if self._pick_ticks > 150:  # 150 * 200 ms = 30 s
-            # Timed out: pop the window back but STAY in pick mode, so the
-            # user can click “Read selected cell” to use whatever is currently
-            # selected (covers the “pick the cell that was already active” case).
             self._pick_timer.stop()
             self._restore_window()
             self._pick_awaiting = True
@@ -810,15 +813,19 @@ class WizardScreen(QWidget):
         sig = snap["ref"]
         base = self._pick_base
         if base is None:
-            # No baseline yet (Excel had no active cell at entry).
             self._pick_base = snap
             self._pick_last = sig
             return
         if snap["sheet"] != base["sheet"]:
-            # Worksheet switch → navigation.  Re-baseline, never confirm.
+            # Worksheet switch → navigation.  Re-baseline AND discard any
+            # in-flight press / click-done — otherwise the down→up on the
+            # tab itself would confirm whatever cell Excel auto-selected
+            # (typically A1) on the new sheet.
             self._pick_base = snap
             self._pick_last = sig
+            self._pick_pressed = False
             self._pick_click_done = False
+            self._pick_saw_change = False
             return
         if down:
             self._pick_last = sig  # mid-drag: wait for the button to come up
@@ -826,10 +833,20 @@ class WizardScreen(QWidget):
         if sig != self._pick_last:
             self._pick_last = sig  # changed this tick → require one stable poll
             return
-        # Same sheet, stable, button released.  Confirm a new address, or an
-        # explicit re-click of the cell that was already selected.
-        if sig != base["ref"] or self._pick_click_done:
+
+        # Reached here: same sheet, button up, address stable.
+        if sig != base["ref"]:
+            # The user actually picked a different cell/range → confirm.
             self._apply_pick(sig)
+        elif self._pick_click_done and self._pick_saw_change:
+            # Clicked a cell that equals the baseline after moving elsewhere
+            # first → counts as an explicit re-pick.
+            self._apply_pick(sig)
+
+        # Update "saw change" flag after the comparison above, so that
+        # a freshly rebased snap that matches base does NOT count as change.
+        if sig != base["ref"]:
+            self._pick_saw_change = True
 
     def _apply_pick(self, addr: str) -> None:
         self.cancel_pick()  # stops the timer and restores the window
@@ -847,6 +864,7 @@ class WizardScreen(QWidget):
         self._pick_ticks = 0
         self._pick_pressed = False
         self._pick_click_done = False
+        self._pick_saw_change = False
         self._update_pick_buttons()
 
     def _update_pick_buttons(self) -> None:

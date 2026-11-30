@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.3.12-blue)
+![版本](https://img.shields.io/badge/version-1.3.13-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -58,7 +58,7 @@ Excel 新手快速编写常用内部公式和（规划中）VBA 宏：
 
 ## 功能特性
 
-### 公式引擎（v1.3.12 — 5 个核心公式）
+### 公式引擎（v1.3.13 — 5 个核心公式）
 
 每个公式都自带完整的 **引导 → 生成 → 诊断** 流水线：
 
@@ -191,7 +191,20 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.3.12（2026-11-30）
+### 最新 — v1.3.13（2026-11-30）
+
+- **点击 Sheet 标签不再自动确认 `A1`。** 取数轮询原来有两处问题：(1) 切 sheet 时
+  rebased 了 `_pick_click_done` 但没 rebased `_pick_pressed`，所以点标签本身的
+  down→up 会泄漏到新 sheet 的轮询窗口里；(2) 确认条件 `sig != base["ref"] or
+  _pick_click_done` 把所有 down→up 都当成一次取数，包括点 Sheet 标签那次
+  —— 这就是为什么切 Sheet2 后 Excel 自动选中的 `Sheet2!A1` 被直接填入、窗口
+  弹回。现在 rebased 同时清空 `_pick_pressed` 和 `_pick_saw_change`，确认条件
+  改为要求地址必须真正偏离基准（`sig != base["ref"]`）；先选别处再点回同格的
+  重选场景通过 `_pick_click_done and _pick_saw_change` 保留。新增回归测试
+  `tests/test_pick_flow.py::test_switch_sheet_then_drag_BD_confirms_only_BD`，
+  完整模拟"国开行转账明细.xlsx 第 2 步"的用户操作路径。
+
+### v1.3.12（2026-11-30）
 
 - **软件不再自行启动 Excel。** `connect()` 原本会重试 8 秒，仍找不到窗口时就用
   `Dispatch` 新建一个可见的 Excel 并加一个空白工作簿——冷启动时用户自己的 Excel

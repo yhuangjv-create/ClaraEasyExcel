@@ -83,11 +83,19 @@ def test_switching_worksheet_is_not_a_pick(app, mouse):
     wizard = win.wizard
     assert wizard._pick_awaiting is True
 
-    # user clicks the Sheet2 tab: the new sheet's active cell is A1
+    # user clicks the Sheet2 tab: down → sheet changes to Sheet2 (A1) → up
+    mouse["down"] = True
+    bridge.set("Sheet2", "A1")
+    for _ in range(2):
+        wizard._poll_pick()
+    mouse["down"] = False
     bridge.set("Sheet2", "A1")
     for _ in range(4):
         wizard._poll_pick()
-    assert wizard._pick_awaiting is True, "sheet switch must not confirm the pick"
+    assert wizard._pick_awaiting is True, (
+        "a sheet switch (plus its down→up) must not confirm the pick; "
+        "Excel auto-selects A1 on the new sheet"
+    )
     assert wizard.input_line.text() != "Sheet2!A1"
 
     wizard.cancel_pick()
@@ -136,3 +144,41 @@ def test_manual_read_uses_sheet_qualified_ref(app, mouse):
     wizard._pick_from_excel("range")   # second click = manual read
     assert wizard.input_line.text() == "Sheet2!B:D"
     assert wizard._pick_awaiting is False
+
+
+def test_switch_sheet_then_drag_BD_confirms_only_BD(app, mouse):
+    """The exact user scenario for 国开行转账明细.xlsx step 2.
+
+    Enter pick mode from Sheet1 → click Sheet2 tab (down→up, Excel auto-A1) →
+    drag B→D columns → release → confirm only Sheet2!B:D, not Sheet2!A1.
+    """
+    bridge = PickBridge()
+    win = _make_window(app, bridge)
+    wizard = win.wizard
+
+    # Step 1: click Sheet2 tab — this is a genuine down→up with a sheet change
+    mouse["down"] = True
+    bridge.set("Sheet2", "A1")
+    wizard._poll_pick()  # still down, sheet already flipped
+    mouse["down"] = False
+    for _ in range(3):
+        wizard._poll_pick()
+    assert wizard._pick_awaiting is True, "sheet switch must not confirm"
+
+    # Step 2: drag column headers B → D
+    mouse["down"] = True
+    for addr in ("B:B", "B:C", "B:C", "B:D", "B:D"):
+        bridge.set("Sheet2", addr)
+        wizard._poll_pick()
+        assert wizard._pick_awaiting is True, "mid-drag must not confirm"
+
+    # Step 3: release → stable → confirm
+    mouse["down"] = False
+    for _ in range(3):
+        wizard._poll_pick()
+    for _ in range(3):
+        app.processEvents()
+
+    assert wizard._pick_awaiting is False
+    assert wizard.input_line.text() == "Sheet2!B:D"
+    assert win.isMinimized() is False

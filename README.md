@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.3.12-blue)
+![Version](https://img.shields.io/badge/version-1.3.13-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -59,7 +59,7 @@ stable for a decade — we rely on that.
 
 ## Features
 
-### Formula engine (v1.3.12 — 5 core formulas)
+### Formula engine (v1.3.13 — 5 core formulas)
 
 Every formula ships with a complete **guide → write → diagnose** pipeline:
 
@@ -195,7 +195,23 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.3.12 (2026-11-30)
+### Latest — v1.3.13 (2026-11-30)
+
+- **Clicking a sheet tab no longer auto-confirms `A1`.**  The live pick poll had
+  a two-part bug: (1) rebasing on a worksheet switch reset `_pick_click_done`
+  but not `_pick_pressed`, so the down→up from clicking the tab itself leaked
+  into the new sheet's poll window; (2) the confirm condition `sig !=
+  base["ref"] or _pick_click_done` treated every down→up as a pick, including
+  the tab click — which is why `Sheet2!A1` (Excel's auto-selected cell on the
+  new sheet) was filled in and the window popped back up.  Rebasing now also
+  clears `_pick_pressed` and `_pick_saw_change`, and the confirm condition
+  requires the address to genuinely diverge from the baseline (`sig !=
+  base["ref"]`).  A re-pick of the *same* address after moving elsewhere first
+  still works via `_pick_click_done and _pick_saw_change`.  New regression
+  `tests/test_pick_flow.py::test_switch_sheet_then_drag_BD_confirms_only_BD`
+  simulates the exact user scenario on 国开行转账明细.xlsx step 2.
+
+### v1.3.12 (2026-11-30)
 
 - **The app no longer opens Excel by itself.**  `connect()` used to retry for
   8 s and then `Dispatch` a new visible Excel with a blank workbook when no
