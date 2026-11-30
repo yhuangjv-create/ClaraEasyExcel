@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.3.13-blue)
+![Version](https://img.shields.io/badge/version-1.3.14-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -195,7 +195,22 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.3.13 (2026-11-30)
+### Latest — v1.3.14 (2026-11-30)
+
+- **Picking a range that matches the baseline now auto-confirms.**  v1.3.13
+  added `_pick_saw_change` to the confirm guard so a sheet-tab click could not
+  leak through — but the flip side was that if the user entered pick mode
+  *already on* their target range (or landed on the rebase address after a
+  sheet switch and clicked it), `sig == base["ref"]` forever and
+  `_pick_saw_change` was never set, so the poll waited the full 30 s timeout
+  instead of auto-confirming on click release.  The confirm condition is now
+  simply `sig != base["ref"] or click_done`, backed by a new `_pick_ignore_up`
+  flag that suppresses exactly one down→up when the tab click's press
+  crossed a rebase boundary.  New regressions cover (a) entering pick mode
+  already on the target range, (b) switching sheets then clicking the auto-
+  selected cell, and (c) the original tab-click-must-not-confirm case.
+
+### v1.3.13 (2026-11-30)
 
 - **Clicking a sheet tab no longer auto-confirms `A1`.**  The live pick poll had
   a two-part bug: (1) rebasing on a worksheet switch reset `_pick_click_done`

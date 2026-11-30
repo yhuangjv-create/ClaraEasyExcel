@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.3.13-blue)
+![版本](https://img.shields.io/badge/version-1.3.14-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -191,7 +191,19 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.3.13（2026-11-30）
+### 最新 — v1.3.14（2026-11-30）
+
+- **选和基准地址相同的区域现在可以自动确认了。** v1.3.13 加了
+  `_pick_saw_change` 作为确认保护，防止点 Sheet 标签时 down→up 泄漏——但副作用
+  是：如果用户进入取数模式时选中的恰好就是目标区域，或者切 Sheet 后 rebase 的
+  地址正好就是要选的格，`sig` 永远等于 `base["ref"]`，`_pick_saw_change` 永远不
+  会被设置，轮询就会一直等 30 秒超时而不是松开鼠标立即确认。现在确认条件简化为
+  `sig != base["ref"] or click_done`，配合新的 `_pick_ignore_up` 标志——当标签点击
+  的按下跨越了 rebase 边界时，抑制紧接着的那一次 down→up，既保证"主动 click 即
+  确认"，又不放松"Tab click 不确认"。新增回归覆盖：(a) 进入时已选中目标区域，
+  (b) 切 Sheet 后点击自动选中的格，(c) 原有的 Tab click 不得确认场景。
+
+### v1.3.13（2026-11-30）
 
 - **点击 Sheet 标签不再自动确认 `A1`。** 取数轮询原来有两处问题：(1) 切 sheet 时
   rebased 了 `_pick_click_done` 但没 rebased `_pick_pressed`，所以点标签本身的

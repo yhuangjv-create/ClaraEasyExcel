@@ -478,7 +478,7 @@ class WizardScreen(QWidget):
         self._pick_ticks = 0
         self._pick_pressed = False            # left button seen down since enter
         self._pick_click_done = False         # a full click (down→up) completed
-        self._pick_saw_change = False         # has sig != base["ref"] been seen
+        self._pick_ignore_up = False          # up from a down that crossed a rebase
         self._pick_minimized = False  # did we minimise the window for pick mode?
         self._pick_timer = QTimer(self)
         self._pick_timer.setInterval(200)  # 200 ms → a click is captured in ~400 ms
@@ -732,7 +732,7 @@ class WizardScreen(QWidget):
         self._pick_ticks = 0
         self._pick_pressed = False
         self._pick_click_done = False
-        self._pick_saw_change = False
+        self._pick_ignore_up = False
         self._update_pick_buttons()
         self.warn_label.setText(tr("pick_mode_active", lang=lang))
         # Get the sidecar out of the way so Excel receives the click cleanly.
@@ -779,11 +779,10 @@ class WizardScreen(QWidget):
             tab re-baselines the selection.  Rebasing also resets
             _pick_pressed so a “click done” that originated from the tab-click
             cannot leak into the new sheet and confirm A1 by accident.
-          * **click-done alone never confirms** — the old `sig != base["ref"]
-            or _pick_click_done` treated every down→up as a pick, including
-            the one that follows a sheet switch (Excel auto-selects A1).
-            A click now only confirms if we also saw the address genuinely
-            diverge from the baseline at least once (_pick_saw_change).
+          * **click-done confirms** — a full down→up after the sheet is
+            stable always means “I want whatever is selected right now”.
+            Rebase clears click_done so tab-click down→up on a new sheet
+            cannot leak through and confirm Excel's auto-A1.
         """
         lang = Config.get().lang
         if not self.isVisible():
@@ -804,9 +803,20 @@ class WizardScreen(QWidget):
         down = _left_button_down()
         if down:
             self._pick_pressed = True
-        elif self._pick_pressed:
-            self._pick_pressed = False
-            self._pick_click_done = True
+        else:
+            if self._pick_pressed:
+                # A real up event — was this press started before a rebase?
+                self._pick_pressed = False
+                if self._pick_ignore_up:
+                    self._pick_ignore_up = False
+                    # tab-click up → suppress click_done
+                else:
+                    self._pick_click_done = True
+            else:
+                # No up event (pressed was already False).  If a tab down
+                # crossed a rebase but its up has already passed without a
+                # press being armed, the ignore flag has done its job.
+                self._pick_ignore_up = False
 
         if snap is None:
             return
@@ -820,12 +830,16 @@ class WizardScreen(QWidget):
             # Worksheet switch → navigation.  Re-baseline AND discard any
             # in-flight press / click-done — otherwise the down→up on the
             # tab itself would confirm whatever cell Excel auto-selected
-            # (typically A1) on the new sheet.
+            # (typically A1) on the new sheet.  When the rebase happens
+            # while the button is still held down, the subsequent up must
+            # also be suppressed (_pick_ignore_up) — that up belongs to
+            # the tab click, not to the user choosing a range on the new
+            # sheet.
             self._pick_base = snap
             self._pick_last = sig
             self._pick_pressed = False
             self._pick_click_done = False
-            self._pick_saw_change = False
+            self._pick_ignore_up = bool(down)
             return
         if down:
             self._pick_last = sig  # mid-drag: wait for the button to come up
@@ -835,18 +849,16 @@ class WizardScreen(QWidget):
             return
 
         # Reached here: same sheet, button up, address stable.
-        if sig != base["ref"]:
-            # The user actually picked a different cell/range → confirm.
+        # Both paths confirm:
+        #   (a) sig differs from base → user picked a new range
+        #   (b) click_done is True   → user actively clicked/repicked the
+        #       current selection (even if it equals base — they entered
+        #       pick mode already on that range, or switched sheets and
+        #       clicked the rebase cell).  Rebase already cleared
+        #       click_done so tab-click down→up on the new sheet cannot
+        #       leak through.
+        if sig != base["ref"] or self._pick_click_done:
             self._apply_pick(sig)
-        elif self._pick_click_done and self._pick_saw_change:
-            # Clicked a cell that equals the baseline after moving elsewhere
-            # first → counts as an explicit re-pick.
-            self._apply_pick(sig)
-
-        # Update "saw change" flag after the comparison above, so that
-        # a freshly rebased snap that matches base does NOT count as change.
-        if sig != base["ref"]:
-            self._pick_saw_change = True
 
     def _apply_pick(self, addr: str) -> None:
         self.cancel_pick()  # stops the timer and restores the window
@@ -864,7 +876,7 @@ class WizardScreen(QWidget):
         self._pick_ticks = 0
         self._pick_pressed = False
         self._pick_click_done = False
-        self._pick_saw_change = False
+        self._pick_ignore_up = False
         self._update_pick_buttons()
 
     def _update_pick_buttons(self) -> None:
