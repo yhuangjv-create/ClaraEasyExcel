@@ -1,0 +1,6 @@
+v1.3.15: wizard last step button says "Next" not "Write"
+
+The Wizard final step button wrongly showed Preview's "Write to active
+cell" label even though clicking it only jumps to the Preview page
+(Preview has its own write button). Every Wizard step now uses the
+consistent "Next" button label.

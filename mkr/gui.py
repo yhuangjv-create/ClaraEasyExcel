@@ -623,12 +623,12 @@ class WizardScreen(QWidget):
         # prev button only when not on first
         self.btn_prev.setEnabled(self.current > 0)
 
-        # next button label: "完成" on last step
+        # next button label: "下一步" on every step (last step emits
+        # next_ready → preview page, Preview has the actual write button)
+        self.btn_next.setText(tr("wizard_next", lang=lang))
         if self.current == total - 1:
-            self.btn_next.setText(f"✓ {tr('wizard_write', lang=lang)}")
             self._connect_next(self._on_done)
         else:
-            self.btn_next.setText(tr("wizard_next", lang=lang))
             self._connect_next(self._on_next)
 
         self._refresh_static_texts()

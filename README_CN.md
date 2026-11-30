@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.3.14-blue)
+![版本](https://img.shields.io/badge/version-1.3.15-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -191,7 +191,11 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.3.14（2026-11-30）
+### 最新 — v1.3.15（2026-11-30）
+
+- **向导最后一步按钮文字改为"下一步"。** 向导最后一步（如 VLOOKUP 4/4）的右下角按钮之前显示的是预览页的"写入活动单元格"，但点击后实际上是跳到预览页（预览页另有自己的写入按钮）。现在向导每一步的下一步按钮统一显示"下一步 →"。
+
+### v1.3.14（2026-11-30）
 
 - **选和基准地址相同的区域现在可以自动确认了。** v1.3.13 加了
   `_pick_saw_change` 作为确认保护，防止点 Sheet 标签时 down→up 泄漏——但副作用

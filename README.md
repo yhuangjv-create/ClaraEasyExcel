@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.3.14-blue)
+![Version](https://img.shields.io/badge/version-1.3.15-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -195,7 +195,15 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.3.14 (2026-11-30)
+### Latest — v1.3.15 (2026-11-30)
+
+- **Wizard last step button now says "Next →" instead of "Write to active
+  cell".**  The Wizard's final step button used the Preview page's label
+  even though clicking it jumped to the Preview page (which has its own
+  write button).  Every Wizard step now consistently shows "Next →" as
+  the next-step button.
+
+### v1.3.14 (2026-11-30)
 
 - **Picking a range that matches the baseline now auto-confirms.**  v1.3.13
   added `_pick_saw_change` to the confirm guard so a sheet-tab click could not
