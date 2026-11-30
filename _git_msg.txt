@@ -1,6 +1,4 @@
-v1.3.15: wizard last step button says "Next" not "Write"
+v1.3.16: single-click to open formula wizard
 
-The Wizard final step button wrongly showed Preview's "Write to active
-cell" label even though clicking it only jumps to the Preview page
-(Preview has its own write button). Every Wizard step now uses the
-consistent "Next" button label.
+Changed Home card list signal from itemDoubleClicked to itemClicked so
+one tap launches the formula wizard instead of requiring a double-click.

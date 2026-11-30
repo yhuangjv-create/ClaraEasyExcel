@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.3.15-blue)
+![Version](https://img.shields.io/badge/version-1.3.16-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -195,7 +195,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.3.15 (2026-11-30)
+### Latest — v1.3.16 (2026-11-30)
+
+- **Home formula cards now open with a single click.**  The card list used
+  `itemDoubleClicked`, so users had to double-tap to launch the wizard.
+  Switched to `itemClicked` — one tap opens the formula wizard.
+
+### v1.3.15 (2026-11-30)
 
 - **Wizard last step button now says "Next →" instead of "Write to active
   cell".**  The Wizard's final step button used the Preview page's label

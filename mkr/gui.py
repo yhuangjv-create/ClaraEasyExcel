@@ -303,7 +303,7 @@ class HomeScreen(QWidget):
         self.list_widget.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
-        self.list_widget.itemDoubleClicked.connect(self._on_card_clicked)
+        self.list_widget.itemClicked.connect(self._on_card_clicked)
         v.addWidget(self.list_widget, stretch=1)
 
     # ---------- runtime text refresh ----------

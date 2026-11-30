@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.3.15-blue)
+![版本](https://img.shields.io/badge/version-1.3.16-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -191,7 +191,11 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.3.15（2026-11-30）
+### 最新 — v1.3.16（2026-11-30）
+
+- **首页公式卡片单击即可启动向导。** 原来公式列表用的是 `itemDoubleClicked` 信号，需要双击才会打开。改为 `itemClicked`，现在单击卡片就能进入向导。
+
+### v1.3.15（2026-11-30）
 
 - **向导最后一步按钮文字改为"下一步"。** 向导最后一步（如 VLOOKUP 4/4）的右下角按钮之前显示的是预览页的"写入活动单元格"，但点击后实际上是跳到预览页（预览页另有自己的写入按钮）。现在向导每一步的下一步按钮统一显示"下一步 →"。
 
