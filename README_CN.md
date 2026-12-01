@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.3.19-blue)
+![版本](https://img.shields.io/badge/version-1.4.0-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -64,11 +64,11 @@ Excel 新手快速编写常用内部公式和（规划中）VBA 宏：
 
 | 公式 | 意图关键词（示例） | 向导步数 | 诊断覆盖 |
 |------|-------------------|----------|---------|
-| **VLOOKUP** | 匹配、查找、对应、vlookup | 4 步（查找值 / 查找表 / 返回列 / 匹配方式） | `#N/A` / `#REF!` / `#VALUE!` → 拼写 / 通配符 / IFERROR 套层 |
-| **SUMIF** | 求和、汇总、条件求和 | 3 步（条件区域 / 条件 / 求和区域） | `#VALUE!` / `#NAME?` → 引号 / 拼写检查 |
-| **COUNTIF** | 计数、个数、次数 | 2 步（计数区域 / 条件） | `#VALUE!` → 引号提示 |
-| **IFERROR** | 容错、错误避免、#N/A | 2 步（要保护的公式 / 出错返回值） | `#NAME?` → 先查内层公式 |
-| **CONCAT / CONCATENATE** | 拼接、合并文本 | 1 步（逗号分隔的各项） | `#NAME?` → 旧版 Excel 降级为 CONCATENATE |
+| **VLOOKUP** | 匹配、查找、对应、vlookup | 5 步（输出单元格 / 查找值 / 查找表 / 返回列 / 匹配方式） | `#N/A` / `#REF!` / `#VALUE!` → 拼写 / 通配符 / IFERROR 套层 |
+| **SUMIF** | 求和、汇总、条件求和 | 4 步（输出单元格 / 条件区域 / 条件 / 求和区域） | `#VALUE!` / `#NAME?` → 引号 / 拼写检查 |
+| **COUNTIF** | 计数、个数、次数 | 3 步（输出单元格 / 计数区域 / 条件） | `#VALUE!` → 引号提示 |
+| **IFERROR** | 容错、错误避免、#N/A | 3 步（输出单元格 / 要保护的公式 / 出错返回值） | `#NAME?` → 先查内层公式 |
+| **CONCAT / CONCATENATE** | 拼接、合并文本 | 2 步（输出单元格 / 逗号分隔的各项） | `#NAME?` → 旧版 Excel 降级为 CONCATENATE |
 
 每个公式都附带语法定义、示例、使用技巧，以及 **自动绝对引用（`$`）** ——
 公式下拉时查找表不会意外漂移。
@@ -191,7 +191,11 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.3.19（2026-12-01）
+### 最新 — v1.4.0（2026-12-01）
+
+- **所有公式的第 1 步改为先选输出单元格。** 每个向导的第 1 步都是「① 输出单元格」：先在 Excel 中点选公式要写入的单元格（与 Excel 的习惯一致——先点目标格，再填公式）。预览页的写入按钮会显示「写入 Sheet1!R2」，并精确写入该单元格；第 1 步留空则保持原行为（写入当前活动单元格）。所有公式参数整体后移一步（VLOOKUP 变为 5 步、SUMIF 4 步、COUNTIF / IFERROR 3 步、CONCAT 2 步）。
+
+### v1.3.19（2026-12-01）
 
 - **README 示例改用通用文件名。** 变更记录和用法示例中引用真实用户文件的地方，统一替换为「销售明细.xlsx」/「销售明细 - 副本.xlsx」。
 
@@ -521,7 +525,7 @@ MIT — 详见 [LICENSE](./LICENSE)
 ### v1.0.0（2026-11-26）— 首次 MVP 发布
 
 - 实现 5 个核心公式：VLOOKUP、SUMIF、COUNTIF、IFERROR、CONCAT（兼容 CONCATENATE）
-- 每个公式都包含意图关键词识别、1–4 步参数向导、自动绝对引用（`$`）、语法定义、使用技巧、分错误类型的诊断建议
+- 每个公式都包含意图关键词识别、2–5 步参数向导、自动绝对引用（`$`）、语法定义、使用技巧、分错误类型的诊断建议
 - PySide6 悬浮外挂窗口：无边框、可拖动、置顶、仅使用蓝色调色板
 - 三屏流程：首页 → 向导 → 预览
 - COM 桥接层（`mkr/excel_bridge.py`）— connect / disconnect / is_connected / get_active_cell / set_formula / get_cell_error

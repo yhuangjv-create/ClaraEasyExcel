@@ -30,8 +30,8 @@ class IfError(FormulaBase):
         return [
             ArgStep(
                 key="inner",
-                zh_label="① 要保护的公式",
-                en_label="① Formula to protect",
+                zh_label="② 要保护的公式",
+                en_label="② Formula to protect",
                 zh_hint="完整的公式（可以引用单元格），写在等号之后的部分即可",
                 en_hint="The full formula body (use the part after '=' if you already have one)",
                 default="VLOOKUP(A2, $D:$F, 3, FALSE)",
@@ -40,8 +40,8 @@ class IfError(FormulaBase):
             ),
             ArgStep(
                 key="fallback",
-                zh_label="② 出错时返回",
-                en_label="② Value if error",
+                zh_label="③ 出错时返回",
+                en_label="③ Value if error",
                 zh_hint='文本加双引号；显示空白用 ""；也可以填数字或另一条公式',
                 en_hint='Quote text; use "" for blank; or a number / another formula',
                 default='""',

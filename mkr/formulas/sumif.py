@@ -37,8 +37,8 @@ class SumIf(FormulaBase):
         return [
             ArgStep(
                 key="range",
-                zh_label="① 条件区域",
-                en_label="① Range to test",
+                zh_label="② 条件区域",
+                en_label="② Range to test",
                 zh_hint="要判断条件的单元格区域",
                 en_hint="Cells to evaluate against the criterion",
                 default="B:B",
@@ -47,8 +47,8 @@ class SumIf(FormulaBase):
             ),
             ArgStep(
                 key="criteria",
-                zh_label="② 条件",
-                en_label="② Criterion",
+                zh_label="③ 条件",
+                en_label="③ Criterion",
                 zh_hint="数字直接写；文本加双引号；比较运算如 \">=100\" 或 \"=张三\"",
                 en_hint="Plain number for numeric match; quoted text / operators like \">=100\" or \"=John\"",
                 default='">=100"',
@@ -57,8 +57,8 @@ class SumIf(FormulaBase):
             ),
             ArgStep(
                 key="sum_range",
-                zh_label="③ 求和区域（可选）",
-                en_label="③ Sum range (optional)",
+                zh_label="④ 求和区域（可选）",
+                en_label="④ Sum range (optional)",
                 zh_hint="要相加的区域；留空 = 用条件区域同时求和",
                 en_hint="Numbers to sum; empty means use the condition range itself",
                 default="C:C",

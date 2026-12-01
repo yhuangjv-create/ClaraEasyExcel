@@ -37,8 +37,8 @@ class CountIf(FormulaBase):
         return [
             ArgStep(
                 key="range",
-                zh_label="① 计数区域",
-                en_label="① Range to count",
+                zh_label="② 计数区域",
+                en_label="② Range to count",
                 zh_hint="要统计的单元格区域",
                 en_hint="Cells to be evaluated and counted",
                 default="A:A",
@@ -47,8 +47,8 @@ class CountIf(FormulaBase):
             ),
             ArgStep(
                 key="criteria",
-                zh_label="② 条件",
-                en_label="② Criterion",
+                zh_label="③ 条件",
+                en_label="③ Criterion",
                 zh_hint='文本加双引号；比较如 ">0" 或 "<>0"；空白用 ""',
                 en_hint='Quote text; operators like ">0" or "<>0"; "" for blanks',
                 default='"已完成"',

@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.3.19-blue)
+![Version](https://img.shields.io/badge/version-1.4.0-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -65,11 +65,11 @@ Every formula ships with a complete **guide → write → diagnose** pipeline:
 
 | Formula | Intent keywords (examples) | Wizard steps | Diagnostics |
 |---------|----------------------------|--------------|-------------|
-| **VLOOKUP** | 匹配、查找、对应、vlookup | 4 steps (lookup / table / col / match) | `#N/A` / `#REF!` / `#VALUE!` → spelling / wildcard / IFERROR wrap |
-| **SUMIF** | 求和、汇总、条件求和 | 3 steps (range / criteria / sum_range) | `#VALUE!` / `#NAME?` → quoting / spelling |
-| **COUNTIF** | 计数、个数、次数 | 2 steps (range / criteria) | `#VALUE!` → quoting hints |
-| **IFERROR** | 容错、错误避免、#N/A | 2 steps (inner / fallback) | `#NAME?` → inner formula check first |
-| **CONCAT / CONCATENATE** | 拼接、合并文本 | 1 step (comma-separated items) | `#NAME?` → CONCATENATE fallback (older Excel) |
+| **VLOOKUP** | 匹配、查找、对应、vlookup | 5 steps (output / lookup / table / col / match) | `#N/A` / `#REF!` / `#VALUE!` → spelling / wildcard / IFERROR wrap |
+| **SUMIF** | 求和、汇总、条件求和 | 4 steps (output / range / criteria / sum_range) | `#VALUE!` / `#NAME?` → quoting / spelling |
+| **COUNTIF** | 计数、个数、次数 | 3 steps (output / range / criteria) | `#VALUE!` → quoting hints |
+| **IFERROR** | 容错、错误避免、#N/A | 3 steps (output / inner / fallback) | `#NAME?` → inner formula check first |
+| **CONCAT / CONCATENATE** | 拼接、合并文本 | 2 steps (output / comma-separated items) | `#NAME?` → CONCATENATE fallback (older Excel) |
 
 Each formula also carries syntax definition, usage examples, usage tips, and
 **auto-absolute (`$`) range anchoring** — copy the formula down a column and the
@@ -195,7 +195,17 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.3.19 (2026-12-01)
+### Latest — v1.4.0 (2026-12-01)
+
+- **Every formula now starts by choosing the output cell.**  Step 1 of every
+  wizard is “① Output cell”: pick the cell in Excel where the formula should
+  go (Excel's own flow — click the target first, then build the formula).
+  The write button then says “Write to Sheet1!R2” and writes exactly there;
+  leaving step 1 empty keeps the old behaviour (write to the active cell).
+  All formula arguments moved up one step number (VLOOKUP is now 5 steps,
+  SUMIF 4, COUNTIF / IFERROR 3, CONCAT 2).
+
+### v1.3.19 (2026-12-01)
 
 - **README examples now use neutral file names.**  Changelog entries and
   usage examples referred to a real user file; they now use the generic

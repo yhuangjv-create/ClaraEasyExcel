@@ -1,5 +1,14 @@
-v1.3.19: use neutral file names in README
+v1.4.0: every formula starts with an output-cell step
 
-Replaced the real user workbook name in README.md / README_CN.md
-changelog and usage examples with generic placeholders
-(Sales.xlsx / Sales - Copy.xlsx, 销售明细.xlsx / 销售明细 - 副本.xlsx).
+Excel's flow is "click the target cell, then build the formula". The
+wizard now mirrors it: step 1 of every formula is "Output cell"
+(wizard-only key __output__), then the formula arguments.
+
+- WizardScreen.start() prepends a synthetic output-cell ArgStep.
+- Formula arg labels renumbered 1..4 -> 2..5 (VLOOKUP 5 steps, SUMIF 4,
+  COUNTIF/IFERROR 3, CONCAT 2).
+- Preview button shows "Write to Sheet1!R2"; _write_to_excel writes to
+  that exact cell/sheet (ExcelComBridge.set_formula gained a sheet param)
+  and falls back to the active cell when step 1 is left empty.
+- The output step never leaks into FormulaBase.build().
+- Tests updated for the new step index + regression for the output step.

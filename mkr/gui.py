@@ -34,7 +34,7 @@ from mkr import __version__
 from mkr.config import DEFAULT_THEME, Config
 from mkr.excel_bridge import ExcelComBridge
 from mkr.formulas import base as fbase  # noqa: F401 — triggers registry
-from mkr.formulas.base import FormulaBase, all_formula_names, get_formula
+from mkr.formulas.base import ArgStep, FormulaBase, all_formula_names, get_formula
 from mkr.i18n import tr
 from mkr.intent import detect
 
@@ -612,12 +612,35 @@ class WizardScreen(QWidget):
         if not f:
             return
         self.formula = f
-        self.steps = f.args()
+        # Excel's own flow: first choose the cell that will hold the formula,
+        # then fill in the arguments.  The output cell is a wizard-only step
+        # (key "__output__") and is never passed to FormulaBase.build() as an
+        # argument.
+        self.steps = [self._output_step()] + f.args()
         self.values = {s.key: s.default for s in self.steps}
         self._picked = {}
         self.current = 0
         self._render_step()
         self._render_tips()
+
+    def _output_step(self) -> ArgStep:
+        """Step 1 for every formula: where the formula should be written.
+
+        Mirrors Excel's own flow (click the target cell first).  Optional —
+        leaving it empty writes into whichever cell Excel has active.
+        """
+        return ArgStep(
+            key="__output__",
+            zh_label="① 输出单元格",
+            en_label="① Output cell",
+            zh_hint="公式将写入这个单元格，点击 Excel 中的目标单元格选择；留空则写入当前活动单元格",
+            en_hint=(
+                "The formula will be written here — pick the target cell in "
+                "Excel; leave empty to use the active cell"
+            ),
+            default="",
+            kind="cell",
+        )
 
     def _render_tips(self) -> None:
         cfg = Config.get()
@@ -932,6 +955,8 @@ class WizardScreen(QWidget):
         """
         args = dict(self.values)
         for key, meta in self._picked.items():
+            if key == "__output__":  # write target, not a formula argument
+                continue
             if key not in args or args[key] != meta.get("text"):
                 continue
             args[key] = _render_picked_ref(meta, target_workbook, target_path)
@@ -994,7 +1019,12 @@ class PreviewScreen(QWidget):
         super().__init__(parent)
         self.formula: FormulaBase | None = None
         self.generated: str = ""  # body without =
+        self.write_target: str = ""  # picked output cell, e.g. Sheet1!R2
         self._build_ui()
+
+    def set_write_target(self, ref: str) -> None:
+        self.write_target = ref or ""
+        self.refresh_texts()
 
     def _build_ui(self) -> None:
         v = QVBoxLayout(self)
@@ -1110,7 +1140,12 @@ class PreviewScreen(QWidget):
                 (self.formula.zh_name if lang == "zh" else self.formula.en_name)
             )
         self.preview_box.setText("=" + self.generated)
-        self.btn_write.setText(tr("wizard_write", lang=lang))
+        if self.write_target:
+            self.btn_write.setText(
+                tr("preview_write_to", lang=lang, addr=self.write_target)
+            )
+        else:
+            self.btn_write.setText(tr("wizard_write", lang=lang))
         self._btn_copy_ref.setText(tr("wizard_copy", lang=lang))
         self._btn_home_ref.setText(tr("wizard_goto_home", lang=lang))
         self._refresh_diag_texts()
@@ -1398,9 +1433,11 @@ class SidecarWindow(QWidget):
             body = self.wizard.formula.build(**args)
         Config.get().add_recent(name)
         self.preview.set_formula(name, body)
+        self.preview.set_write_target(str(self.wizard.values.get("__output__") or ""))
         # Read current cell error (sync call — very fast thanks to _with_protection)
         if self.bridge.is_connected():
-            addr = self.bridge.get_active_cell_address().get("data", "")
+            out_meta = self.wizard._picked.get("__output__") or {}
+            addr = out_meta.get("address", "") or self.bridge.get_active_cell_address().get("data", "")
             err = self.bridge.get_cell_error(addr) if addr else None
             suggestions = self.wizard.formula.diagnose(body, err) if self.wizard.formula else []
             self.preview.set_diagnostics(err, suggestions)
@@ -1431,16 +1468,30 @@ class SidecarWindow(QWidget):
             )
             if body != self.preview.generated:
                 self.preview.set_formula(self.wizard.formula.name, body)
-        addr_result = self.bridge.get_active_cell_address()
-        if not addr_result.get("ok"):
-            QMessageBox.warning(self, "Error", str(addr_result.get("error", "unknown")))
-            return
-        addr = str(addr_result["data"])
-        write_result = self.bridge.set_formula(addr, body)
+        out_meta = self.wizard._picked.get("__output__") or {}
+        out_ref = str(self.wizard.values.get("__output__") or "").strip()
+        if out_ref:
+            # Step 1 chose the output cell — write exactly there.
+            if out_meta:
+                addr = str(out_meta.get("address") or "")
+                sheet = str(out_meta.get("sheet") or "")
+            else:  # hand-typed ref, e.g. "Sheet2!R2"
+                head, _, tail = out_ref.rpartition("!")
+                addr = (tail or out_ref).replace("$", "")
+                sheet = head.strip().strip("'") if head else ""
+        else:
+            addr_result = self.bridge.get_active_cell_address()
+            if not addr_result.get("ok"):
+                QMessageBox.warning(self, "Error", str(addr_result.get("error", "unknown")))
+                return
+            addr = str(addr_result["data"])
+            sheet = ""
+        write_result = self.bridge.set_formula(addr, body, sheet=sheet)
         if write_result.get("ok"):
             name = self.bridge.workbook_name()
             suffix = f" · {name}" if name else ""
-            self.status.setText(f"✓ {tr('written', lang=lang)} — {addr}{suffix}")
+            shown = f"{sheet}!{addr}" if sheet else addr
+            self.status.setText(f"✓ {tr('written', lang=lang)} — {shown}{suffix}")
             # re-check for errors post-write
             err = self.bridge.get_cell_error(addr)
             suggestions = self.preview.formula.diagnose(body, err) if self.preview.formula else []

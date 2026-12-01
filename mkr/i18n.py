@@ -59,6 +59,7 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     "wizard_done": {"zh": "完成填写！预览如下：", "en": "Done! Preview below:"},
     "wizard_ok": {"zh": "✓ 公式状态：语法正确，无明显错误", "en": "✓ Status: syntax looks fine"},
     "wizard_write": {"zh": "写入活动单元格", "en": "Write to active cell"},
+    "preview_write_to": {"zh": "写入 {addr}", "en": "Write to {addr}"},
     "wizard_copy": {"zh": "复制公式", "en": "Copy formula"},
     "wizard_cancel": {"zh": "取消", "en": "Cancel"},
     "wizard_goto_home": {"zh": "返回首页", "en": "Home"},
@@ -75,7 +76,7 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     # ---------- Generic ----------
     "ok": {"zh": "好的", "en": "OK"},
     "copied": {"zh": "已复制到剪贴板 ✓", "en": "Copied to clipboard ✓"},
-    "written": {"zh": "已写入活动单元格 ✓", "en": "Written to active cell ✓"},
+    "written": {"zh": "已写入 ✓", "en": "Written ✓"},
     "pick_mode_active": {
         "zh": "已进入取数模式（窗口已最小化）：可以先切换工作表，再点击或框选目标区域。"
               "按住左键拖动时不会误确认，松开左键后自动填入并把窗口弹回，无需回来点确认。",

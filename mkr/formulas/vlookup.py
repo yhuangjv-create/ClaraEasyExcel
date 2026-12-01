@@ -39,8 +39,8 @@ class VLookup(FormulaBase):
         return [
             ArgStep(
                 key="lookup",
-                zh_label="① 查找值",
-                en_label="① Lookup value",
+                zh_label="② 查找值",
+                en_label="② Lookup value",
                 zh_hint="要在查找表第一列中搜索的值（单元格引用或加引号的文本）",
                 en_hint="Value to search for in the first column (cell reference or quoted text)",
                 default="A2",
@@ -49,8 +49,8 @@ class VLookup(FormulaBase):
             ),
             ArgStep(
                 key="table",
-                zh_label="② 查找表区域",
-                en_label="② Table range",
+                zh_label="③ 查找表区域",
+                en_label="③ Table range",
                 zh_hint="包含查找列 + 返回列的完整区域，第一列必须是搜索键列",
                 en_hint="Full range containing both lookup column and return column; first column must be the key",
                 default="$D:$F",
@@ -59,8 +59,8 @@ class VLookup(FormulaBase):
             ),
             ArgStep(
                 key="col_index",
-                zh_label="③ 返回列索引",
-                en_label="③ Return column index",
+                zh_label="④ 返回列索引",
+                en_label="④ Return column index",
                 zh_hint="查找表内第几列返回（从 1 开始，不得超过区域列数）",
                 en_hint="Which column inside the table to return (1-based; must not exceed total columns)",
                 default="3",
@@ -72,8 +72,8 @@ class VLookup(FormulaBase):
             ),
             ArgStep(
                 key="match_mode",
-                zh_label="④ 匹配方式",
-                en_label="④ Match mode",
+                zh_label="⑤ 匹配方式",
+                en_label="⑤ Match mode",
                 zh_hint="精确匹配 (FALSE/0) 最常用；近似匹配 (TRUE/1) 需要查找列排序",
                 en_hint="Exact match (FALSE/0) is default; approximate (TRUE/1) requires sorted lookup column",
                 default="FALSE",

@@ -504,12 +504,15 @@ class ExcelComBridge:
         return None
 
     # ---------- writes ----------
-    def set_formula(self, address: str, formula: str) -> dict:
+    def set_formula(self, address: str, formula: str, sheet: str = "") -> dict:
         if not formula.startswith("="):
             formula = "=" + formula
 
         def _work() -> dict:
-            ws = self._excel.ActiveSheet
+            if sheet:
+                ws = self._excel.ActiveWorkbook.Worksheets(sheet)
+            else:
+                ws = self._excel.ActiveSheet
             ws.Range(address).Formula = formula
             return {"ok": True, "data": address}
 

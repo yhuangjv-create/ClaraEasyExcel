@@ -31,8 +31,8 @@ class Concatenate(FormulaBase):
         return [
             ArgStep(
                 key="items",
-                zh_label="① 要拼接的各项",
-                en_label="① Items to join",
+                zh_label="② 要拼接的各项",
+                en_label="② Items to join",
                 zh_hint='多个项用英文逗号分隔；单元格直接写；文本加双引号。例：A2, " ", B2',
                 en_hint='Comma-separated; cells as-is; text in quotes. Example: A2, " ", B2',
                 default='A2, " ", B2',

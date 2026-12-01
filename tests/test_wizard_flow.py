@@ -34,10 +34,24 @@ def test_one_click_advances_one_step(app):
     win = SidecarWindow(FakeBridge())
     win.wizard.start("VLOOKUP")
     assert win.wizard.current == 0
-    for expected in (1, 2, 3):
+    for expected in (1, 2, 3, 4):
         win.wizard.btn_next.click()
         assert win.wizard.current == expected, "one click must advance one step"
         assert win.wizard.btn_next.text().strip() != ""
+
+
+def test_first_step_is_output_cell(app):
+    """Every formula starts by choosing where the result goes (Excel's flow)."""
+    win = SidecarWindow(FakeBridge())
+    win.wizard.start("VLOOKUP")
+    assert len(win.wizard.steps) == 5
+    first = win.wizard.steps[0]
+    assert first.key == "__output__"
+    assert first.kind == "cell"
+
+    # the wizard-only key must never leak into the generated formula
+    vals = dict(win.wizard.values, __output__="Sheet1!R2")
+    assert win.wizard.formula.build(**vals) == "VLOOKUP(A2, $D:$F, 3, FALSE)"
 
 
 def test_reopen_resets_to_first_step(app):

@@ -89,7 +89,7 @@ def _make_window(app, bridge):
     for _ in range(3):
         app.processEvents()
     win.wizard.start("VLOOKUP")
-    win.wizard.current = 1          # step 2 = 查找表区域 (range)
+    win.wizard.current = 2          # step 3 = 查找表区域 (range); step 1 is output cell
     win.wizard._render_step()
     win.wizard._pick_from_excel("range")
     for _ in range(3):
