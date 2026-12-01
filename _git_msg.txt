@@ -1,14 +1,5 @@
-v1.3.18: workbook-qualified refs for cross-file picks
+v1.3.19: use neutral file names in README
 
-Picking a cell/range in a different workbook produced plain sheet refs
-(Sheet2!B:D), so Excel resolved them inside the host workbook and the
-formula could never reach the other file.
-
-- ExcelComBridge._selection_snapshot now returns workbook + path, and a
-  new workbook_path() helper exposes the write-target folder.
-- WizardScreen records each pick's source workbook and rebuilds the
-  formula at preview/write time via args_for_target(): refs outside the
-  target workbook get a '[Book.xlsx]Sheet2'!B:D prefix; same-workbook
-  refs stay plain; hand-edited args are untouched.
-- Pick-mode worksheet-switch detection compares (workbook, sheet) so
-  two files that both have "Sheet1" no longer confuse the rebase logic.
+Replaced the real user workbook name in README.md / README_CN.md
+changelog and usage examples with generic placeholders
+(Sales.xlsx / Sales - Copy.xlsx, 销售明细.xlsx / 销售明细 - 副本.xlsx).

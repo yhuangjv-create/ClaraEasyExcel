@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.3.18-blue)
+![Version](https://img.shields.io/badge/version-1.3.19-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -195,16 +195,22 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.3.18 (2026-12-01)
+### Latest — v1.3.19 (2026-12-01)
+
+- **README examples now use neutral file names.**  Changelog entries and
+  usage examples referred to a real user file; they now use the generic
+  `Sales.xlsx` / `Sales - Copy.xlsx` placeholders.
+
+### v1.3.18 (2026-12-01)
 
 - **Picked references now carry the workbook name when they come from
-  another file.**  Picking `Sheet1!B2` in 国开行转账明细.xlsx and `Sheet2!B:D`
-  in 国开行转账明细 - 副本.xlsx used to produce
+  another file.**  Picking `Sheet1!B2` in Sales.xlsx and `Sheet2!B:D`
+  in Sales - Copy.xlsx used to produce
   `VLOOKUP(Sheet1!B2, Sheet2!$B:$D, …)` — Excel then looked for `Sheet2`
   inside the host workbook, so the formula could never reach the other file.
   The pick snapshot now records the source workbook (and folder), and the
   formula is rebuilt at preview / write time with a
-  `'[国开行转账明细 - 副本.xlsx]Sheet2'!$B:$D` prefix for any reference that
+  `'[Sales - Copy.xlsx]Sheet2'!$B:$D` prefix for any reference that
   lives outside the workbook being written.  Worksheet-switch detection in
   pick mode also compares workbook + sheet now, so two files that both have
   a “Sheet1” no longer confuse the rebase logic.  Hand-edited args are left
@@ -262,7 +268,7 @@ MIT — see [LICENSE](./LICENSE)
   base["ref"]`).  A re-pick of the *same* address after moving elsewhere first
   still works via `_pick_click_done and _pick_saw_change`.  New regression
   `tests/test_pick_flow.py::test_switch_sheet_then_drag_BD_confirms_only_BD`
-  simulates the exact user scenario on 国开行转账明细.xlsx step 2.
+  simulates the exact user scenario on Sales.xlsx step 2.
 
 ### v1.3.12 (2026-11-30)
 
@@ -379,7 +385,7 @@ MIT — see [LICENSE](./LICENSE)
 ### v1.3.1 (2026-11-27)
 
 - **Fixed: you can now pick a range on any worksheet, and drag as long as you
-  like.** Reported on 国开行转账明细.xlsx, step 2 (框选区域, target B:D on
+  like.** Reported on Sales.xlsx, step 2 (框选区域, target B:D on
   Sheet2) — the Sheet2 tab itself was captured as the pick, and a long drag was
   cut off at a single column.
   - **Worksheet switches are navigation, not a pick.** Clicking another sheet
@@ -442,8 +448,8 @@ MIT — see [LICENSE](./LICENSE)
 - It **never starts a second Excel** while any Excel window exists, and a
   ROT instance is trusted only if its window is one you can actually see.
 - The status bar now shows the bound workbook name
-  (e.g. `已连接 · 国开行转账明细.xlsx`), and a successful write reads
-  `✓ 已写入 — R2 · 国开行转账明细.xlsx`, so it is obvious **where** it went.
+  (e.g. `已连接 · Sales.xlsx`), and a successful write reads
+  `✓ 已写入 — R2 · Sales.xlsx`, so it is obvious **where** it went.
 
 ### v1.2.1 (2026-11-27)
 
