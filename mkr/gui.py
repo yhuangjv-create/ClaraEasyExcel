@@ -78,6 +78,30 @@ def _left_button_down() -> bool:
         return False
 
 
+def _render_picked_ref(meta: dict, target_workbook: str, target_path: str) -> str:
+    """Sheet-qualified ref for a picked cell, workbook-qualified when needed.
+
+    A formula that points into another workbook must carry the
+    ``'[Book.xlsx]Sheet2'!B:D`` prefix — otherwise Excel resolves the sheet
+    name inside the *host* workbook and the reference silently breaks (the
+    "only Sheet1 vs Sheet2" symptom).
+    """
+    ref = str(meta.get("ref") or "")
+    workbook = str(meta.get("workbook") or "")
+    if not ref or not workbook or not target_workbook:
+        return ref
+    same_book = workbook == target_workbook and (
+        not meta.get("path")
+        or not target_path
+        or str(meta["path"]).lower() == target_path.lower()
+    )
+    if same_book:
+        return ref
+    sheet = str(meta.get("sheet") or "")
+    inner = f"[{workbook}]{sheet}".replace("'", "''")
+    return f"'{inner}'!{meta.get('address', '')}"
+
+
 def _hex_to_rgb(value: str) -> tuple[int, int, int]:
     v = value.lstrip("#")
     if len(v) == 3:
@@ -468,6 +492,10 @@ class WizardScreen(QWidget):
         self.formula: FormulaBase | None = None
         self.steps: list[Any] = []  # ArgStep
         self.values: dict[str, str] = {}
+        # key → {'workbook','path','sheet','address','ref','text'} for args
+        # filled by the Excel pick, so the formula can add a [Book] prefix
+        # when the pick lives in another workbook.
+        self._picked: dict[str, dict] = {}
         self.current = 0
         self._next_slot: Any = None  # slot currently wired to btn_next
         # Live, non-blocking cell picking (see _pick_from_excel):
@@ -586,6 +614,7 @@ class WizardScreen(QWidget):
         self.formula = f
         self.steps = f.args()
         self.values = {s.key: s.default for s in self.steps}
+        self._picked = {}
         self.current = 0
         self._render_step()
         self._render_tips()
@@ -777,9 +806,9 @@ class WizardScreen(QWidget):
     def _read_pick_result(self, lang: str) -> None:
         """Read Excel's current selection once and fill it in."""
         bridge = self.window().bridge  # type: ignore[attr-defined]
-        ref = bridge.read_selection_address(self._pick_mode)
-        if ref:
-            self._apply_pick(ref)
+        snap = bridge.read_selection(self._pick_mode)
+        if snap:
+            self._apply_pick(snap)
         else:
             self.cancel_pick()
             self.warn_label.setText(tr("diag_conn_fail", lang=lang))
@@ -843,7 +872,10 @@ class WizardScreen(QWidget):
             self._pick_base = snap
             self._pick_last = sig
             return
-        if snap["sheet"] != base["sheet"]:
+        if (snap.get("workbook"), snap["sheet"]) != (
+            base.get("workbook"),
+            base["sheet"],
+        ):
             # Worksheet switch → navigation.  Re-baseline AND discard any
             # in-flight press / click-done — otherwise the down→up on the
             # tab itself would confirm whatever cell Excel auto-selected
@@ -875,13 +907,35 @@ class WizardScreen(QWidget):
         #       click_done so tab-click down→up on the new sheet cannot
         #       leak through.
         if sig != base["ref"] or self._pick_click_done:
-            self._apply_pick(sig)
+            self._apply_pick(snap)
 
-    def _apply_pick(self, addr: str) -> None:
+    def _apply_pick(self, snap: dict) -> None:
+        addr = str(snap.get("ref") or "")
+        if not addr:
+            return
         self.cancel_pick()  # stops the timer and restores the window
         self.input_line.setText(addr)
-        self.values[self.steps[self.current].key] = addr
+        key = self.steps[self.current].key
+        self.values[key] = addr
+        if snap.get("workbook"):
+            self._picked[key] = {**snap, "text": addr}
+        else:
+            self._picked.pop(key, None)
         self.warn_label.setText("")
+
+    def args_for_target(self, target_workbook: str = "", target_path: str = "") -> dict:
+        """Args with picked refs workbook-qualified for the target workbook.
+
+        A pick from another file must become ``'[Book.xlsx]Sheet2'!B:D`` —
+        Excel would otherwise look up ``Sheet2`` inside the host workbook.
+        Text the user hand-edited is left alone.
+        """
+        args = dict(self.values)
+        for key, meta in self._picked.items():
+            if key not in args or args[key] != meta.get("text"):
+                continue
+            args[key] = _render_picked_ref(meta, target_workbook, target_path)
+        return args
 
     def cancel_pick(self) -> None:
         """Leave pick mode: stop polling and restore the normal window state."""
@@ -1336,7 +1390,12 @@ class SidecarWindow(QWidget):
     def _show_preview(self) -> None:
         self.wizard.cancel_pick()
         name = self.wizard.formula.name if self.wizard.formula else ""
-        body = self.wizard.formula.build(**self.wizard.values) if self.wizard.formula else ""
+        body = ""
+        if self.wizard.formula:
+            target_wb = self.bridge.workbook_name() if self.bridge.is_connected() else ""
+            target_path = self.bridge.workbook_path() if self.bridge.is_connected() else ""
+            args = self.wizard.args_for_target(target_wb, target_path)
+            body = self.wizard.formula.build(**args)
         Config.get().add_recent(name)
         self.preview.set_formula(name, body)
         # Read current cell error (sync call — very fast thanks to _with_protection)
@@ -1361,6 +1420,17 @@ class SidecarWindow(QWidget):
         if not self.bridge.is_connected():
             QMessageBox.warning(self, "Error", tr("diag_conn_fail", lang=lang))
             return
+        # Re-qualify picked refs against the workbook we are about to write
+        # into — the preview may have been built while another file was
+        # active.
+        if self.wizard.formula:
+            body = self.wizard.formula.build(
+                **self.wizard.args_for_target(
+                    self.bridge.workbook_name(), self.bridge.workbook_path()
+                )
+            )
+            if body != self.preview.generated:
+                self.preview.set_formula(self.wizard.formula.name, body)
         addr_result = self.bridge.get_active_cell_address()
         if not addr_result.get("ok"):
             QMessageBox.warning(self, "Error", str(addr_result.get("error", "unknown")))

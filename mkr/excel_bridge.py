@@ -288,6 +288,14 @@ class ExcelComBridge:
         except Exception:
             return ""
 
+    def workbook_path(self) -> str:
+        """Folder of the active workbook — distinguishes same-named files."""
+        try:
+            wb = self._excel.ActiveWorkbook
+            return str(wb.Path) if wb is not None else ""
+        except Exception:
+            return ""
+
     # ---------- public connect ----------
     def connect(self) -> dict:
         self.co_init()
@@ -392,13 +400,17 @@ class ExcelComBridge:
         )
 
     def _selection_snapshot(self, mode: str) -> dict | None:
-        """{'sheet', 'address', 'ref'} for the live selection, or None.
+        """{'workbook', 'path', 'sheet', 'address', 'ref'} for the live selection.
 
         `address` is sheet-less and tidy: a whole-column drag over B:D comes
         back as "B:D" instead of "B1:D1048576", whole rows as "3:9".
         `ref` is what a formula needs to stay unambiguous across worksheets
-        ("Sheet2!B:D").
+        ("Sheet2!B:D").  `workbook` / `path` let the wizard add the
+        `[Book.xlsx]` prefix when the picked cell lives in a different file
+        than the one the formula is written into.
         """
+        workbook = ""
+        path = ""
         try:
             if mode == "range":
                 sel = self._excel.Selection
@@ -429,15 +441,33 @@ class ExcelComBridge:
                         f"{_col_letters(last_col)}{last_row}"
                     )
                 sheet = str(sel.Worksheet.Name)
+                try:
+                    wb = sel.Worksheet.Parent
+                    workbook = str(wb.Name)
+                    path = str(wb.Path)
+                except Exception:
+                    pass
             else:
                 cell = self._excel.ActiveCell
                 if cell is None:
                     return None
                 addr = _a1(cell)
                 sheet = str(self._excel.ActiveSheet.Name)
+                try:
+                    wb = cell.Worksheet.Parent
+                    workbook = str(wb.Name)
+                    path = str(wb.Path)
+                except Exception:
+                    pass
         except Exception:
             return None
-        return {"sheet": sheet, "address": addr, "ref": f"{_quote_sheet(sheet)}!{addr}"}
+        return {
+            "workbook": workbook,
+            "path": path,
+            "sheet": sheet,
+            "address": addr,
+            "ref": f"{_quote_sheet(sheet)}!{addr}",
+        }
 
     def read_selection(self, mode: str = "cell") -> dict | None:
         """Silent selection snapshot — the wizard's live pick polling uses this.

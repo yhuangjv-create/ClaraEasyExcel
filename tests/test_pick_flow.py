@@ -29,17 +29,37 @@ from mkr.gui import SidecarWindow
 class PickBridge:
     """Fake Excel: `snap` mirrors what Selection/ActiveCell would report."""
 
-    def __init__(self) -> None:
-        self.snap = {"sheet": "Sheet1", "address": "B2", "ref": "Sheet1!B2"}
+    PATH = r"C:\Users\Administrator\Desktop"
 
-    def set(self, sheet: str, address: str) -> None:
-        self.snap = {"sheet": sheet, "address": address, "ref": f"{sheet}!{address}"}
+    def __init__(self) -> None:
+        self.workbook = "国开行转账明细.xlsx"
+        self.snap = {
+            "workbook": self.workbook,
+            "path": self.PATH,
+            "sheet": "Sheet1",
+            "address": "B2",
+            "ref": "Sheet1!B2",
+        }
+
+    def set(self, sheet: str, address: str, workbook: str | None = None) -> None:
+        if workbook is not None:
+            self.workbook = workbook
+        self.snap = {
+            "workbook": self.workbook,
+            "path": self.PATH,
+            "sheet": sheet,
+            "address": address,
+            "ref": f"{sheet}!{address}",
+        }
 
     def is_connected(self) -> bool:
         return True
 
     def workbook_name(self) -> str:
-        return "国开行转账明细.xlsx"
+        return self.workbook
+
+    def workbook_path(self) -> str:
+        return self.PATH
 
     def read_selection(self, mode: str = "cell"):
         return dict(self.snap)
@@ -182,3 +202,41 @@ def test_switch_sheet_then_drag_BD_confirms_only_BD(app, mouse):
     assert wizard._pick_awaiting is False
     assert wizard.input_line.text() == "Sheet2!B:D"
     assert win.isMinimized() is False
+
+
+def test_pick_from_other_workbook_is_qualified(app, mouse):
+    """A range picked in another file must carry the [Book.xlsx] prefix.
+
+    User scenario: step 1 picks Sheet1!B2 from 国开行转账明细.xlsx, step 2
+    drags Sheet2!B:D in 国开行转账明细 - 副本.xlsx.  The built formula has to
+    say '[国开行转账明细 - 副本.xlsx]Sheet2'!$B:$D — without it Excel looks
+    for Sheet2 in the host workbook and the reference breaks.
+    """
+    bridge = PickBridge()
+    win = _make_window(app, bridge)
+    wizard = win.wizard
+
+    # drag B:D on Sheet2 of the *copy* workbook
+    bridge.set("Sheet2", "B:D", workbook="国开行转账明细 - 副本.xlsx")
+    wizard._poll_pick()
+    mouse["down"] = True
+    wizard._poll_pick()
+    mouse["down"] = False
+    for _ in range(3):
+        wizard._poll_pick()
+    for _ in range(3):
+        app.processEvents()
+
+    assert wizard._pick_awaiting is False
+    assert wizard.input_line.text() == "Sheet2!B:D"
+
+    # written into the original file → the copy must be workbook-qualified
+    args = wizard.args_for_target("国开行转账明细.xlsx", bridge.PATH)
+    body = wizard.formula.build(**args)
+    assert (
+        "'[国开行转账明细 - 副本.xlsx]Sheet2'!$B:$D" in body
+    ), f"cross-workbook ref lost its [Book] prefix: {body}"
+
+    # written into the same copy file → plain sheet ref, no prefix
+    same = wizard.args_for_target("国开行转账明细 - 副本.xlsx", bridge.PATH)
+    assert same["table"] == "Sheet2!B:D"

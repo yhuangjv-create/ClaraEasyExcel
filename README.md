@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.3.17-blue)
+![Version](https://img.shields.io/badge/version-1.3.18-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -195,7 +195,22 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.3.17 (2026-11-30)
+### Latest — v1.3.18 (2026-12-01)
+
+- **Picked references now carry the workbook name when they come from
+  another file.**  Picking `Sheet1!B2` in 国开行转账明细.xlsx and `Sheet2!B:D`
+  in 国开行转账明细 - 副本.xlsx used to produce
+  `VLOOKUP(Sheet1!B2, Sheet2!$B:$D, …)` — Excel then looked for `Sheet2`
+  inside the host workbook, so the formula could never reach the other file.
+  The pick snapshot now records the source workbook (and folder), and the
+  formula is rebuilt at preview / write time with a
+  `'[国开行转账明细 - 副本.xlsx]Sheet2'!$B:$D` prefix for any reference that
+  lives outside the workbook being written.  Worksheet-switch detection in
+  pick mode also compares workbook + sheet now, so two files that both have
+  a “Sheet1” no longer confuse the rebase logic.  Hand-edited args are left
+  untouched.
+
+### v1.3.17 (2026-11-30)
 
 - **Wizard step body now scrolls when the window is too small.**  The tips
   section and hint labels at the bottom of each wizard step were getting

@@ -1,6 +1,14 @@
-v1.3.17: wizard body scrolls, tips never hidden
+v1.3.18: workbook-qualified refs for cross-file picks
 
-Wrapped the Wizard step body (title -> tips) in a QScrollArea so the
-tips / hint labels at the bottom stay scrollable when the window is too
-small to show them all. Bottom button row (Cancel / Back / Next) stays
-pinned outside the scroll area, always visible.
+Picking a cell/range in a different workbook produced plain sheet refs
+(Sheet2!B:D), so Excel resolved them inside the host workbook and the
+formula could never reach the other file.
+
+- ExcelComBridge._selection_snapshot now returns workbook + path, and a
+  new workbook_path() helper exposes the write-target folder.
+- WizardScreen records each pick's source workbook and rebuilds the
+  formula at preview/write time via args_for_target(): refs outside the
+  target workbook get a '[Book.xlsx]Sheet2'!B:D prefix; same-workbook
+  refs stay plain; hand-edited args are untouched.
+- Pick-mode worksheet-switch detection compares (workbook, sheet) so
+  two files that both have "Sheet1" no longer confuse the rebase logic.

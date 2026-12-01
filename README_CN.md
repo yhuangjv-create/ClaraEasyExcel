@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.3.17-blue)
+![版本](https://img.shields.io/badge/version-1.3.18-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -191,7 +191,11 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.3.17（2026-11-30）
+### 最新 — v1.3.18（2026-12-01）
+
+- **跨文件取数时，引用会自动带上工作簿名。** 之前从「国开行转账明细.xlsx」选 `Sheet1!B2`、从「国开行转账明细 - 副本.xlsx」框选 `Sheet2!B:D`，生成的公式是 `VLOOKUP(Sheet1!B2, Sheet2!$B:$D, …)`——Excel 会在公式所在工作簿里找 `Sheet2`，因此永远跨不到另一个文件。现在选区快照会记录来源工作簿（及所在文件夹），在预览和写入时自动补上 `'[国开行转账明细 - 副本.xlsx]Sheet2'!$B:$D` 前缀；同一个文件内的引用仍然保持简洁。取数模式下判断"切换工作表"也改为比较工作簿 + 工作表，两个文件都有同名 Sheet1 时不会再误判。用户手动改过的参数保持原样。
+
+### v1.3.17（2026-11-30）
 
 - **向导步骤内容区现在支持滚动。** 每个向导步骤底部的注意事项（tips）和提示在窗口较小时会被压缩看不见——因为底部按钮行占满了剩余空间。现在步骤主体（标题 → tips）放进 `QScrollArea`，底部按钮行固定在窗口底下，窗口太小时可以滚动查看 tips。
 
