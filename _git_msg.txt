@@ -1,15 +1,11 @@
-v1.4.2: pin the output workbook picked in step 1
+v1.4.3: prefill step 1 with Excel's current selection
 
-With several files open, switching Excel windows between step 1 and the
-final write could send the formula into whichever workbook was active at
-write time.
+If the user is already on a cell when the wizard opens, the output-cell
+step shows that reference and Next works immediately.
 
-- ExcelComBridge._resolve_workbook(name, path): finds the open workbook
-  by name (folder-aware, name fallback).
-- set_formula() takes workbook/path and writes into that workbook's
-  sheet; returns "workbook not open: X" instead of falling back to the
-  active file when the target has been closed.
-- SidecarWindow._formula_target(): output cell picked in step 1 pins the
-  workbook+path; cross-file refs are qualified against it; status bar
-  reports the pinned workbook.
-- New test for workbook resolution.
+- WizardScreen._prefill_output(): on start(), reads the live selection
+  (cell mode) from the bridge and seeds values["__output__"] plus the
+  pick metadata (workbook/sheet pinning).  Clicking "Pick cell" later
+  simply overwrites it.
+- New test: prefill from the current selection, Next advances right
+  away, and re-picking overrides the prefill.

@@ -100,6 +100,28 @@ def _make_window(app, bridge):
     return win
 
 
+def test_output_cell_prefilled_from_current_excel_selection(app):
+    """Step 1 shows the cell Excel already has selected; Next works at once."""
+    bridge = PickBridge()
+    bridge.set("Sheet3", "D4")
+    win = SidecarWindow(bridge)
+    wizard = win.wizard
+    wizard.start("VLOOKUP")
+
+    assert wizard.input_line.text() == "Sheet3!D4"
+    assert wizard.values["__output__"] == "Sheet3!D4"
+
+    wizard._on_next()
+    assert wizard.current == 1
+
+    # re-picking overrides the prefill
+    wizard.current = 0
+    wizard._render_step()
+    bridge.set("Sheet1", "B2")
+    wizard._apply_pick(dict(bridge.snap))
+    assert wizard.input_line.text() == "Sheet1!B2"
+
+
 def test_switching_worksheet_is_not_a_pick(app, mouse):
     bridge = PickBridge()
     win = _make_window(app, bridge)

@@ -620,8 +620,30 @@ class WizardScreen(QWidget):
         self.values = {s.key: s.default for s in self.steps}
         self._picked = {}
         self.current = 0
+        self._prefill_output()
         self._render_step()
         self._render_tips()
+
+    def _prefill_output(self) -> None:
+        """Start from the cell Excel already has selected.
+
+        If the user is sitting on a cell when the wizard opens, step 1 shows
+        it and Next works immediately.  Re-picking with “Pick cell” simply
+        overwrites it.
+        """
+        bridge = getattr(self.window(), "bridge", None)
+        if bridge is None or not bridge.is_connected():
+            return
+        try:
+            snap = bridge.read_selection("cell")
+        except Exception:
+            return
+        if not snap or not snap.get("ref"):
+            return
+        ref = str(snap["ref"])
+        self.values["__output__"] = ref
+        if snap.get("workbook"):
+            self._picked["__output__"] = {**snap, "text": ref}
 
     def _output_step(self) -> ArgStep:
         """Step 1 for every formula: where the formula should be written.

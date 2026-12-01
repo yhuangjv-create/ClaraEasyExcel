@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.4.2-blue)
+![版本](https://img.shields.io/badge/version-1.4.3-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -191,7 +191,11 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.4.2（2026-12-01）
+### 最新 — v1.4.3（2026-12-01）
+
+- **第 1 步会自动填入 Excel 当前选中的单元格。** 打开公式向导时如果你正停在目标单元格上，这个引用会直接显示在第 1 步，可以马上点「下一步」；点「选单元格」重新选择则覆盖预填值，与原来一致。
+
+### v1.4.2（2026-12-01）
 
 - **第 1 步选定的输出单元格会锁定工作簿和工作表。** 打开多个文件时，从第 1 步到最终写入之间来回切换 Excel，公式可能被写到写入瞬间活动的工作簿里。现在向导会记住输出单元格所属的工作簿（名称 + 文件夹），写入时在已打开的工作簿中精确找回它并写入；如果该文件已被关闭，会提示「workbook not open」，而不是悄悄写到别的文件里。跨文件引用也按这个锁定的工作簿判断前缀，`[Book.xlsx]Sheet2!$B:$D` 始终正确。
 

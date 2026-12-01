@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.4.2-blue)
+![Version](https://img.shields.io/badge/version-1.4.3-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -195,7 +195,14 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.4.2 (2026-12-01)
+### Latest — v1.4.3 (2026-12-01)
+
+- **Step 1 starts pre-filled with the cell Excel already has selected.**  If
+  you are sitting on the target cell when you open a formula wizard, that
+  reference appears in step 1 and you can go straight to Next.  Clicking
+  “Pick cell” re-picks and overrides the pre-filled value as before.
+
+### v1.4.2 (2026-12-01)
 
 - **The output cell picked in step 1 pins both the workbook and the sheet.**
   With several files open, switching Excel windows between step 1 and the
