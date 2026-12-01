@@ -1431,13 +1431,27 @@ class SidecarWindow(QWidget):
         self.wizard.start(name)
         self.stack.setCurrentWidget(self.wizard)
 
+    def _formula_target(self) -> tuple[str, str]:
+        """(workbook, path) the formula will be written into.
+
+        The output cell picked in step 1 pins the file: switching between
+        Excels afterwards must not move the formula to another workbook.
+        Only when step 1 was left empty do we fall back to the active file.
+        """
+        meta = self.wizard._picked.get("__output__") or {}
+        wb = str(meta.get("workbook") or "")
+        if wb:
+            return wb, str(meta.get("path") or "")
+        if self.bridge.is_connected():
+            return self.bridge.workbook_name(), self.bridge.workbook_path()
+        return "", ""
+
     def _show_preview(self) -> None:
         self.wizard.cancel_pick()
         name = self.wizard.formula.name if self.wizard.formula else ""
         body = ""
         if self.wizard.formula:
-            target_wb = self.bridge.workbook_name() if self.bridge.is_connected() else ""
-            target_path = self.bridge.workbook_path() if self.bridge.is_connected() else ""
+            target_wb, target_path = self._formula_target()
             args = self.wizard.args_for_target(target_wb, target_path)
             body = self.wizard.formula.build(**args)
         Config.get().add_recent(name)
@@ -1469,18 +1483,18 @@ class SidecarWindow(QWidget):
         # Re-qualify picked refs against the workbook we are about to write
         # into — the preview may have been built while another file was
         # active.
+        target_wb, target_path = self._formula_target()
         if self.wizard.formula:
             body = self.wizard.formula.build(
-                **self.wizard.args_for_target(
-                    self.bridge.workbook_name(), self.bridge.workbook_path()
-                )
+                **self.wizard.args_for_target(target_wb, target_path)
             )
             if body != self.preview.generated:
                 self.preview.set_formula(self.wizard.formula.name, body)
         out_meta = self.wizard._picked.get("__output__") or {}
         out_ref = str(self.wizard.values.get("__output__") or "").strip()
         if out_ref:
-            # Step 1 chose the output cell — write exactly there.
+            # Step 1 chose the output cell — write exactly there, in exactly
+            # that workbook (the user may have switched files since).
             if out_meta:
                 addr = str(out_meta.get("address") or "")
                 sheet = str(out_meta.get("sheet") or "")
@@ -1495,9 +1509,11 @@ class SidecarWindow(QWidget):
                 return
             addr = str(addr_result["data"])
             sheet = ""
-        write_result = self.bridge.set_formula(addr, body, sheet=sheet)
+        write_result = self.bridge.set_formula(
+            addr, body, sheet=sheet, workbook=target_wb, path=target_path
+        )
         if write_result.get("ok"):
-            name = self.bridge.workbook_name()
+            name = target_wb or self.bridge.workbook_name()
             suffix = f" · {name}" if name else ""
             shown = f"{sheet}!{addr}" if sheet else addr
             self.status.setText(f"✓ {tr('written', lang=lang)} — {shown}{suffix}")

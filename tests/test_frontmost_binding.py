@@ -34,3 +34,36 @@ def test_minimised_excel_windows_are_ignored(monkeypatch):
 
 def test_no_excel_means_no_binding():
     assert eb.ExcelComBridge._foreground_excel([]) is None
+
+
+class _FakeWb:
+    def __init__(self, name, path):
+        self.Name = name
+        self.Path = path
+
+
+class _FakeBooks:
+    def __init__(self, items):
+        self._items = items
+
+    def __iter__(self):
+        return iter(self._items)
+
+
+class _FakeExcel:
+    def __init__(self, books):
+        self.Workbooks = _FakeBooks(books)
+        self.ActiveWorkbook = books[0]
+
+
+def test_set_formula_targets_the_picked_workbook():
+    """Switching files must not move the write to another workbook."""
+    bridge = eb.ExcelComBridge.__new__(eb.ExcelComBridge)
+    b = _FakeWb("B.xlsx", r"C:\data")
+    bridge._excel = _FakeExcel([_FakeWb("A.xlsx", r"C:\data"), b])
+
+    assert bridge._resolve_workbook("B.xlsx", r"c:\DATA") is b
+    assert bridge._resolve_workbook("B.xlsx", r"C:\other") is b  # name fallback
+    assert bridge._resolve_workbook("") is bridge._excel.ActiveWorkbook
+    assert bridge._resolve_workbook("missing.xlsx") is None
+

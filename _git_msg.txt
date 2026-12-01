@@ -1,16 +1,15 @@
-v1.4.1: always bind to the front-most Excel
+v1.4.2: pin the output workbook picked in step 1
 
-With several Excel windows/instances open the bridge used to stay on
-whichever instance it attached to first, so the status bar and writes
-could point at a file behind the one on screen.
+With several files open, switching Excel windows between step 1 and the
+final write could send the formula into whichever workbook was active at
+write time.
 
-- _foreground_excel(): focused Excel wins; when no Excel has focus (our
-  always-on-top sidecar does) fall back to windows[0] — EnumWindows is
-  Z-order, so that is the Excel drawn in front.
-- _excel_hwnds(): ignore minimised XLMAIN windows.
-- _try_attach(): the front-most window wins even when its workbook is an
-  unsaved blank; real files still preferred among the rest.
-- refresh_binding() + a 2 s status timer in the sidecar: follows the
-  front-most Excel and refreshes "Excel connected · Book.xlsx" only when
-  the binding changes, so transient "✓ Written" messages stay readable.
-- New tests for foreground/Z-order selection and minimised windows.
+- ExcelComBridge._resolve_workbook(name, path): finds the open workbook
+  by name (folder-aware, name fallback).
+- set_formula() takes workbook/path and writes into that workbook's
+  sheet; returns "workbook not open: X" instead of falling back to the
+  active file when the target has been closed.
+- SidecarWindow._formula_target(): output cell picked in step 1 pins the
+  workbook+path; cross-file refs are qualified against it; status bar
+  reports the pinned workbook.
+- New test for workbook resolution.

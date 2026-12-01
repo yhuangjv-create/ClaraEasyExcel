@@ -526,15 +526,65 @@ class ExcelComBridge:
         return None
 
     # ---------- writes ----------
-    def set_formula(self, address: str, formula: str, sheet: str = "") -> dict:
+    def _resolve_workbook(self, name: str, path: str = ""):
+        """The open Workbook called `name` (optionally in `path`), or None.
+
+        Used so a formula goes into the file whose output cell was picked —
+        not into whichever workbook happens to be active after the user
+        switched between Excels.
+        """
+        try:
+            active = self._excel.ActiveWorkbook
+        except Exception:
+            active = None
+        if not name:
+            return active
+        try:
+            books = [w for w in self._excel.Workbooks]
+        except Exception:
+            return None
+        for wb in books:
+            try:
+                if str(wb.Name) == name and (
+                    not path
+                    or str(wb.Path or "").lower() == path.lower()
+                ):
+                    return wb
+            except Exception:
+                continue
+        for wb in books:
+            try:
+                if str(wb.Name) == name:
+                    return wb
+            except Exception:
+                continue
+        return None
+
+    def set_formula(
+        self,
+        address: str,
+        formula: str,
+        sheet: str = "",
+        workbook: str = "",
+        path: str = "",
+    ) -> dict:
         if not formula.startswith("="):
             formula = "=" + formula
 
         def _work() -> dict:
-            if sheet:
-                ws = self._excel.ActiveWorkbook.Worksheets(sheet)
+            if workbook:
+                wb = self._resolve_workbook(workbook, path)
+                if wb is None:
+                    return {
+                        "ok": False,
+                        "error": f"workbook not open: {workbook}",
+                    }
             else:
-                ws = self._excel.ActiveSheet
+                wb = self._excel.ActiveWorkbook
+            if sheet:
+                ws = wb.Worksheets(sheet)
+            else:
+                ws = wb.ActiveSheet
             ws.Range(address).Formula = formula
             return {"ok": True, "data": address}
 

@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.4.1-blue)
+![Version](https://img.shields.io/badge/version-1.4.2-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -195,7 +195,19 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.4.1 (2026-12-01)
+### Latest — v1.4.2 (2026-12-01)
+
+- **The output cell picked in step 1 pins both the workbook and the sheet.**
+  With several files open, switching Excel windows between step 1 and the
+  final write could send the formula to whatever workbook was active at
+  write time.  The wizard now remembers the workbook (name + folder) of the
+  picked output cell, re-resolves that exact workbook among the open ones,
+  and writes there.  If the file has been closed meanwhile it says
+  “workbook not open” instead of silently writing into another file.
+  Cross-file references are also qualified against that pinned workbook, so
+  `[Book.xlsx]Sheet2!$B:$D` prefixes stay correct.
+
+### v1.4.1 (2026-12-01)
 
 - **With several Excels open, the app now always binds to the front-most
   one.**  The binding used to stay on whichever instance it attached to
