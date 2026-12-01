@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.4.0-blue)
+![Version](https://img.shields.io/badge/version-1.4.1-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -195,7 +195,17 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.4.0 (2026-12-01)
+### Latest — v1.4.1 (2026-12-01)
+
+- **With several Excels open, the app now always binds to the front-most
+  one.**  The binding used to stay on whichever instance it attached to
+  first.  Now the focused Excel wins; when focus is on another app (our own
+  always-on-top sidecar included) the topmost Excel in Z-order is used, and
+  minimised Excel windows are ignored.  The status bar re-checks every two
+  seconds, so “Excel connected · Book.xlsx” always names the file actually
+  in front — no more writes into a file you cannot see.
+
+### v1.4.0 (2026-12-01)
 
 - **Every formula now starts by choosing the output cell.**  Step 1 of every
   wizard is “① Output cell”: pick the cell in Excel where the formula should

@@ -55,6 +55,9 @@ class PickBridge:
     def is_connected(self) -> bool:
         return True
 
+    def refresh_binding(self) -> bool:
+        return True
+
     def workbook_name(self) -> str:
         return self.workbook
 

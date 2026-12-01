@@ -1225,7 +1225,16 @@ class SidecarWindow(QWidget):
         self._connect_signals()
         self._refresh_static_texts()
         self._apply_geometry()
+        self._shown_conn: tuple[bool, str] = (False, "")
         self._refresh_status()
+
+        # Follow the front-most Excel when several are open: re-check the
+        # binding every couple of seconds and update the status only when the
+        # binding actually changed (so “✓ Written” messages stay readable).
+        self._binding_timer = QTimer(self)
+        self._binding_timer.setInterval(2000)
+        self._binding_timer.timeout.connect(self._sync_binding)
+        self._binding_timer.start()
 
         # Quietly re-attach once Excel shows up.  connect() never launches
         # Excel itself, so this only ever binds to a window the user opened.
@@ -1508,12 +1517,20 @@ class SidecarWindow(QWidget):
     def _refresh_status(self) -> None:
         cfg = Config.get()
         lang = cfg.lang
-        ok = self.bridge.is_connected()
+        ok = self.bridge.refresh_binding()
+        name = self.bridge.workbook_name() if ok else ""
+        self._shown_conn = (ok, name)
         if ok:
-            name = self.bridge.workbook_name()
             self.status.setText(tr("diag_conn_ok", lang=lang) + (f" · {name}" if name else ""))
         else:
             self.status.setText(tr("diag_conn_fail", lang=lang))
+
+    def _sync_binding(self) -> None:
+        """Follow the front-most Excel without clobbering transient messages."""
+        ok = self.bridge.refresh_binding()
+        name = self.bridge.workbook_name() if ok else ""
+        if (ok, name) != self._shown_conn:
+            self._refresh_status()
 
     # ---------- close / save geometry ----------
     def _on_close(self) -> None:

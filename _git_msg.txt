@@ -1,14 +1,16 @@
-v1.4.0: every formula starts with an output-cell step
+v1.4.1: always bind to the front-most Excel
 
-Excel's flow is "click the target cell, then build the formula". The
-wizard now mirrors it: step 1 of every formula is "Output cell"
-(wizard-only key __output__), then the formula arguments.
+With several Excel windows/instances open the bridge used to stay on
+whichever instance it attached to first, so the status bar and writes
+could point at a file behind the one on screen.
 
-- WizardScreen.start() prepends a synthetic output-cell ArgStep.
-- Formula arg labels renumbered 1..4 -> 2..5 (VLOOKUP 5 steps, SUMIF 4,
-  COUNTIF/IFERROR 3, CONCAT 2).
-- Preview button shows "Write to Sheet1!R2"; _write_to_excel writes to
-  that exact cell/sheet (ExcelComBridge.set_formula gained a sheet param)
-  and falls back to the active cell when step 1 is left empty.
-- The output step never leaks into FormulaBase.build().
-- Tests updated for the new step index + regression for the output step.
+- _foreground_excel(): focused Excel wins; when no Excel has focus (our
+  always-on-top sidecar does) fall back to windows[0] — EnumWindows is
+  Z-order, so that is the Excel drawn in front.
+- _excel_hwnds(): ignore minimised XLMAIN windows.
+- _try_attach(): the front-most window wins even when its workbook is an
+  unsaved blank; real files still preferred among the rest.
+- refresh_binding() + a 2 s status timer in the sidecar: follows the
+  front-most Excel and refreshes "Excel connected · Book.xlsx" only when
+  the binding changes, so transient "✓ Written" messages stay readable.
+- New tests for foreground/Z-order selection and minimised windows.

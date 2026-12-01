@@ -135,7 +135,11 @@ class ExcelComBridge:
 
         def _cb(hwnd: int, _param: Any) -> bool:
             try:
-                if win32gui.IsWindowVisible(hwnd) and win32gui.GetClassName(hwnd) == "XLMAIN":
+                if (
+                    win32gui.IsWindowVisible(hwnd)
+                    and not win32gui.IsIconic(hwnd)
+                    and win32gui.GetClassName(hwnd) == "XLMAIN"
+                ):
                     found.append(int(hwnd))
             except Exception:
                 pass
@@ -149,6 +153,18 @@ class ExcelComBridge:
 
     @staticmethod
     def _foreground_excel(windows: list[int]) -> int | None:
+        """The Excel the user is looking at.
+
+        When an Excel window has focus that is of course it.  But our own
+        always-on-top sidecar often holds focus while the user reads it — in
+        that case fall back to the topmost Excel in Z-order: EnumWindows
+        enumerates windows from top to bottom, so `windows[0]` is the one
+        drawn in front.  With several Excels open this keeps us bound to the
+        front-most file instead of whichever one we happened to attach to
+        first.
+        """
+        if not windows:
+            return None
         try:
             import win32gui
 
@@ -157,7 +173,7 @@ class ExcelComBridge:
                 return int(root)
         except Exception:
             pass
-        return None
+        return int(windows[0])
 
     @staticmethod
     def _find_child_class(root: int, cls: str, max_depth: int = 5) -> int | None:
@@ -220,10 +236,12 @@ class ExcelComBridge:
             return None
 
     def _try_attach(self) -> bool:
-        """Bind to a real, open workbook — foreground instance first.
+        """Bind to the Excel the user is looking at.
 
-        Windows whose workbook has a path (a real file the user opened) are
-        preferred over blank "工作簿1" leftovers from older versions.
+        The front-most window always wins — even when its workbook is an
+        unsaved "工作簿1" — because that is where the user expects the
+        formula to land.  For the remaining windows, real files (path set)
+        are preferred over blank leftovers from older versions.
         """
         windows = self._excel_hwnds()
         order: list[int] = []
@@ -246,7 +264,7 @@ class ExcelComBridge:
                 has_path = bool(str(wb.Path or ""))
             except Exception:
                 continue
-            if not has_path:
+            if not has_path and hwnd != fg:
                 blanks.append(hwnd)
                 continue
             self._excel = app
@@ -334,6 +352,10 @@ class ExcelComBridge:
             return False
 
     # ---------- _rebind: called before every COM access ----------
+    def refresh_binding(self) -> bool:
+        """Re-check which Excel window is in front; cheap when unchanged."""
+        return self._rebind()
+
     def _rebind(self) -> bool:
         """Keep the proxy pinned to the Excel window the user is working in.
 

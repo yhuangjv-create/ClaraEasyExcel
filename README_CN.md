@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.4.0-blue)
+![版本](https://img.shields.io/badge/version-1.4.1-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -191,7 +191,11 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.4.0（2026-12-01）
+### 最新 — v1.4.1（2026-12-01）
+
+- **打开多个 Excel 时，现在一定连接最前面的那个。** 以前连接会一直停留在最早附着上的实例。现在：有 Excel 获得焦点就连那个；焦点在别的程序（包括本软件这个置顶悬浮窗）时，取 Z 序最顶层的 Excel；被最小化的 Excel 不再参与。状态栏每 2 秒重新检测一次，所以「Excel 已连接 · 书名.xlsx」显示的就是眼前这个文件，不会再写到看不见的窗口里。
+
+### v1.4.0（2026-12-01）
 
 - **所有公式的第 1 步改为先选输出单元格。** 每个向导的第 1 步都是「① 输出单元格」：先在 Excel 中点选公式要写入的单元格（与 Excel 的习惯一致——先点目标格，再填公式）。预览页的写入按钮会显示「写入 Sheet1!R2」，并精确写入该单元格；第 1 步留空则保持原行为（写入当前活动单元格）。所有公式参数整体后移一步（VLOOKUP 变为 5 步、SUMIF 4 步、COUNTIF / IFERROR 3 步、CONCAT 2 步）。
 

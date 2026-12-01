@@ -22,6 +22,9 @@ class FakeBridge:
     def is_connected(self) -> bool:
         return False
 
+    def refresh_binding(self) -> bool:
+        return False
+
     def workbook_name(self) -> str:
         return ""
 
