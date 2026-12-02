@@ -1088,6 +1088,7 @@ class PreviewScreen(QWidget):
         self.formula: FormulaBase | None = None
         self.generated: str = ""  # body without =
         self.write_target: str = ""  # picked output cell, e.g. Sheet1!R2
+        self._applied_fix: str = ""  # non-empty once user clicked 一键套用
         self._build_ui()
 
     def set_write_target(self, ref: str) -> None:
@@ -1114,9 +1115,14 @@ class PreviewScreen(QWidget):
 
         if self.formula and self.generated:
             bridge = getattr(self.window(), "bridge", None)
-            # ① Pre-write hints (always, no Excel round-trip needed)
+            # ① Pre-write hints — shape checks + proactive Excel probe (bridge)
+            # Skipped once a fix has been applied: the wizard args still describe
+            # the pre-fix formula, so re-running would resurrect stale warnings.
             merged_args = dict(wizard_args or {})
-            pre_hints = self.formula.suggest(self.generated, **merged_args)
+            if not self._applied_fix:
+                pre_hints = self.formula.suggest(
+                    self.generated, bridge=bridge, **merged_args
+                )
 
             # ② Post-write errors — only if Excel actually holds the formula
             if bridge and bridge.is_connected():
@@ -1174,11 +1180,20 @@ class PreviewScreen(QWidget):
         self._diag_layout.addStretch(1)
         self.diag_scroll.setVisible(True)
 
-        # Status reflects the most urgent side
+        # Status reflects the most urgent side — AND matches how many fix
+        # buttons actually exist (no "click Apply" lie if there's nothing to click)
+        has_fix = any(
+            (getattr(s, "zh_fix", None) or getattr(s, "en_fix", None))
+            for _, s in all_cards
+        )
         if post_hints:
-            self.status_label.setText(tr("diag_fix_prompt", lang=lang))
+            self.status_label.setText(
+                tr("diag_fix_prompt" if has_fix else "diag_post_no_fix", lang=lang)
+            )
         elif pre_hints:
-            self.status_label.setText(tr("diag_precheck_prompt", lang=lang))
+            self.status_label.setText(
+                tr("diag_precheck_prompt" if has_fix else "diag_info_only", lang=lang)
+            )
         else:
             self.status_label.setText(tr("wizard_ok", lang=lang))
 
@@ -1250,6 +1265,7 @@ class PreviewScreen(QWidget):
             return
         self.formula = f
         self.generated = generated_body
+        self._applied_fix = ""  # new formula → previous fix no longer applies
         self._wizard_args = dict(wizard_args or {})
         self.refresh_texts()
 
@@ -1353,10 +1369,13 @@ class PreviewScreen(QWidget):
     def _apply_suggestion(self, fix_body: str) -> None:
         """Apply one chosen fix (body WITHOUT leading '='), then re-check."""
         self.generated = fix_body
+        self._applied_fix = fix_body
         self.preview_box.setText("=" + self.generated)
         cfg = Config.get()
         self.status_label.setText(tr("diag_applied", lang=cfg.lang))
-        # Re-run pre-check + post-check on the new body — may still have hints
+        # Re-render: pre-hints are skipped for an applied fix (the wizard args
+        # still describe the OLD formula, re-running them would keep showing
+        # the stale "not found" cards), but post-write errors still surface.
         self.render_diagnostics(self._wizard_args)
 
     def refresh_texts(self) -> None:
@@ -1709,14 +1728,20 @@ class SidecarWindow(QWidget):
             return
         # Re-qualify picked refs against the workbook we are about to write
         # into — the preview may have been built while another file was
-        # active.
+        # active. SKIP this when the user applied a one-click fix: rebuilding
+        # from wizard args would silently discard the fix and write the
+        # original (broken) formula.
         target_wb, target_path = self._formula_target()
-        if self.wizard.formula:
+        if self.wizard.formula and not self.preview._applied_fix:
             body = self.wizard.formula.build(
                 **self.wizard.args_for_target(target_wb, target_path)
             )
             if body != self.preview.generated:
-                self.preview.set_formula(self.wizard.formula.name, body)
+                self.preview.set_formula(
+                    self.wizard.formula.name,
+                    body,
+                    wizard_args=getattr(self.preview, "_wizard_args", None),
+                )
         out_meta = self.wizard._picked.get("__output__") or {}
         out_ref = str(self.wizard.values.get("__output__") or "").strip()
         if out_ref:

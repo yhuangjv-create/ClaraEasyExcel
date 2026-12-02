@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.6.1-blue)
+![版本](https://img.shields.io/badge/version-1.6.2-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -201,7 +201,16 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.6.1（2026-12-02）
+### 最新 — v1.6.2（2026-12-02）
+
+- **修复「一键套用按钮从未出现」的根因。** 两个 bug 叠加：
+  1. `ExcelComBridge.get_cell_value` / `read_range_values` 走的是 `ActiveSheet.Range(address)`，无法解析带工作簿限定的地址（如 `'[文件.xlsx]Sheet2'!D10`），直接抛异常。于是所有「主动查 Excel」的检查都静默返回 `None`，VLOOKUP 只剩跨文件之类的结构性提醒，从来没有可套用的 fix。现在两个方法统一走新的 `_resolve_range()`：先试 `Application.Range`（支持 `A1`、`Sheet2!A1`、`'[文件]Sheet2'!A1`），失败再回退到活动 sheet。
+  2. `_first_col_ref` 把 sheet 前缀重复拼了一次（`Sheet2!$G$1:Sheet2!$G$3000`），还把 `$` 拼成了 `$$G$3000` —— 非法地址。现在正确输出 `Sheet2!$G$1:$G$3000`。
+- **`find_lookup_candidates` 不再排除原工作簿 / 原 sheet。** 查找值所在的列往往就在出问题的同一张表里（比如范围从 `G` 开始，但键其实在 `E` 列）。现在只跳过原来那个确认无匹配的列——而它本来也不会被选中。扫描深度提升到 3000 行 / 最多读 120 列。
+- **一键套用不会再在「写入」时被丢弃。** 以前 `_write_to_excel` 会用向导参数重新 build 公式，把套用的修复悄悄覆盖回原始的错误公式。现在只要套用过修复，就直接写入预览里的 body；`set_formula` 会重置套用状态。
+- 套用修复后不再用「旧的向导参数」重跑预检（否则会把已修的「找不到」卡片又刷回来），但仍然会检查写入后的实际错误。
+
+### v1.6.1（2026-12-02）
 
 - **公式方案卡片现在会在预览页（最后一步）提前出现——点「写入」之前就能看到。** v1.6.0 只有在 Excel 实际算出错误后才显示卡片，用户必须先点写入才能看到哪里错了。v1.6.1 在 FormulaBase 新增了 `suggest(body, **args)` 钩子——不等 Excel 执行，只看公式本身的结构就能给出预防建议。PreviewScreen 的 `render_diagnostics` 把两类卡片合并到同一个可滚动列表里：💡 体检建议（琥珀色边框、「体检建议」徽章）+ 🚨 实际错误（红色边框、「实际错误」徽章）。
 - VLOOKUP 率先有了 3 种真·预防检查：

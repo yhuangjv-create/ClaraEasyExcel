@@ -101,11 +101,12 @@ class VLookup(FormulaBase):
         table = _auto_absolute(table)
         return f"VLOOKUP({lookup}, {table}, {col}, {match})"
 
-    def suggest(self, formula: str, **args) -> list[Suggestion]:
+    def suggest(self, formula: str, *, bridge=None, **args) -> list[Suggestion]:
         """Pre-write hints — VLOOKUP-specific pitfalls that Excel silently tolerates.
 
-        Triggered on the Preview page BEFORE the user clicks Write, so the
-        plan is "change X now" instead of "fix X after it blows up".
+        Can proactively check Excel to see whether the lookup value actually
+        exists in the lookup column (avoiding #N/A before writing), and still
+        flags static shape issues like approximate-match, cross-file refs etc.
         """
         L = args.get("lookup", "")
         T = args.get("table", "")
@@ -184,7 +185,404 @@ class VLookup(FormulaBase):
                 )
             )
 
+        # ④ 主动用 Excel 模拟一次精确匹配 — 提前预判 #N/A
+        #    只在精确匹配（不是近似）且 bridge 可用时才查，避免误导用户
+        if bridge is not None and not is_approx and L and T:
+            missing = self._check_lookup_exists(bridge, L, T)
+            if missing is True:
+                # 找不到 → 尝试全工作簿搜候选位置
+                candidate_fix = self._build_candidate_fix(
+                    bridge, L, T, idx, idx_num
+                )
+                if candidate_fix is not None:
+                    tips.append(candidate_fix)
+
+                # 兜底方案：IFERROR 套壳 + 通配符模糊匹配
+                fix_wc = (
+                    f"VLOOKUP(\"*\"&{L}&\"*\", {T}, {idx if idx else '1'}, FALSE)"
+                )
+                tips.append(
+                    Suggestion(
+                        zh_title="✗ 模拟查找：查找值在查找列里不存在",
+                        en_title="✗ Pre-check: lookup value NOT FOUND in first column",
+                        zh_detail=(
+                            f"直接查 Excel：用 {L} 在 {T} 的第一列里搜，"
+                            f"没有精确匹配行。写入后会返回 #N/A。"
+                        ),
+                        en_detail=(
+                            f"Direct Excel probe: searching {L} in the first column "
+                            f"of {T} has no exact match row. Write will produce #N/A."
+                        ),
+                        zh_fix=f"IFERROR({formula}, \"\")",
+                        en_fix=f"IFERROR({formula}, \"\")",
+                        zh_plan=(
+                            f"保留原公式不变，外面套一层 IFERROR：用 {L} 查 {T} 返 {idx}，"
+                            f"如果找不到就显示空白，不会出现 #N/A。"
+                        ),
+                        en_plan=(
+                            f"Keep the original VLOOKUP; wrap with IFERROR so that if "
+                            f"{L} is not found in {T}, the cell shows blank instead of #N/A."
+                        ),
+                    )
+                )
+                tips.append(
+                    Suggestion(
+                        zh_title="改用通配符模糊匹配（宽松匹配）",
+                        en_title="Use wildcard fuzzy match",
+                        zh_detail=(
+                            f"把查找值 {L} 前后各加 *，相当于 Excel 里搜 '…包含…'。"
+                            f"适用于查找值里有多余空格、前后缀等场景。"
+                        ),
+                        en_detail=(
+                            f"Wrap {L} with * on both sides to match any text containing it. "
+                            f"Useful when the exact value has extra whitespace or affixes."
+                        ),
+                        zh_fix=fix_wc,
+                        en_fix=fix_wc,
+                        zh_plan=(
+                            f"把查找参数改成 '*'&{L}&'*' — 包含 {L} 任意子串的行都算匹配；"
+                            f"去 {T} 里找，返回第 {idx} 列。"
+                        ),
+                        en_plan=(
+                            f"Change the lookup arg to '*'&{L}&'*' — any row containing "
+                            f"{L} as a substring counts as a match; search {T}, return column {idx}."
+                        ),
+                    )
+                )
+            elif missing is False:
+                # 精确匹配能找到 → 没问题
+                pass
+            # missing is None → bridge 查不到，忽略这条检查（不误导）
+
         return tips
+
+    # ---------- helper: generate a "fix the table range" Suggestion ----------
+    def _build_candidate_fix(
+        self, bridge, lookup_ref: str, table_ref: str, idx_raw: str, idx_num: int | None
+    ) -> Suggestion | None:
+        """Bridge 能找到候选时，生成一张「改查找表范围」的可套用卡片。
+
+        Returns None 如果 bridge 没搜到候选（让兜底方案接管）。
+        """
+        try:
+            # 1. 解析原 table ref → 得到排除参数
+            parsed = self._parse_table_ref(table_ref)
+            lookup_val = self._resolve_cell_value(bridge, lookup_ref)
+            if lookup_val is None:
+                return None
+
+            # 2. 全工作簿搜候选 —— 不排除任何列/wb/sheet。
+            #    原查找列（G）本身确认无匹配，天然不会成为候选；
+            #    同文件同 sheet 的其他列（比如 G 左边的 E）正是最可能的修复来源。
+            candidates = bridge.find_lookup_candidates(
+                lookup_val,
+                exclude_workbook="",
+                exclude_sheet="",
+                exclude_col="",
+            )
+            if not candidates:
+                return None  # 没搜到
+
+            cand = candidates[0]  # 取第一个命中的候选
+            cand_col = cand["col_letter"]  # 比如 "D"
+
+            # 3. 算新 table ref + 新 idx
+            #    用户原来想返回的"绝对列" = 原起始列绝对列 + idx_num - 1
+            old_start_abs = self._col_to_idx(parsed.get("start_col", "A"))
+            if idx_num is not None and idx_num >= 1:
+                target_abs_col = old_start_abs + idx_num - 1
+            else:
+                target_abs_col = old_start_abs  # idx 不可靠 → 保守
+
+            cand_abs = self._col_to_idx(cand_col)
+
+            # inner range：候选起始列 → 保守扩展到足够覆盖 target（≥ 原 end 或 target 列）
+            old_end_col = parsed.get("end_col", "")
+            if old_end_col:
+                old_end_abs = self._col_to_idx(old_end_col)
+                end_abs = max(old_end_abs, target_abs_col)
+            else:
+                end_abs = max(target_abs_col, cand_abs + 5)
+            new_end = self._idx_to_col(end_abs)
+            new_inner = f"${cand_col}:${new_end}"
+
+            # ✅ 关键：保留原 table 的前缀（[wb]Sheet! 或 Sheet! 或 空），只换 inner range
+            orig_prefix, _ = self._split_table_ref(table_ref)
+            new_table = orig_prefix + new_inner
+
+            # 新 idx（target_col 在新 table 里是第几列）
+            new_idx_num = max(1, target_abs_col - cand_abs + 1)
+            new_idx = str(new_idx_num)
+
+            # 4. 合成修复公式
+            # 进入此分支已确认是精确匹配（not is_approx）→ match_mode 保持 FALSE
+            fix_body = f"VLOOKUP({lookup_ref}, {new_table}, {new_idx}, FALSE)"
+
+            # 5. 组装卡片文案
+            wb_info = f"{cand['workbook']} / " if cand.get("workbook") else ""
+            zh_detail = (
+                f"直接扫 Excel：{wb_info}{cand['sheet']} 的 {cand_col} 列里能找到查找值。"
+                f"原查找表 {table_ref} 的第一列找不到——可能是选错了文件、sheet 或起始列。"
+            )
+            en_detail = (
+                f"Excel-wide scan: column {cand_col} of {wb_info}{cand['sheet']} "
+                f"contains the lookup value. Your original range {table_ref}'s "
+                f"first column doesn't — possibly wrong file, sheet, or start column."
+            )
+            zh_plan = (
+                f"改查找表范围：用 {lookup_ref} 查 {new_table}（以 {cand_col} 列为查找第一列），"
+                f"返回第 {new_idx} 列。其他参数不变。"
+            )
+            en_plan = (
+                f"Fix the lookup table: search {lookup_ref} in {new_table} "
+                f"(column {cand_col} as the first key column), return column {new_idx}. "
+                f"Other args unchanged."
+            )
+
+            # 6. 根据候选位置生成更具体的标题
+            loc_label_zh = f"{wb_info}{cand['sheet']} {cand_col} 列"
+            loc_label_en = f"{wb_info}{cand['sheet']} col {cand_col}"
+            if cand.get("workbook"):
+                title_zh = f"🔍 找到正确位置！查找值在 {loc_label_zh}"
+                title_en = f"🔍 Found it! Lookup value lives in {loc_label_en}"
+            else:
+                title_zh = f"🔍 找到正确列！查找值在同文件 {cand['sheet']} {cand_col} 列"
+                title_en = f"🔍 Found correct column! Lookup value in same file, col {cand_col}"
+
+            return Suggestion(
+                zh_title=title_zh,
+                en_title=title_en,
+                zh_detail=zh_detail,
+                en_detail=en_detail,
+                zh_fix=fix_body,
+                en_fix=fix_body,
+                zh_plan=zh_plan,
+                en_plan=en_plan,
+            )
+        except Exception:
+            return None
+
+    def _check_lookup_exists(self, bridge, lookup_ref: str, table_ref: str) -> bool | None:
+        """Proactively check if lookup_ref's VALUE exists in table_ref's first column.
+
+        Returns True  = confirmed NOT found → #N/A is inevitable
+               False = confirmed found → safe
+               None  = bridge can't tell (cross-file not open, read fails, ...)
+        """
+        try:
+            # 1. Resolve lookup_ref into its plain cell VALUE
+            #    If it's a quoted literal ("foo") → strip quotes
+            #    If it's a cell ref → read that cell from Excel
+            lv = self._resolve_cell_value(bridge, lookup_ref)
+            if lv is None:
+                return None  # can't read → can't check
+
+            # 2. Read the first column of the table
+            #    Table ref like $D:$D  or Sheet2!$D:$D  or '[Book.xlsx]Sheet2'!$D:$D
+            first_col = self._first_col_ref(table_ref)
+            if not first_col:
+                return None
+            col_values = self._read_col_values(bridge, first_col)
+            if col_values is None:
+                return None
+
+            # 3. Python-side exact match
+            lv_norm = self._norm(lv)
+            for v in col_values:
+                if v is None:
+                    continue
+                if self._norm(v) == lv_norm:
+                    return False
+            return True
+        except Exception:
+            return None
+
+    @staticmethod
+    def _norm(v) -> str:
+        """Normalize for exact match: strings → stripped; numbers → str()."""
+        if isinstance(v, str):
+            return v.strip()
+        return str(v)
+
+    @staticmethod
+    def _parse_table_ref(table_ref: str) -> dict:
+        """VLOOKUP table ref → {workbook, sheet, start_col, end_col}.
+
+        Handles all common forms:
+          $D:$D                        → {workbook:'', sheet:'', start_col:'D', end_col:'D'}
+          Sheet2!$D:$F                 → {workbook:'', sheet:'Sheet2', ...}
+          '[Book.xlsx]Sheet2'!$G:$L    → {workbook:'Book.xlsx', sheet:'Sheet2', ...}
+        """
+        import re
+
+        t = table_ref.strip()
+        result = {"workbook": "", "sheet": "", "start_col": "", "end_col": ""}
+
+        # workbook part [Book.xlsx]
+        wb_m = re.search(r"\[([^\]]+)\]", t)
+        if wb_m:
+            result["workbook"] = wb_m.group(1)
+            t = t[: wb_m.start()] + t[wb_m.end() :]  # strip [Book.xlsx]
+
+        # sheet part before !
+        if "!" in t:
+            sheet_part, t = t.rsplit("!", 1)
+            result["sheet"] = sheet_part.strip("'").strip()
+
+        # Now t is just the A1 range like $D:$F or $D$10:$F$300
+        # Extract start and end column letters
+        col_m = re.match(r"\$?([A-Z]+)\$?\d*:\$?([A-Z]+)", t)
+        if col_m:
+            result["start_col"] = col_m.group(1).upper()
+            result["end_col"] = col_m.group(2).upper()
+        else:
+            # single column ref?  VLOOKUP table range always has ":"
+            pass
+        return result
+
+    @staticmethod
+    def _split_table_ref(table_ref: str) -> tuple[str, str]:
+        """Split table ref into (prefix_with_bang, inner_range).
+
+        e.g. 原 table 带跨文件前缀 —
+            '[Book.xlsx]Sheet2'!$G:$N  →  ("'[Book.xlsx]Sheet2'!", "$G:$N")
+
+             同文件不同 sheet —
+            Sheet2!$G:$N                →  ("Sheet2!", "$G:$N")
+
+             无前缀（活动 sheet 隐式）—
+            $G:$N                       →  ("", "$G:$N")
+
+        这样修 range 时只替换 inner_range，前缀（wb + sheet 限定）原封不动保留。
+        """
+        t = table_ref.strip()
+        if "!" in t:
+            prefix, inner = t.rsplit("!", 1)
+            return prefix + "!", inner
+        return "", t
+
+    @staticmethod
+    def _col_to_idx(letters: str) -> int:
+        """D → 4, AA → 27."""
+        n = 0
+        for ch in letters.upper():
+            n = n * 26 + (ord(ch) - ord("A") + 1)
+        return n
+
+    @staticmethod
+    def _idx_to_col(n: int) -> str:
+        """4 → D, 27 → AA."""
+        letters = ""
+        while n > 0:
+            n, rem = divmod(n - 1, 26)
+            letters = chr(65 + rem) + letters
+        return letters
+
+    @staticmethod
+    def _compose_table_ref(
+        cand: dict, inner_range: str, original_parsed: dict
+    ) -> str:
+        """Build a qualified VLOOKUP table ref from candidate + original context.
+
+        inner_range is something like '$D:$F' (just the A1 column portion).
+        Prepends sheet / workbook only when they differ from the original
+        formula's implicit context — Excel resolves bare A1 refs against
+        the active sheet of the formula cell, so we only qualify when needed.
+
+        Cross-wb refs must be quoted as '[Book.xlsx]Sheet2'!$D:$F  (single quotes
+        wrapping the whole [wb]sheet part).  Same-file different-sheet refs
+        just need 'Sheet Name'!$D:$F if the sheet has special chars.
+        """
+        cand_wb = cand.get("workbook", "") or ""
+        cand_sheet = cand.get("sheet", "") or ""
+        orig_wb = original_parsed.get("workbook", "") or ""
+        orig_sheet = original_parsed.get("sheet", "") or ""
+
+        need_wb = bool(cand_wb and cand_wb != orig_wb)
+        need_sheet = bool(
+            cand_sheet and (cand_sheet != orig_sheet or cand_wb != orig_wb)
+        )
+
+        if not need_wb and not need_sheet:
+            return inner_range
+
+        if need_wb:
+            # Cross-file: whole '[Book.xlsx]Sheet2' must be quoted
+            raw = f"[{cand_wb}]{cand_sheet}" if cand_sheet else f"[{cand_wb}]"
+            return f"'{raw}'!{inner_range}"
+        else:
+            # Same file, different sheet
+            if cand_sheet.isalnum():
+                return f"{cand_sheet}!{inner_range}"
+            return f"'{cand_sheet}'!{inner_range}"
+
+    @staticmethod
+    def _resolve_cell_value(bridge, ref: str):
+        """Turn a VLOOKUP lookup arg into a plain Python value."""
+        import re
+        r = ref.strip()
+        # quoted literal → strip quotes
+        if (r.startswith('"') and r.endswith('"')) or (
+            r.startswith("'") and r.endswith("'")
+        ):
+            return r[1:-1]
+        # "*"&A2&"*" → just A2 (read the middle cell)
+        m = re.search(r"&?\$?[A-Z]+\$?\d+&?", r.upper())
+        if m and r.upper().startswith('"*"&'):
+            r = m.group(0).strip("&")
+        # cell ref → read value via COM
+        if re.match(r"^\$?[A-Z]+\$?\d+$", r) or "!" in r:
+            try:
+                return bridge.read_cell_value(r)
+            except Exception:
+                return None
+        # else treat as literal
+        return r
+
+    @staticmethod
+    def _first_col_ref(table_ref: str) -> str:
+        """Turn 'Sheet2!$D:$D' or 'D:D' into a 1000-row scan we can read.
+
+        Works across-sheet and cross-file too:
+          D:D                         → $D$1:$D$1000
+          Sheet2!$D:$D                → Sheet2!$D$1:$D$1000
+          '[Book.xlsx]Sheet2'!$G:$L   → '[Book.xlsx]Sheet2'!$G$1:$G$1000
+        """
+        import re
+
+        t = table_ref.strip()
+        # Whole-column refs like $D:$D  (sheet/workbook prefix optional)
+        # NOTE: the prefix must appear only ONCE — "Sheet2!$G$1:Sheet2!$G$1000"
+        # is an invalid A1 address and makes Excel throw.
+        m = re.match(r"^(.*?)(\$?)([A-Z]+):(\$?)([A-Z]+)$", t)
+        if m:
+            prefix, _, left_col, _, _ = m.groups()
+            return f"{prefix}${left_col}$1:${left_col}$3000"
+        # Finite range like $D$10:$F$300 — scan the leftmost column only
+        m2 = re.match(r"^(.*?)(\$?)([A-Z]+)\$?\d+:(\$?)([A-Z]+)\$?\d+$", t)
+        if m2:
+            prefix, _, left_col, _, _ = m2.groups()
+            return f"{prefix}${left_col}$1:${left_col}$3000"
+        return None
+
+    @staticmethod
+    def _read_col_values(bridge, scan_ref: str) -> list | None:
+        """Read a small vertical slice of cells into a list of plain Python values."""
+        try:
+            result = bridge.read_range_values(scan_ref)
+            # COM typically returns 2D tuple ((v,), (v,), ...) for single column
+            flat: list = []
+            if result is None:
+                return None
+            for row in result:
+                if isinstance(row, (tuple, list)):
+                    for v in row:
+                        flat.append(v)
+                else:
+                    flat.append(row)
+            return flat
+        except Exception:
+            return None
 
     def diagnose(self, formula: str, error: str | None) -> list[Suggestion]:
         if error is None:

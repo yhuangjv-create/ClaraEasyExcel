@@ -507,10 +507,26 @@ class ExcelComBridge:
         snap = self.read_selection(mode)
         return snap["ref"] if snap else None
 
+    def _resolve_range(self, address: str):
+        """Resolve ANY address form into a COM Range.
+
+        Handles the three shapes callers actually pass us:
+            A1                          → active sheet
+            Sheet2!A1                   → named sheet (same workbook)
+            '[Book.xlsx]Sheet2'!A1      → other workbook (must be open)
+
+        Application.Range understands all of them; ActiveSheet.Range does NOT
+        understand workbook-qualified ones (it silently rejects them), which is
+        why proactive checks used to fail on cross-file formulas.
+        """
+        try:
+            return self._excel.Range(address)
+        except Exception:
+            return self._excel.ActiveSheet.Range(address)
+
     def get_cell_value(self, address: str) -> dict:
         def _work() -> dict:
-            ws = self._excel.ActiveSheet
-            val = ws.Range(address).Value
+            val = self._resolve_range(address).Value
             if isinstance(val, int) and val in _XL_ERROR_CODES:
                 return {"ok": True, "data": _XL_ERROR_CODES[val], "is_error": True}
             return {"ok": True, "data": val, "is_error": False}
@@ -524,6 +540,214 @@ class ExcelComBridge:
         if result.get("is_error"):
             return str(result["data"])
         return None
+
+    def read_cell_value(self, address: str):
+        """Plain value of a single cell — str/int/float/None, or error string.
+
+        Unlike get_cell_value (which returns a dict), this unwraps to the
+        raw Python value so callers can do quick equality checks without
+        dealing with {"ok", "data", "is_error"} boilerplate.
+        Returns None if the cell is empty or unreachable.
+        """
+        result = self.get_cell_value(address)
+        if not result.get("ok"):
+            return None
+        if result.get("is_error"):
+            return None  # errors aren't useful for equality checks
+        return result.get("data")
+
+    def read_range_values(self, address: str) -> list | None:
+        """Flat list of every cell value in a range (row-major, left-to-right).
+
+        Used by VLOOKUP.suggest() to scan a column for pre-write #N/A checks.
+        Returns None on any failure (disconnected, address invalid, ...).
+        """
+
+        def _work() -> list | None:
+            values = self._resolve_range(address).Value
+            # COM returns tuple-of-tuples (or a single scalar for 1x1)
+            if values is None:
+                return []
+            flat: list = []
+            if isinstance(values, (tuple, list)):
+                for row in values:
+                    if isinstance(row, (tuple, list)):
+                        for v in row:
+                            flat.append(_normalize_value(v))
+                    else:
+                        flat.append(_normalize_value(row))
+            else:
+                flat.append(_normalize_value(values))
+            return flat
+
+        out = self._with_protection(_work)
+        if not out.get("ok"):
+            return None
+        return out.get("data")
+
+    # ---------- proactive search across all workbooks ----------
+    def list_open_workbooks(self) -> list[dict]:
+        """Every Excel workbook currently open: [{name, path, sheets}, ...].
+
+        Used by suggest() to proactively hunt down which file/sheet actually
+        holds the data the formula should have looked at.
+        """
+
+        def _work() -> list[dict]:
+            result: list[dict] = []
+            try:
+                books = [w for w in self._excel.Workbooks]
+            except Exception:
+                return result
+            for wb in books:
+                try:
+                    name = str(wb.Name)
+                    path = str(wb.Path or "")
+                    sheets: list[str] = []
+                    try:
+                        for ws in wb.Worksheets:
+                            sheets.append(str(ws.Name))
+                    except Exception:
+                        pass
+                    result.append({"name": name, "path": path, "sheets": sheets})
+                except Exception:
+                    continue
+            return result
+
+        out = self._with_protection(_work)
+        if not out.get("ok"):
+            return []
+        return out.get("data", [])
+
+    def find_lookup_candidates(
+        self,
+        lookup_val,
+        exclude_workbook: str = "",
+        exclude_sheet: str = "",
+        exclude_col: str = "",
+        max_scan_cols: int = 52,
+        max_rows_per_col: int = 3000,
+        max_total_scans: int = 120,
+    ) -> list[dict]:
+        """Search ALL open workbooks for `lookup_val`.
+
+        Walks every workbook/sheet/column and returns the FIRST column in
+        which an exact match for lookup_val appears — one entry per sheet
+        (we assume each sheet needs at most one fix candidate).
+
+        Args:
+            lookup_val:        plain Python value (str/int/float) to search for.
+            exclude_workbook:  skip this wb name (the one the formula targets now).
+            exclude_sheet:     skip this sheet name (already checked — no match).
+            exclude_col:       skip this column letter (the current lookup column).
+            max_scan_cols:     how many columns per sheet to scan (A=1, ...).
+            max_rows_per_col:  rows to read per column.
+            max_total_scans:   hard cap on total column reads (prevents Excel freeze).
+
+        Returns:
+            [{"workbook", "path", "sheet", "col_letter", "col_index"}, ...]
+        """
+        lv_norm = self._norm_for_search(lookup_val)
+        if lv_norm is None:
+            return []
+
+        results: list[dict] = []
+        scan_count = 0
+
+        def _work_inner():
+            nonlocal scan_count
+            try:
+                books = [w for w in self._excel.Workbooks]
+            except Exception:
+                return
+            for wb in books:
+                if exclude_workbook:
+                    try:
+                        if str(wb.Name) == exclude_workbook:
+                            continue
+                    except Exception:
+                        pass
+                try:
+                    wb_name = str(wb.Name)
+                    wb_path = str(wb.Path or "")
+                    for ws in wb.Worksheets:
+                        try:
+                            sheet_name = str(ws.Name)
+                        except Exception:
+                            continue
+                        if exclude_sheet and sheet_name == exclude_sheet:
+                            continue
+                        # scan columns A..max
+                        for col_idx in range(1, max_scan_cols + 1):
+                            if scan_count >= max_total_scans:
+                                return
+                            col_letter = _col_letters(col_idx)
+                            if exclude_col and col_letter.upper() == exclude_col.upper():
+                                continue
+                            scan_count += 1
+                            addr = f"${col_letter}$1:${col_letter}${max_rows_per_col}"
+                            try:
+                                vals = ws.Range(addr).Value
+                            except Exception:
+                                continue
+                            found = self._any_match_in_com_values(vals, lv_norm)
+                            if found:
+                                results.append({
+                                    "workbook": wb_name,
+                                    "path": wb_path,
+                                    "sheet": sheet_name,
+                                    "col_letter": col_letter,
+                                    "col_index": col_idx,
+                                })
+                                # move to next sheet once we found one column
+                                break
+                        # end columns loop
+                    # end worksheets loop
+                except Exception:
+                    continue
+
+        out = self._with_protection(_work_inner)
+        # _work_inner mutates `results` through closure — return value irrelevant
+        if not out.get("ok"):
+            return []
+        return results
+
+    @staticmethod
+    def _norm_for_search(v) -> str | None:
+        if v is None:
+            return None
+        if isinstance(v, str):
+            s = v.strip()
+            return s.lower() if s else None
+        return str(v).lower()
+
+    def _any_match_in_com_values(self, com_values, lv_norm: str) -> bool:
+        """Walk COM Range.Value output, return True if any cell matches."""
+        if com_values is None:
+            return False
+        if not isinstance(com_values, (tuple, list)):
+            # single scalar
+            return self._cell_matches(com_values, lv_norm)
+        for row in com_values:
+            if isinstance(row, (tuple, list)):
+                for v in row:
+                    if self._cell_matches(v, lv_norm):
+                        return True
+            else:
+                if self._cell_matches(row, lv_norm):
+                    return True
+        return False
+
+    def _cell_matches(self, v, lv_norm: str) -> bool:
+        nv = _normalize_value(v)
+        if nv is None:
+            return False
+        # skip COM error codes
+        if isinstance(nv, str) and nv.startswith("#"):
+            return False
+        if isinstance(nv, str):
+            return nv.strip().lower() == lv_norm
+        return str(nv).lower() == lv_norm
 
     # ---------- writes ----------
     def _resolve_workbook(self, name: str, path: str = ""):
@@ -597,3 +821,14 @@ class ExcelComBridge:
             return {"ok": True, "data": address}
 
         return self._with_protection(_work)
+
+
+# ---------- module-level helpers ----------
+def _normalize_value(v):
+    """Turn a COM cell value into a plain Python primitive."""
+    if v is None:
+        return None
+    # COM error codes come through as ints
+    if isinstance(v, int) and v in _XL_ERROR_CODES:
+        return _XL_ERROR_CODES[v]
+    return v

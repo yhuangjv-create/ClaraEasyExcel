@@ -81,6 +81,14 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "zh": "写入后发现错误，请选择一张方案卡片修复",
         "en": "Error after write — pick a fix card to correct it",
     },
+    "diag_post_no_fix": {
+        "zh": "写入后发现错误，但没找到可一键套用的修正方案，请手动调整参数",
+        "en": "Error after write — no one-click fix available; adjust parameters manually",
+    },
+    "diag_info_only": {
+        "zh": "💡 公式体检建议（仅供参考，无一键套用方案）",
+        "en": "💡 Pre-write hints (for reference only — no one-click fix available)",
+    },
     "preview_ready": {
         "zh": "公式已就绪 → 点击右下角「写入 {addr}」",
         "en": "Formula is ready → click Write to {addr} below",

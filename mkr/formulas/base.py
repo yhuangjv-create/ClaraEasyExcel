@@ -89,16 +89,22 @@ class FormulaBase:
             )
         ]
 
-    def suggest(self, formula: str, **args) -> list[Suggestion]:
+    def suggest(self, formula: str, *, bridge=None, **args) -> list[Suggestion]:
         """Pre-write hints based on formula shape alone (no Excel round-trip).
 
         Called as soon as the formula body is generated on the Preview page,
         BEFORE the user clicks Write.  Subclasses override to flag common
         pitfalls (wrong relative vs absolute, match mode, reference direction,
         ...) that Excel won't complain about but that produce wrong results.
+
+        `bridge` is the live ExcelComBridge — subclasses can use it to
+        PROACTIVELY check whether e.g. the lookup value actually exists in
+        the lookup column, instead of waiting for #N/A after write.
+        Base implementation ignores it and returns shape-only hints.
         """
         _ = formula
         _ = args
+        _ = bridge
         return []
 
 
