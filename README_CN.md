@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.6.0-blue)
+![版本](https://img.shields.io/badge/version-1.6.1-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -201,7 +201,18 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.6.0（2026-12-02）
+### 最新 — v1.6.1（2026-12-02）
+
+- **公式方案卡片现在会在预览页（最后一步）提前出现——点「写入」之前就能看到。** v1.6.0 只有在 Excel 实际算出错误后才显示卡片，用户必须先点写入才能看到哪里错了。v1.6.1 在 FormulaBase 新增了 `suggest(body, **args)` 钩子——不等 Excel 执行，只看公式本身的结构就能给出预防建议。PreviewScreen 的 `render_diagnostics` 把两类卡片合并到同一个可滚动列表里：💡 体检建议（琥珀色边框、「体检建议」徽章）+ 🚨 实际错误（红色边框、「实际错误」徽章）。
+- VLOOKUP 率先有了 3 种真·预防检查：
+  - 用了近似匹配（TRUE/1） → 提醒「查找列必须先排序」，并给出一键切回精确匹配的修复
+  - 返回列索引 = 1 → 等于把查找值又抄了一遍，提示改别的列
+  - 查找表来自另一个文件（含 `[...]`） → 提醒源文件要保持打开
+- 每张卡片保留「一键套用」按钮；套用后会重新跑 suggest + diagnose，所以换了新 body 后体检建议自动刷新。
+- 新增 i18n 键：diag_precheck、diag_section_pre / post、diag_precheck_prompt、diag_fix_prompt、preview_ready。
+- 旧的 `set_diagnostics` 已删除——`_show_preview`、`refresh_texts`、`_write_to_excel` 三个入口统一走 `render_diagnostics(wizard_args)`。
+
+### v1.6.0（2026-12-02）
 
 - **公式错误时，每个修复方案都变成一张卡片：点一下即可套用。** 当 Excel 对公式返回 `#N/A` / `#REF!` / `#VALUE!` 等错误时，预览页现在每张卡片对应一种可能的修复方案，卡片里依次展示：📌 错误类型 + 为什么错 + 💡 大白话方案说明（例如「用 A2 作为查找对象，去 $D:$D 的第一列里找，返回第 3 列」）+ 替换公式本身（等宽字体）+「一键套用」按钮。用户可以读完所有方案，挑自己最能看懂的那个点一下——预览框立即换成修复后的公式。
 - `Suggestion` 新增 `zh_plan` / `en_plan` 字段存放方案的大白话说明；VLOOKUP 的 diagnose 现在会先把当前公式拆参数（查找值 / 查找表 / 返回列 / 匹配方式），再针对 `#N/A` 生成「通配符模糊匹配 / IFERROR 容错 / 拼写检查」三种可套用方案，针对 `#REF!` 生成「把返回列索引改成不超过查找表列数」的具体方案，`#VALUE!` 方案会把当前参数原样列出来让用户核对。

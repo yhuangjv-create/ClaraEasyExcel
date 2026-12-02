@@ -101,6 +101,91 @@ class VLookup(FormulaBase):
         table = _auto_absolute(table)
         return f"VLOOKUP({lookup}, {table}, {col}, {match})"
 
+    def suggest(self, formula: str, **args) -> list[Suggestion]:
+        """Pre-write hints — VLOOKUP-specific pitfalls that Excel silently tolerates.
+
+        Triggered on the Preview page BEFORE the user clicks Write, so the
+        plan is "change X now" instead of "fix X after it blows up".
+        """
+        L = args.get("lookup", "")
+        T = args.get("table", "")
+        idx = args.get("col_index", "")
+        match_raw = args.get("match_mode", "").strip().upper()
+        is_approx = "TRUE" in match_raw or "APPROX" in match_raw or "1" == match_raw
+        if not idx.isdigit():
+            idx_num = None
+        else:
+            idx_num = int(idx)
+
+        tips: list[Suggestion] = []
+
+        # ① 近似匹配必须先排序
+        if is_approx and T:
+            tips.append(
+                Suggestion(
+                    zh_title="⚠️ 用了近似匹配 — 查找列必须先排序",
+                    en_title="⚠️ Approximate match — first column MUST be sorted",
+                    zh_detail=(
+                        "近似匹配（TRUE/1）依赖查找列升序排列才能返回正确结果；"
+                        "如果没排序，返回值看起来对但本质是错的。"
+                        "建议改回精确匹配（FALSE）或先给查找列排个序。"
+                    ),
+                    en_detail=(
+                        "Approximate match (TRUE/1) relies on an ascendingly sorted "
+                        "first column. Unsorted → silently wrong results. "
+                        "Switch to exact (FALSE) or sort the column first."
+                    ),
+                    zh_fix=formula.replace(", TRUE)", ", FALSE)").replace(",1)", ",0)"),
+                    en_fix=formula.replace(", TRUE)", ", FALSE)").replace(",1)", ",0)"),
+                    zh_plan=(
+                        f"保留原公式结构不变，把最后一个参数从 TRUE 改成 FALSE，"
+                        f"让 Excel 对 {L} 在 {T} 里做精确查找，不会受排序影响。"
+                    ),
+                    en_plan=(
+                        f"Keep everything the same, change the last arg from TRUE "
+                        f"to FALSE so Excel does an exact search for {L} in {T}."
+                    ),
+                )
+            )
+
+        # ② 返回列索引 = 查找列自身
+        if idx_num is not None and idx_num == 1 and T:
+            tips.append(
+                Suggestion(
+                    zh_title="返回列索引等于 1 — 返回的就是查找列本身",
+                    en_title="Return index = 1 — returning the lookup column itself",
+                    zh_detail=(
+                        f"VLOOKUP 会返回查找表 {T} 里第 1 列的值，"
+                        f"但查找列本身就是第 1 列，等于把 {L} 又抄了一遍。"
+                        f"检查一下是不是应该返回别的列（比如金额、名称）。"
+                    ),
+                    en_detail=(
+                        f"The formula returns column 1 of {T}, which is the lookup "
+                        f"column itself — you'd get the same value as {L}. "
+                        f"Check whether another column (amount, name...) was intended."
+                    ),
+                )
+            )
+
+        # ③ 跨文件引用
+        if "[" in (T or "") and "]" in (T or ""):
+            tips.append(
+                Suggestion(
+                    zh_title="🔗 查找表来自另一个 Excel 文件",
+                    en_title="🔗 Lookup table lives in another Excel file",
+                    zh_detail=(
+                        "跨文件引用需要源文件保持打开才能正常工作；"
+                        "如果是网络位置或容易关闭的临时文件，建议把查找表复制到当前文件。"
+                    ),
+                    en_detail=(
+                        "Cross-file refs break if the source file is closed. "
+                        "Consider copying the lookup table into this workbook."
+                    ),
+                )
+            )
+
+        return tips
+
     def diagnose(self, formula: str, error: str | None) -> list[Suggestion]:
         if error is None:
             return []

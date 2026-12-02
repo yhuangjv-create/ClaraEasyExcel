@@ -71,7 +71,12 @@ class FormulaBase:
         raise NotImplementedError
 
     def diagnose(self, formula: str, error: str | None) -> list[Suggestion]:
-        """Return fix suggestions given the formula string and Excel error value."""
+        """Return fix suggestions given the formula string and Excel error value.
+
+        Called AFTER the formula has been written to Excel and recalculated.
+        If error is None (formula computes fine), this returns an empty list
+        — it is the role of suggest() to give pre-write hints.
+        """
         _ = formula
         if error is None:
             return []
@@ -83,6 +88,18 @@ class FormulaBase:
                 en_detail="Check parameters or wrap with IFERROR.",
             )
         ]
+
+    def suggest(self, formula: str, **args) -> list[Suggestion]:
+        """Pre-write hints based on formula shape alone (no Excel round-trip).
+
+        Called as soon as the formula body is generated on the Preview page,
+        BEFORE the user clicks Write.  Subclasses override to flag common
+        pitfalls (wrong relative vs absolute, match mode, reference direction,
+        ...) that Excel won't complain about but that produce wrong results.
+        """
+        _ = formula
+        _ = args
+        return []
 
 
 # ---------- simple validators shared by multiple formulas ----------

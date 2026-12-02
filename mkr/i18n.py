@@ -70,6 +70,21 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     "diag_solutions": {"zh": "可能的原因 & 修正方法", "en": "Possible causes & fixes"},
     "diag_fix_action": {"zh": "一键套用", "en": "Apply fix"},
     "diag_applied": {"zh": "✓ 已套用修复方案", "en": "✓ Fix applied"},
+    "diag_precheck": {"zh": "💡 公式体检建议", "en": "💡 Pre-write hints"},
+    "diag_section_pre": {"zh": "体检建议", "en": "Hint"},
+    "diag_section_post": {"zh": "实际错误", "en": "Error"},
+    "diag_precheck_prompt": {
+        "zh": "公式有可优化处，点击下方「一键套用」应用推荐方案",
+        "en": "Formula has room to improve — click Apply fix to adopt a recommendation",
+    },
+    "diag_fix_prompt": {
+        "zh": "写入后发现错误，请选择一张方案卡片修复",
+        "en": "Error after write — pick a fix card to correct it",
+    },
+    "preview_ready": {
+        "zh": "公式已就绪 → 点击右下角「写入 {addr}」",
+        "en": "Formula is ready → click Write to {addr} below",
+    },
     "diag_more": {"zh": "了解更多", "en": "Learn more"},
     "diag_conn_ok": {"zh": "Excel 已连接", "en": "Excel connected"},
     "diag_conn_fail": {"zh": "Excel 未运行 — 请先打开 Excel 文件", "en": "Excel not running — please open Excel first"},

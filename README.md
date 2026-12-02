@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.6.0-blue)
+![Version](https://img.shields.io/badge/version-1.6.1-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -205,7 +205,18 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.6.0 (2026-12-02)
+### Latest — v1.6.1 (2026-12-02)
+
+- **Formula suggestions now appear on the Preview page (final step), BEFORE you click Write.**  This is the key behaviour change: v1.6.0 only showed fix cards after Excel had already returned an error — users had to click Write first, then read what went wrong.  v1.6.1 adds a new FormulaBase hook, `suggest(body, **args)`, that produces pre-write hints based purely on the formula's own shape (no Excel round-trip).  `render_diagnostics` now merges pre-check hints (💡 amber cards with **Hint** badge) from `suggest()` and post-write errors (🚨 red cards with **Error** badge) from `diagnose()` into the same scrollable list.
+- VLOOKUP is the first formula that ships real pre-check logic:
+  - approximate-match (TRUE / 1) warning — first column MUST be sorted; offers an instant fix switching to FALSE
+  - return column index = 1 — pointing back at the lookup column itself; reminds the user they may want a different column
+  - cross-file lookup table (contains `[...]`) — prompts to keep the source file open
+- Cards keep their "Apply fix" button, which re-runs both suggest() and diagnose() so the body you landed on is re-checked — one click, then the cards update themselves.
+- New i18n keys: `diag_precheck`, `diag_section_pre`, `diag_section_post`, `diag_precheck_prompt`, `diag_fix_prompt`, `preview_ready`.
+- Old `set_diagnostics` is gone; the three call sites (_show_preview, refresh_texts, _write_to_excel) now go through `render_diagnostics(wizard_args)` so the Preview page always reflects the latest state.
+
+### v1.6.0 (2026-12-02)
 
 - **Formula fixes are now clickable cards with plain-English walkthroughs.**
   When Excel returns an error, the preview page shows one card per possible

@@ -1094,6 +1094,94 @@ class PreviewScreen(QWidget):
         self.write_target = ref or ""
         self.refresh_texts()
 
+    def render_diagnostics(self, wizard_args: dict[str, str] | None = None) -> None:
+        """Render suggestion cards for the current formula.
+
+        Merges TWO kinds of hints:
+          1. suggest()   — pre-write "health check" hints based on formula
+             shape alone (approximation-match warning, cross-file ref, ...).
+          2. diagnose()  — post-write actual Excel errors, if the cell
+             currently has an error value.
+        Called whenever the preview body, write result, or language changes.
+        """
+        cfg = Config.get()
+        lang = cfg.lang
+        self._clear_diag_cards()
+
+        pre_hints: list[Any] = []
+        post_hints: list[Any] = []
+        error: str | None = None
+
+        if self.formula and self.generated:
+            bridge = getattr(self.window(), "bridge", None)
+            # ① Pre-write hints (always, no Excel round-trip needed)
+            merged_args = dict(wizard_args or {})
+            pre_hints = self.formula.suggest(self.generated, **merged_args)
+
+            # ② Post-write errors — only if Excel actually holds the formula
+            if bridge and bridge.is_connected():
+                addr_to_check = self.write_target
+                if not addr_to_check:
+                    # no pick — fallback to the active cell
+                    try:
+                        snap = bridge.read_selection("cell") or {}
+                        addr_to_check = str(snap.get("ref") or "")
+                    except Exception:
+                        addr_to_check = ""
+                if addr_to_check:
+                    try:
+                        error = bridge.get_cell_error(addr_to_check)
+                    except Exception:
+                        error = None
+                    if error:
+                        post_hints = self.formula.diagnose(self.generated, error)
+
+        # Merge and show
+        all_cards: list[tuple[str, Any]] = []  # (section_label, suggestion)
+        for s in pre_hints:
+            all_cards.append(("pre", s))
+        for s in post_hints:
+            all_cards.append(("post", s))
+
+        if not all_cards:
+            # Formula is clean (no pre-hints AND Excel computes fine)
+            status_ok = tr("wizard_ok", lang=lang)
+            if self.write_target:
+                status_ok = tr("preview_ready", lang=lang, addr=self.write_target)
+            self.status_label.setText(status_ok)
+            self.diag_head.setVisible(False)
+            self.diag_scroll.setVisible(False)
+            return
+
+        # Determine head and section labels by which side has cards
+        head_parts: list[str] = []
+        if pre_hints:
+            head_parts.append(tr("diag_precheck", lang=lang))
+        if post_hints:
+            head_parts.append(tr("diag_title", lang=lang) + f"：{error}")
+        self.diag_head.setText(" · ".join(head_parts))
+        self.diag_head.setVisible(True)
+
+        pre_idx = post_idx = 1
+        for section, s in all_cards:
+            idx = pre_idx if section == "pre" else post_idx
+            card = self._build_suggestion_card(s, idx, lang, section)
+            self._diag_layout.addWidget(card)
+            if section == "pre":
+                pre_idx += 1
+            else:
+                post_idx += 1
+        self._diag_layout.addStretch(1)
+        self.diag_scroll.setVisible(True)
+
+        # Status reflects the most urgent side
+        if post_hints:
+            self.status_label.setText(tr("diag_fix_prompt", lang=lang))
+        elif pre_hints:
+            self.status_label.setText(tr("diag_precheck_prompt", lang=lang))
+        else:
+            self.status_label.setText(tr("wizard_ok", lang=lang))
+
     def _build_ui(self) -> None:
         v = QVBoxLayout(self)
         v.setContentsMargins(10, 6, 10, 7)
@@ -1156,32 +1244,14 @@ class PreviewScreen(QWidget):
         self._btn_copy_ref = btn_copy
 
     # ---------- runtime ----------
-    def set_formula(self, formula_name: str, generated_body: str) -> None:
+    def set_formula(self, formula_name: str, generated_body: str, wizard_args: dict[str, str] | None = None) -> None:
         f = get_formula(formula_name)
         if not f:
             return
         self.formula = f
         self.generated = generated_body
+        self._wizard_args = dict(wizard_args or {})
         self.refresh_texts()
-
-    def set_diagnostics(self, error: str | None, suggestions: list[Any]) -> None:
-        cfg = Config.get()
-        lang = cfg.lang
-        self._clear_diag_cards()
-        if not error:
-            self.status_label.setText(tr("wizard_ok", lang=lang))
-            self.diag_head.setVisible(False)
-            self.diag_scroll.setVisible(False)
-            return
-        self.diag_head.setText(tr("diag_title", lang=lang) + f"：{error}")
-        self.diag_head.setVisible(True)
-
-        # Build one card per suggestion — each carries its own apply button.
-        for idx, s in enumerate(suggestions, 1):
-            card = self._build_suggestion_card(s, idx, lang)
-            self._diag_layout.addWidget(card)
-        self._diag_layout.addStretch(1)
-        self.diag_scroll.setVisible(True)
 
     def _clear_diag_cards(self) -> None:
         while self._diag_layout.count():
@@ -1191,20 +1261,45 @@ class PreviewScreen(QWidget):
                 w.setParent(None)
                 w.deleteLater()
 
-    def _build_suggestion_card(self, s: Any, idx: int, lang: str) -> QWidget:
+    def _build_suggestion_card(
+        self, s: Any, idx: int, lang: str, section: str = "pre"
+    ) -> QWidget:
+        # Pre-write hints = warm gold; post-write errors = redder alert
+        if section == "post":
+            frame = "#E74C3C"
+            bg = "rgba(231, 76, 60, 14)"
+            icon = "🚨"
+        else:
+            frame = _WARN
+            bg = "rgba(255, 210, 122, 10)"
+            icon = "💡"
+
         card = QWidget()
         card.setStyleSheet(
-            f"QWidget {{ background: rgba(255, 210, 122, 10); "
-            f"border: 1px solid {_WARN}; border-radius: 6px; }}"
+            f"QWidget {{ background: {bg}; border: 1px solid {frame}; "
+            f"border-radius: 6px; }}"
         )
         cl = QVBoxLayout(card)
         cl.setContentsMargins(10, 8, 10, 8)
         cl.setSpacing(4)
 
+        # --- Section badge (pre vs post) ---
+        if section == "post":
+            badge_text = tr("diag_section_post", lang=lang)
+        else:
+            badge_text = tr("diag_section_pre", lang=lang)
+        badge = QLabel(badge_text)
+        badge.setStyleSheet(
+            f"color: {frame}; font-size: 10px; font-weight: bold; "
+            f"padding: 1px 6px; border: 1px solid {frame}; border-radius: 8px;"
+        )
+        badge.setAlignment(Qt.AlignmentFlag.AlignRight)
+        cl.addWidget(badge)
+
         # --- Title (cause) ---
         title = s.zh_title if lang == "zh" else s.en_title
-        title_label = QLabel(f"📌 方案 {idx} · {title}")
-        title_label.setStyleSheet(f"color: {_WARN}; font-weight: bold;")
+        title_label = QLabel(f"{icon} 方案 {idx} · {title}")
+        title_label.setStyleSheet(f"color: {frame}; font-weight: bold;")
         cl.addWidget(title_label)
 
         # --- Detail (why it's wrong) ---
@@ -1256,15 +1351,13 @@ class PreviewScreen(QWidget):
         return card
 
     def _apply_suggestion(self, fix_body: str) -> None:
-        """Apply one chosen fix (body WITHOUT leading '=')."""
+        """Apply one chosen fix (body WITHOUT leading '='), then re-check."""
         self.generated = fix_body
         self.preview_box.setText("=" + self.generated)
         cfg = Config.get()
         self.status_label.setText(tr("diag_applied", lang=cfg.lang))
-        # collapse diagnostics — user picked one fix, no need to keep showing others
-        self.diag_head.setVisible(False)
-        self._clear_diag_cards()
-        self.diag_scroll.setVisible(False)
+        # Re-run pre-check + post-check on the new body — may still have hints
+        self.render_diagnostics(self._wizard_args)
 
     def refresh_texts(self) -> None:
         cfg = Config.get()
@@ -1275,16 +1368,9 @@ class PreviewScreen(QWidget):
                 (self.formula.zh_name if lang == "zh" else self.formula.en_name)
             )
         self.preview_box.setText("=" + self.generated)
-        # Re-render any visible diagnostics with current language — rebuild
-        # from scratch because Suggestion objects are language-agnostic and
-        # we've cached nothing.  Re-run diagnose with current formula body.
-        bridge = getattr(self.window(), "bridge", None)
-        if bridge and self.formula:
-            err = bridge.get_cell_error(
-                self.write_target_addr or self.generated or "A1"
-            )
-            suggestions = self.formula.diagnose(self.generated, err)
-            self.set_diagnostics(err, suggestions)
+        # Always re-render both suggest() and diagnose() — they're
+        # language-agnostic so we regenerate whenever UI text needs refresh.
+        self.render_diagnostics(getattr(self, "_wizard_args", None))
         if self.write_target:
             self.btn_write.setText(
                 tr("preview_write_to", lang=lang, addr=self.write_target)
@@ -1596,20 +1682,15 @@ class SidecarWindow(QWidget):
         self.wizard.cancel_pick()
         name = self.wizard.formula.name if self.wizard.formula else ""
         body = ""
+        wizard_args: dict[str, str] = {}
         if self.wizard.formula:
             target_wb, target_path = self._formula_target()
-            args = self.wizard.args_for_target(target_wb, target_path)
-            body = self.wizard.formula.build(**args)
+            wizard_args = self.wizard.args_for_target(target_wb, target_path)
+            body = self.wizard.formula.build(**wizard_args)
         Config.get().add_recent(name)
-        self.preview.set_formula(name, body)
+        # set_formula -> refresh_texts -> render_diagnostics
+        self.preview.set_formula(name, body, wizard_args=wizard_args)
         self.preview.set_write_target(str(self.wizard.values.get("__output__") or ""))
-        # Read current cell error (sync call — very fast thanks to _with_protection)
-        if self.bridge.is_connected():
-            out_meta = self.wizard._picked.get("__output__") or {}
-            addr = out_meta.get("address", "") or self.bridge.get_active_cell_address().get("data", "")
-            err = self.bridge.get_cell_error(addr) if addr else None
-            suggestions = self.wizard.formula.diagnose(body, err) if self.wizard.formula else []
-            self.preview.set_diagnostics(err, suggestions)
         self.stack.setCurrentWidget(self.preview)
 
     def _go_home(self) -> None:
@@ -1663,10 +1744,9 @@ class SidecarWindow(QWidget):
             suffix = f" · {name}" if name else ""
             shown = f"{sheet}!{addr}" if sheet else addr
             self.status.setText(f"✓ {tr('written', lang=lang)} — {shown}{suffix}")
-            # re-check for errors post-write
-            err = self.bridge.get_cell_error(addr)
-            suggestions = self.preview.formula.diagnose(body, err) if self.preview.formula else []
-            self.preview.set_diagnostics(err, suggestions)
+            # set_formula may have updated the body — run both pre-check + post-check
+            # together so any errors Excel just produced show up next to hints
+            self.preview.render_diagnostics(getattr(self.preview, "_wizard_args", None))
         else:
             QMessageBox.critical(self, "Error", str(write_result.get("error", "Unknown")))
 

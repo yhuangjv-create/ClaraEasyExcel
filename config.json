@@ -3,12 +3,12 @@
   "auto_connect": true,
   "theme": "#5C2D91",
   "recent_formulas": [
+    "VLOOKUP",
     "XLOOKUP",
     "AVERAGEIF",
     "SUMIF",
     "IFERROR",
     "COUNTIF",
-    "VLOOKUP",
     "CONCAT"
   ],
   "window_geom": [
