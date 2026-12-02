@@ -1,11 +1,14 @@
-v1.4.3: prefill step 1 with Excel's current selection
+v1.4.4: adopt selections made directly in Excel, on any step
 
-If the user is already on a cell when the wizard opens, the output-cell
-step shows that reference and Next works immediately.
+Users often skip the "Pick cell" / "Pick range" buttons and just click
+in Excel.  Every cell/range step now mirrors that.
 
-- WizardScreen._prefill_output(): on start(), reads the live selection
-  (cell mode) from the bridge and seeds values["__output__"] plus the
-  pick metadata (workbook/sheet pinning).  Clicking "Pick cell" later
-  simply overwrites it.
-- New test: prefill from the current selection, Next advances right
-  away, and re-picking overrides the prefill.
+- WizardScreen: 400 ms _watch_timer -> _poll_external_pick(); reads the
+  live selection in the step's mode and, when it *changed*, fills the
+  input via _apply_external_pick() (no window restore, so focus stays in
+  Excel).
+- Skips while an explicit pick is running, while the input box has focus
+  (typing a reference by hand), and on choice-only steps.
+- _watch_last debounces: unchanged Excel selections never overwrite
+  anything; explicit picks also sync the marker.
+- New test: direct Excel selection updates the current step.

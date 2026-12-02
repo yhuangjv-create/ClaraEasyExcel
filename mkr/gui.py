@@ -512,7 +512,50 @@ class WizardScreen(QWidget):
         self._pick_timer = QTimer(self)
         self._pick_timer.setInterval(200)  # 200 ms → a click is captured in ~400 ms
         self._pick_timer.timeout.connect(self._poll_pick)
+        # Passive watcher: mirrors selections made directly in Excel even
+        # when the user never presses “Pick cell” / “Pick range”.
+        self._watch_last: str = ""
+        self._watch_timer = QTimer(self)
+        self._watch_timer.setInterval(400)
+        self._watch_timer.timeout.connect(self._poll_external_pick)
+        self._watch_timer.start()
         self._build_ui()
+
+    def _poll_external_pick(self) -> None:
+        """Adopt a cell/range the user selected directly in Excel."""
+        if not self.isVisible() or self._pick_awaiting or not self.steps:
+            return
+        step = self.steps[self.current]
+        if step.kind not in ("cell", "range"):
+            return
+        if self.input_line.hasFocus():
+            return  # the user is typing a reference by hand — don't clobber
+        bridge = getattr(self.window(), "bridge", None)
+        if bridge is None or not bridge.is_connected():
+            return
+        try:
+            snap = bridge.read_selection(step.kind)
+        except Exception:
+            return
+        ref = str((snap or {}).get("ref") or "")
+        if not ref or ref == self._watch_last:
+            return
+        self._watch_last = ref
+        self._apply_external_pick(snap)
+
+    def _apply_external_pick(self, snap: dict) -> None:
+        """Like _apply_pick, but never steals focus back from Excel."""
+        ref = str(snap.get("ref") or "")
+        if not ref:
+            return
+        step = self.steps[self.current]
+        self.input_line.setText(ref)
+        self.values[step.key] = ref
+        if snap.get("workbook"):
+            self._picked[step.key] = {**snap, "text": ref}
+        else:
+            self._picked.pop(step.key, None)
+        self.warn_label.setText("")
 
     def _build_ui(self) -> None:
         outer = QVBoxLayout(self)
@@ -620,6 +663,7 @@ class WizardScreen(QWidget):
         self.values = {s.key: s.default for s in self.steps}
         self._picked = {}
         self.current = 0
+        self._watch_last = ""
         self._prefill_output()
         self._render_step()
         self._render_tips()
@@ -959,6 +1003,7 @@ class WizardScreen(QWidget):
         if not addr:
             return
         self.cancel_pick()  # stops the timer and restores the window
+        self._watch_last = addr
         self.input_line.setText(addr)
         key = self.steps[self.current].key
         self.values[key] = addr

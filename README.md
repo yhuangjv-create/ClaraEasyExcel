@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.4.3-blue)
+![Version](https://img.shields.io/badge/version-1.4.4-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -195,7 +195,16 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.4.3 (2026-12-01)
+### Latest — v1.4.4 (2026-12-02)
+
+- **Selecting in Excel alone is enough — on any step.**  Every cell/range
+  step now quietly watches Excel's selection (400 ms).  If you click a cell
+  or drag a range in Excel without pressing “Pick cell” / “Pick range”, the
+  reference appears in the step's input box automatically.  Nothing happens
+  while you are typing a reference by hand, and pressing the pick buttons
+  still works exactly as before.
+
+### v1.4.3 (2026-12-01)
 
 - **Step 1 starts pre-filled with the cell Excel already has selected.**  If
   you are sitting on the target cell when you open a formula wizard, that

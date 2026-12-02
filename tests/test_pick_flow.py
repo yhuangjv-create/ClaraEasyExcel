@@ -122,6 +122,24 @@ def test_output_cell_prefilled_from_current_excel_selection(app):
     assert wizard.input_line.text() == "Sheet1!B2"
 
 
+def test_direct_excel_selection_is_adopted_without_pick_button(app, monkeypatch):
+    """Selecting in Excel without pressing Pick is mirrored into the step."""
+    bridge = PickBridge()
+    bridge.set("Sheet1", "B2")
+    win = SidecarWindow(bridge)
+    wizard = win.wizard
+    wizard.start("VLOOKUP")
+    monkeypatch.setattr(wizard, "isVisible", lambda: True)
+    wizard._poll_external_pick()  # sync with the prefilled selection
+
+    wizard.current = 1  # ② 查找值
+    bridge.set("Sheet1", "C7")
+    wizard._poll_external_pick()
+
+    assert wizard.input_line.text() == "Sheet1!C7"
+    assert wizard.values["lookup"] == "Sheet1!C7"
+
+
 def test_switching_worksheet_is_not_a_pick(app, mouse):
     bridge = PickBridge()
     win = _make_window(app, bridge)

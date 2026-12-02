@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.4.3-blue)
+![版本](https://img.shields.io/badge/version-1.4.4-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -191,7 +191,11 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.4.3（2026-12-01）
+### 最新 — v1.4.4（2026-12-02）
+
+- **不用点按钮，直接在 Excel 里选就够了——任何一步都生效。** 每个「单元格 / 区域」步骤都会静默监视 Excel 的选区（每 400 ms）。如果你没点「选单元格」/「框选区域」，而是直接在 Excel 里点单元格或拖选区域，引用会自动显示在该步的输入框里。手动输入引用时不会被打扰；「选单元格」/「框选区域」按钮的行为保持原样。
+
+### v1.4.3（2026-12-01）
 
 - **第 1 步会自动填入 Excel 当前选中的单元格。** 打开公式向导时如果你正停在目标单元格上，这个引用会直接显示在第 1 步，可以马上点「下一步」；点「选单元格」重新选择则覆盖预填值，与原来一致。
 
