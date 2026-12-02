@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.4.4-blue)
+![版本](https://img.shields.io/badge/version-1.5.0-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -64,11 +64,21 @@ Excel 新手快速编写常用内部公式和（规划中）VBA 宏：
 
 | 公式 | 意图关键词（示例） | 向导步数 | 诊断覆盖 |
 |------|-------------------|----------|---------|
-| **VLOOKUP** | 匹配、查找、对应、vlookup | 5 步（输出单元格 / 查找值 / 查找表 / 返回列 / 匹配方式） | `#N/A` / `#REF!` / `#VALUE!` → 拼写 / 通配符 / IFERROR 套层 |
-| **SUMIF** | 求和、汇总、条件求和 | 4 步（输出单元格 / 条件区域 / 条件 / 求和区域） | `#VALUE!` / `#NAME?` → 引号 / 拼写检查 |
-| **COUNTIF** | 计数、个数、次数 | 3 步（输出单元格 / 计数区域 / 条件） | `#VALUE!` → 引号提示 |
-| **IFERROR** | 容错、错误避免、#N/A | 3 步（输出单元格 / 要保护的公式 / 出错返回值） | `#NAME?` → 先查内层公式 |
-| **CONCAT / CONCATENATE** | 拼接、合并文本 | 2 步（输出单元格 / 逗号分隔的各项） | `#NAME?` → 旧版 Excel 降级为 CONCATENATE |
+| **VLOOKUP** | 匹配 / 查找 / vlookup | 5 步 | `#N/A` / `#REF!` / `#VALUE!` |
+| **XLOOKUP** | xlookup / 新式查找 / 从左查找 | 6 步（Office 365 / 2021） | `#N/A` / `#NAME?`（不支持版本） |
+| **INDEX+MATCH** | index / match / 两维查找 | 5 步 | `#N/A` / `#VALUE!` — 所有 Excel 版本通用 |
+| **SUMIF** | sumif / 条件求和 | 4 步 | `#VALUE!` / `#NAME?` |
+| **SUMIFS** | sumifs / 多条件求和 | 6 步 | `#VALUE!`（区域大小不一致） |
+| **COUNTIF** | countif / 条件计数 | 3 步 | `#VALUE!` |
+| **COUNTIFS** | countifs / 多条件计数 | 5 步 | `#VALUE!` |
+| **AVERAGEIF** | averageif / 条件平均 | 4 步 | `#DIV/0!`（没有匹配项） |
+| **IFERROR** | iferror / #N/A / 容错 | 3 步 | `#NAME?` |
+| **IFS** | ifs / 多条件判断 | 6 步（Excel 2016+） | `#NAME?`（不支持版本） |
+| **CONCAT / CONCATENATE** | concat / 拼接 / 合并文本 | 2 步 | `#NAME?` → 降级 CONCATENATE |
+| **LEFT / RIGHT / MID** | left / right / mid / 截取子串 | 5 步 | `#VALUE!` |
+| **FIND / SEARCH** | find / search / 查找位置 | 5 步 | `#VALUE!`（找不到） |
+| **SUBTOTAL** | subtotal / 忽略隐藏行的统计 | 3 步 | `#VALUE!`（函数代码无效） |
+| **NOW / TODAY** | now / today / 当前时间或日期 | 2 步 | 易失函数——自动刷新 |
 
 每个公式都附带语法定义、示例、使用技巧，以及 **自动绝对引用（`$`）** ——
 公式下拉时查找表不会意外漂移。
@@ -191,7 +201,13 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.4.4（2026-12-02）
+### 最新 — v1.5.0（2026-12-02）
+
+- **新增 10 组公式，总计 15 种。**  XLOOKUP（新式 VLOOKUP，自带未找到回退值）、INDEX+MATCH（万能两维查找，兼容所有 Excel 版本）、SUMIFS / COUNTIFS（多条件 AND 逻辑）、AVERAGEIF（条件平均）、IFS（多分支判断，Excel 2016+）、LEFT / RIGHT / MID（子串截取三合一）、FIND / SEARCH（查找文本位置）、SUBTOTAL（忽略隐藏行的统计——筛选列表必备）、NOW / TODAY（当前时间/日期，自动刷新）。
+- 每组公式都带完整元数据（语法、示例、双语 tips、按错误类型的 diagnose），首页搜索和自然语言意图识别也覆盖了新公式的关键词。
+- `tests/test_formulas.py` 注册表数量从 5 改成 ≥ 15；ruff 检查全部通过。
+
+### v1.4.4（2026-12-02）
 
 - **不用点按钮，直接在 Excel 里选就够了——任何一步都生效。** 每个「单元格 / 区域」步骤都会静默监视 Excel 的选区（每 400 ms）。如果你没点「选单元格」/「框选区域」，而是直接在 Excel 里点单元格或拖选区域，引用会自动显示在该步的输入框里。手动输入引用时不会被打扰；「选单元格」/「框选区域」按钮的行为保持原样。
 

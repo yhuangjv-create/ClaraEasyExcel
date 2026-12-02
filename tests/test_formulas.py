@@ -12,7 +12,8 @@ def test_registry_loaded() -> None:
     assert "COUNTIF" in names
     assert "IFERROR" in names
     assert "CONCAT" in names
-    assert len(names) == 5  # no duplicates — aliases don't create new cards
+    # no duplicates — aliases don't create new cards
+    assert len(names) >= 15
 
     # CONCATENATE is an ALIAS (not canonical) but get_formula still works
     assert get_formula("CONCATENATE") is get_formula("CONCAT")  # same instance

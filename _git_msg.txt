@@ -1,14 +1,22 @@
-v1.4.4: adopt selections made directly in Excel, on any step
+v1.5.0: 10 new formula families — 15 total
 
-Users often skip the "Pick cell" / "Pick range" buttons and just click
-in Excel.  Every cell/range step now mirrors that.
+Added ten new formula families to ClaraEasyExcel:
 
-- WizardScreen: 400 ms _watch_timer -> _poll_external_pick(); reads the
-  live selection in the step's mode and, when it *changed*, fills the
-  input via _apply_external_pick() (no window restore, so focus stays in
-  Excel).
-- Skips while an explicit pick is running, while the input box has focus
-  (typing a reference by hand), and on choice-only steps.
-- _watch_last debounces: unchanged Excel selections never overwrite
-  anything; explicit picks also sync the marker.
-- New test: direct Excel selection updates the current step.
+- XLOOKUP — modern VLOOKUP replacement (Office 365 / 2021)
+- INDEX+MATCH — flexible two-way lookup, all Excel versions
+- SUMIFS — multi-condition AND sum
+- COUNTIFS — multi-condition AND count
+- AVERAGEIF — conditional average
+- IFS — multi-branch logic (Excel 2016+)
+- LEFT / RIGHT / MID — substring extractors (switchable)
+- FIND / SEARCH — locate text position
+- SUBTOTAL — hidden-row aware summary for filtered lists
+- NOW / TODAY — current time or date
+
+Each has full metadata: bilingual name/desc/tips/syntax/example, a
+typed ArgStep wizard, build() that emits correct Excel bodies, and
+diagnose() for typical error values.  Intent keywords added for every
+family so the home-screen search + natural-language detection cover them.
+
+tests/test_formulas.py updated to assert >= 15 registered formulas.
+ruff clean.  36 tests pass.

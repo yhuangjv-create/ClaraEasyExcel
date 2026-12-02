@@ -3,6 +3,9 @@
   "auto_connect": true,
   "theme": "#5C2D91",
   "recent_formulas": [
+    "SUMIF",
+    "IFERROR",
+    "COUNTIF",
     "VLOOKUP",
     "CONCAT"
   ],

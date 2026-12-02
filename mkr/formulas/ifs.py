@@ -1,0 +1,113 @@
+"""IFS — test multiple conditions in order, return the first TRUE match."""
+from __future__ import annotations
+
+from mkr.formulas.base import (
+    ArgStep,
+    FormulaBase,
+    Suggestion,
+    _not_empty,
+    register,
+)
+
+
+@register("IFS")
+class Ifs(FormulaBase):
+    name = "IFS"
+    zh_name = "IFS 多条件多返回值"
+    en_name = "IFS — Multiple conditions, multiple results"
+    zh_desc = "按顺序检查多组条件，返回第一个 TRUE 条件对应的结果。比嵌套 IF 更清晰。"
+    en_desc = (
+        "Checks multiple conditions in order and returns the value for the "
+        "first TRUE one. Cleaner than nested IFs."
+    )
+    zh_tips = [
+        "Excel 2016 及以上支持；旧版本请用嵌套 IF",
+        "条件数量不限（IFS 最多 127 对），顺序很重要——先命中先返回",
+        "最后一组条件可以用 TRUE 作为「兜底」",
+    ]
+    en_tips = [
+        "Excel 2016+ only; older versions nest IF",
+        "Order matters — first TRUE wins",
+        "Use TRUE as the final pair for a catch-all",
+    ]
+    zh_syntax = "IFS(条件1, 返回值1, 条件2, 返回值2, ...)"
+    en_syntax = "IFS(logical_test1, value1, logical_test2, value2, ...)"
+    zh_example = '=IFS(A2>=90, "优秀", A2>=60, "及格", TRUE, "不及格")'
+    en_example = '=IFS(A2>=90, "A", A2>=60, "Pass", TRUE, "Fail")'
+
+    def args(self) -> list[ArgStep]:
+        return [
+            ArgStep(
+                key="cond1",
+                zh_label="② 条件 1",
+                en_label="② Condition 1",
+                zh_hint="第 1 个要判断的逻辑表达式（如 A2>=90）",
+                en_hint="First logical expression, e.g. A2>=90",
+                default="A2>=90",
+                kind="text",
+                validator=_not_empty,
+            ),
+            ArgStep(
+                key="val1",
+                zh_label="③ 返回值 1（条件 1 为真时）",
+                en_label="③ Value 1 (if cond1 is TRUE)",
+                zh_hint='条件 1 成立时返回的文本/数字；文本请加引号',
+                en_hint='Text/number to return; quote text values',
+                default='"优秀"',
+                kind="text",
+                validator=_not_empty,
+            ),
+            ArgStep(
+                key="cond2",
+                zh_label="④ 条件 2",
+                en_label="④ Condition 2",
+                zh_hint="第 2 个要判断的逻辑表达式",
+                en_hint="Second logical expression",
+                default="A2>=60",
+                kind="text",
+                validator=_not_empty,
+            ),
+            ArgStep(
+                key="val2",
+                zh_label="⑤ 返回值 2（条件 2 为真时）",
+                en_label="⑤ Value 2 (if cond2 is TRUE)",
+                zh_hint='条件 2 成立时返回的文本/数字',
+                en_hint='Text/number to return',
+                default='"及格"',
+                kind="text",
+                validator=_not_empty,
+            ),
+            ArgStep(
+                key="default",
+                zh_label="⑥ 兜底返回值（所有条件都不满足时）",
+                en_label="⑥ Catch-all value (when no condition matches)",
+                zh_hint="留空则返回 FALSE；通常填 TRUE 或最后一个判断",
+                en_hint="Leave empty → FALSE; usually TRUE or the last check",
+                default='"不及格"',
+                kind="text",
+            ),
+        ]
+
+    def build(self, **kwargs) -> str:
+        c1 = kwargs["cond1"].strip()
+        v1 = kwargs["val1"].strip()
+        c2 = kwargs["cond2"].strip()
+        v2 = kwargs["val2"].strip()
+        parts = [f"IFS({c1}, {v1}, {c2}, {v2}"]
+        default = kwargs["default"].strip()
+        if default:
+            parts.append(f", TRUE, {default}")
+        parts.append(")")
+        return "".join(parts)
+
+    def diagnose(self, formula: str, error: str | None) -> list[Suggestion]:
+        if error == "#NAME?":
+            return [
+                Suggestion(
+                    zh_title="当前 Excel 版本不支持 IFS",
+                    en_title="IFS not supported in this Excel version",
+                    zh_detail="需要 Excel 2016 或更高版本。旧版本请改用嵌套 IF。",
+                    en_detail="Needs Excel 2016+. Use nested IF on older Excel.",
+                ),
+            ]
+        return super().diagnose(formula, error)

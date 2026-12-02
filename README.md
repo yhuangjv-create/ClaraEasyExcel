@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.4.4-blue)
+![Version](https://img.shields.io/badge/version-1.5.0-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -65,11 +65,21 @@ Every formula ships with a complete **guide → write → diagnose** pipeline:
 
 | Formula | Intent keywords (examples) | Wizard steps | Diagnostics |
 |---------|----------------------------|--------------|-------------|
-| **VLOOKUP** | 匹配、查找、对应、vlookup | 5 steps (output / lookup / table / col / match) | `#N/A` / `#REF!` / `#VALUE!` → spelling / wildcard / IFERROR wrap |
-| **SUMIF** | 求和、汇总、条件求和 | 4 steps (output / range / criteria / sum_range) | `#VALUE!` / `#NAME?` → quoting / spelling |
-| **COUNTIF** | 计数、个数、次数 | 3 steps (output / range / criteria) | `#VALUE!` → quoting hints |
-| **IFERROR** | 容错、错误避免、#N/A | 3 steps (output / inner / fallback) | `#NAME?` → inner formula check first |
-| **CONCAT / CONCATENATE** | 拼接、合并文本 | 2 steps (output / comma-separated items) | `#NAME?` → CONCATENATE fallback (older Excel) |
+| **VLOOKUP** | match / lookup / vlookup | 5 steps | `#N/A` / `#REF!` / `#VALUE!` |
+| **XLOOKUP** | xlookup / modern lookup / leftward lookup | 6 steps (Office 365 / 2021 only) | `#N/A` / `#NAME?` (unsupported version) |
+| **INDEX+MATCH** | index / match / flexible lookup | 5 steps | `#N/A` / `#VALUE!` — works on any Excel |
+| **SUMIF** | sumif / conditional sum | 4 steps | `#VALUE!` / `#NAME?` |
+| **SUMIFS** | sumifs / multiple-condition sum | 6 steps | `#VALUE!` (range size mismatch) |
+| **COUNTIF** | countif / conditional count | 3 steps | `#VALUE!` |
+| **COUNTIFS** | countifs / multiple-condition count | 5 steps | `#VALUE!` |
+| **AVERAGEIF** | averageif / conditional average | 4 steps | `#DIV/0!` (no match) |
+| **IFERROR** | iferror / #N/A / error fallback | 3 steps | `#NAME?` |
+| **IFS** | ifs / multi-condition branching | 6 steps (Excel 2016+) | `#NAME?` (unsupported version) |
+| **CONCAT / CONCATENATE** | concat / concatenate / join text | 2 steps | `#NAME?` → CONCATENATE fallback |
+| **LEFT / RIGHT / MID** | left / right / mid / substring | 5 steps | `#VALUE!` |
+| **FIND / SEARCH** | find / search / position | 5 steps | `#VALUE!` (not found) |
+| **SUBTOTAL** | subtotal / hidden-row summary | 3 steps | `#VALUE!` (invalid function number) |
+| **NOW / TODAY** | now / today / current time or date | 2 steps | volatile — auto-refresh |
 
 Each formula also carries syntax definition, usage examples, usage tips, and
 **auto-absolute (`$`) range anchoring** — copy the formula down a column and the
@@ -195,7 +205,23 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.4.4 (2026-12-02)
+### Latest — v1.5.0 (2026-12-02)
+
+- **10 new formula families added — 15 total now.**  XLOOKUP (modern
+  VLOOKUP replacement with built-in fallback), INDEX+MATCH (flexible
+  two-way lookup, works on any Excel), SUMIFS / COUNTIFS (multi-condition
+  AND logic), AVERAGEIF (conditional average), IFS (multi-branch, Excel
+  2016+), LEFT / RIGHT / MID (substring extractors, switchable),
+  FIND / SEARCH (locate one text inside another), SUBTOTAL
+  (summary that skips hidden rows — essential for filtered lists),
+  NOW / TODAY (current time or date, auto-refresh).
+- Each new formula ships with full metadata (syntax, example, bilingual
+  tips, error-aware diagnose) and intent keywords so the home-screen
+  search and natural-language intent detection cover them too.
+- `tests/test_formulas.py` updated from 5 to ≥ 15 registered formulas;
+  lint-clean with ruff.
+
+### v1.4.4 (2026-12-02)
 
 - **Selecting in Excel alone is enough — on any step.**  Every cell/range
   step now quietly watches Excel's selection (400 ms).  If you click a cell
