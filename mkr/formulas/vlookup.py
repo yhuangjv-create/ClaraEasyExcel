@@ -104,49 +104,115 @@ class VLookup(FormulaBase):
     def diagnose(self, formula: str, error: str | None) -> list[Suggestion]:
         if error is None:
             return []
+
+        def _parse() -> tuple[str, str, str, str]:
+            """Pull the 4 args out of 'VLOOKUP(L, T, I, M)' — tolerant of nesting."""
+            # strip leading '=' and extract VLOOKUP(...) args by comma depth
+            body = formula.lstrip("=").strip()
+            if not body.upper().startswith("VLOOKUP("):
+                return ("", "", "", "")
+            inner = body[body.find("(") + 1 : body.rfind(")")]
+            args, cur, depth = [], "", 0
+            for c in inner + ",":
+                if c in "([{":
+                    depth += 1
+                elif c in ")]}":
+                    depth -= 1
+                if c == "," and depth == 0:
+                    args.append(cur.strip())
+                    cur = ""
+                else:
+                    cur += c
+            while len(args) < 4:
+                args.append("")
+            return tuple(args[:4])
+
+        L, T, idx, M = _parse()
+
+        def _plan_zh(action: str, extra: str = "") -> str:
+            base = f"用 {L or '查找值'} 作为查找对象，去 {T or '查找表'} 的第一列里找"
+            ret = f"，找到后返回该行第 {idx} 列的值" if idx else ""
+            return f"{base}{ret}{extra}"
+
+        def _plan_en(action: str, extra: str = "") -> str:
+            base = (
+                f"Use {L or 'lookup value'} to search the first column of "
+                f"{T or 'table'}"
+            )
+            ret = f", return column {idx} of the same row" if idx else ""
+            return f"{base}{ret}{extra}"
+
         if error == "#N/A":
-            return [
+            suggestions: list[Suggestion] = [
                 Suggestion(
-                    zh_title="A2 在查找表第一列中找不到匹配值",
-                    en_title="No match found in the first column of the table",
-                    zh_detail="① 检查查找值拼写 / ② 查找表区域是否选错 / ③ 改用通配符模糊匹配",
-                    en_detail="① Check lookup value spelling / ② Wrong table range / ③ Try wildcard fuzzy match",
-                ),
-                Suggestion(
-                    zh_title="③ 用通配符模糊匹配",
-                    en_title="③ Wildcard fuzzy match",
-                    zh_detail='把查找值换成 "*"&A2&"*"（只适用于精确匹配场景）',
-                    en_detail='Wrap lookup value with "*"&A2&"*"',
-                    zh_fix=formula.replace("VLOOKUP(", "VLOOKUP(").replace(
-                        "VLOOKUP(", 'VLOOKUP("*"&'
-                    ).replace(", ", ", ", 1),  # placeholder — wizard uses this field
-                    en_fix=None,
-                ),
-                Suggestion(
-                    zh_title="用 IFERROR 套一层容错",
-                    en_title="Wrap with IFERROR",
-                    zh_detail="找不到时显示空白或友好提示",
-                    en_detail="Show blank / friendly text when not found",
-                    zh_fix=f"IFERROR({formula}, \"\")",
-                    en_fix=f"IFERROR({formula}, \"\")",
+                    zh_title="第一列里找不到和查找值匹配的行",
+                    en_title="No matching row in the first column of the table",
+                    zh_detail=f"检查查找值 {L} 的拼写 / 大小写，以及查找表 {T} 是否选对了。",
+                    en_detail=f"Double-check {L} spelling/case and whether {T} covers the right range.",
+                    zh_plan=_plan_zh("检查", ""),
+                    en_plan=_plan_en("Check", ""),
                 ),
             ]
+            # Wildcard fix — wrap lookup with "*"&...&"*"
+            if L and not L.startswith('"*"&'):
+                fix_l = f'"*"&{L}&"*"'
+                fix = f"VLOOKUP({fix_l}, {T}, {idx}, FALSE)"
+                zh_plan = (
+                    f"用 '*'&{L}&'*' 作为查找对象（包含 {L} 的任意文本），"
+                    f"去 {T} 的第一列找，返回该行第 {idx} 列，精确匹配。"
+                )
+                en_plan = (
+                    f"Use '*'&{L}&'*' to match any text containing {L}; "
+                    f"search {T}'s first column and return column {idx}."
+                )
+                suggestions.append(
+                    Suggestion(
+                        zh_title="用通配符模糊匹配（宽松匹配）",
+                        en_title="Wildcard fuzzy match",
+                        zh_detail=f"把查找值 {L} 前后各加 *，相当于 Excel 里搜 '…包含…'。",
+                        en_detail=f"Wrap {L} with * on both sides to match '…contains…'.",
+                        zh_fix=fix,
+                        en_fix=fix,
+                        zh_plan=zh_plan,
+                        en_plan=en_plan,
+                    )
+                )
+            # IFERROR wrapper
+            fix_iferr = f"IFERROR({formula}, \"\")"
+            suggestions.append(
+                Suggestion(
+                    zh_title="套 IFERROR 容错（找不到时显示空白）",
+                    en_title="Wrap with IFERROR for graceful fallback",
+                    zh_detail="找不到时返回空白或指定文本，避免 #N/A 炸眼睛。",
+                    en_detail="Show blank / friendly text instead of #N/A.",
+                    zh_fix=fix_iferr,
+                    en_fix=fix_iferr,
+                    zh_plan=f"保留原公式不变，外面套一层 IFERROR：用 {L} 查 {T} 返 {idx}，如果出错就显示空白。",
+                    en_plan="Keep the original VLOOKUP; if it returns #N/A, show blank instead.",
+                )
+            )
+            return suggestions
         if error == "#REF!":
             return [
                 Suggestion(
-                    zh_title="返回列索引超范围",
+                    zh_title="返回列索引超出了查找表的列数",
                     en_title="Column index out of range",
-                    zh_detail="查找表区域只有 3 列时，索引不能填 4。检查一下索引值。",
-                    en_detail="Index 4 for a 3-column table is invalid. Lower the index number.",
+                    zh_detail=f"查找表 {T} 如果只有 3 列，索引 {idx} 就越界了。把索引改小。",
+                    en_detail=f"Table {T} has fewer than {idx} columns — lower the index number.",
+                    zh_plan=f"把「返回第几列」从 {idx} 改成一个不超过查找表 {T} 总列数的数字。",
+                    en_plan=(
+                        f"Change the return-column index from {idx} "
+                        f"to ≤ the number of columns in {T}."
+                    ),
                 ),
             ]
         if error == "#VALUE!":
             return [
                 Suggestion(
-                    zh_title="参数类型不对",
+                    zh_title="参数类型不对（返回列索引必须是数字，匹配方式必须是 TRUE/FALSE）",
                     en_title="Argument type mismatch",
-                    zh_detail="返回列索引必须是数字，匹配方式必须是 TRUE/FALSE 或 1/0。",
-                    en_detail="Column index must be a number; match mode must be TRUE/FALSE or 1/0.",
+                    zh_detail=f"当前参数：查找={L}, 表={T}, 索引={idx}, 匹配={M}。",
+                    en_detail=f"Current args: lookup={L}, table={T}, index={idx}, match={M}.",
                 ),
             ]
         return super().diagnose(formula, error)

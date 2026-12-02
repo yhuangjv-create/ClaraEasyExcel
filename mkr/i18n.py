@@ -69,6 +69,7 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     "diag_analysis": {"zh": "原因分析", "en": "Analysis"},
     "diag_solutions": {"zh": "可能的原因 & 修正方法", "en": "Possible causes & fixes"},
     "diag_fix_action": {"zh": "一键套用", "en": "Apply fix"},
+    "diag_applied": {"zh": "✓ 已套用修复方案", "en": "✓ Fix applied"},
     "diag_more": {"zh": "了解更多", "en": "Learn more"},
     "diag_conn_ok": {"zh": "Excel 已连接", "en": "Excel connected"},
     "diag_conn_fail": {"zh": "Excel 未运行 — 请先打开 Excel 文件", "en": "Excel not running — please open Excel first"},

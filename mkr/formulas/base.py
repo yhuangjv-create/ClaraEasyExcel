@@ -39,9 +39,13 @@ class Suggestion:
     en_title: str
     zh_detail: str = ""
     en_detail: str = ""
-    # optional ready-to-apply replacement formula
+    # optional ready-to-apply replacement formula (WITHOUT leading '=')
     zh_fix: str | None = None
     en_fix: str | None = None
+    # Plain-language walkthrough of what the fixed formula DOES — e.g.
+    # "用 B2 作为查找对象，去 Sheet2 的 D:D 列里找，找到后返回同行 F 列，写到 R2"
+    zh_plan: str | None = None
+    en_plan: str | None = None
 
 
 # ---------- base class ----------

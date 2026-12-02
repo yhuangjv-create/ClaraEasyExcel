@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QColorDialog,
     QComboBox,
+    QFrame,
     QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
@@ -1117,19 +1118,23 @@ class PreviewScreen(QWidget):
         self.diag_head.setStyleSheet(f"color: {_WARN}; font-weight: bold; padding-top: 6px;")
         self.diag_head.setVisible(False)
         v.addWidget(self.diag_head)
-        self.diag_text = QLabel()
-        self.diag_text.setStyleSheet(Style.LABEL)
-        self.diag_text.setWordWrap(True)
-        self.diag_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.diag_text.setVisible(False)
-        v.addWidget(self.diag_text)
-        self.diag_fix_btn = QPushButton()
-        self.diag_fix_btn.setStyleSheet(Style.BTN_GHOST)
-        self.diag_fix_btn.setVisible(False)
-        self.diag_fix_btn.clicked.connect(self._apply_diag_fix)
-        v.addWidget(self.diag_fix_btn)
 
-        v.addStretch(1)
+        self.diag_scroll = QScrollArea()
+        self.diag_scroll.setWidgetResizable(True)
+        self.diag_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.diag_scroll.setStyleSheet(
+            f"QScrollBar:vertical {{ background: transparent; width: 8px; }}"
+            f"QScrollBar::handle:vertical {{ background: {_WARN}; border-radius: 4px; }}"
+        )
+        self._diag_host = QWidget()
+        self._diag_layout = QVBoxLayout(self._diag_host)
+        self._diag_layout.setContentsMargins(0, 0, 0, 0)
+        self._diag_layout.setSpacing(8)
+        self.diag_scroll.setWidget(self._diag_host)
+        self.diag_scroll.setVisible(False)
+        v.addWidget(self.diag_scroll, 1)
+
+        v.addStretch(0)  # stop the fix cards from stretching into bottom buttons
 
         bottom = QHBoxLayout()
         btn_home = QPushButton()
@@ -1162,41 +1167,104 @@ class PreviewScreen(QWidget):
     def set_diagnostics(self, error: str | None, suggestions: list[Any]) -> None:
         cfg = Config.get()
         lang = cfg.lang
+        self._clear_diag_cards()
         if not error:
             self.status_label.setText(tr("wizard_ok", lang=lang))
             self.diag_head.setVisible(False)
-            self.diag_text.setVisible(False)
-            self.diag_fix_btn.setVisible(False)
+            self.diag_scroll.setVisible(False)
             return
         self.diag_head.setText(tr("diag_title", lang=lang) + f"：{error}")
-        parts = []
-        fix_fomula = None
-        for i, s in enumerate(suggestions, 1):
-            title = s.zh_title if lang == "zh" else s.en_title
-            detail = s.zh_detail if lang == "zh" else s.en_detail
-            parts.append(f"• {title}\n  {detail}")
-            if s.zh_fix or s.en_fix:
-                fix_fomula = s.zh_fix or s.en_fix
-        self.diag_text.setText("\n\n".join(parts))
         self.diag_head.setVisible(True)
-        self.diag_text.setVisible(True)
-        if fix_fomula:
-            self.diag_fix_btn.setVisible(True)
-            self._fix_formula_str = fix_fomula
-        else:
-            self.diag_fix_btn.setVisible(False)
 
-    def _apply_diag_fix(self) -> None:
-        if getattr(self, "_fix_formula_str", None):
-            # _fix_formula_str already has full body (no leading '=')
-            self.generated = self._fix_formula_str
-            # re-render preview
-            self.preview_box.setText("=" + self.generated)
-            self.diag_head.setVisible(False)
-            self.diag_text.setVisible(False)
-            self.diag_fix_btn.setVisible(False)
-            cfg = Config.get()
-            self.status_label.setText(tr("wizard_ok", lang=cfg.lang))
+        # Build one card per suggestion — each carries its own apply button.
+        for idx, s in enumerate(suggestions, 1):
+            card = self._build_suggestion_card(s, idx, lang)
+            self._diag_layout.addWidget(card)
+        self._diag_layout.addStretch(1)
+        self.diag_scroll.setVisible(True)
+
+    def _clear_diag_cards(self) -> None:
+        while self._diag_layout.count():
+            item = self._diag_layout.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.setParent(None)
+                w.deleteLater()
+
+    def _build_suggestion_card(self, s: Any, idx: int, lang: str) -> QWidget:
+        card = QWidget()
+        card.setStyleSheet(
+            f"QWidget {{ background: rgba(255, 210, 122, 10); "
+            f"border: 1px solid {_WARN}; border-radius: 6px; }}"
+        )
+        cl = QVBoxLayout(card)
+        cl.setContentsMargins(10, 8, 10, 8)
+        cl.setSpacing(4)
+
+        # --- Title (cause) ---
+        title = s.zh_title if lang == "zh" else s.en_title
+        title_label = QLabel(f"📌 方案 {idx} · {title}")
+        title_label.setStyleSheet(f"color: {_WARN}; font-weight: bold;")
+        cl.addWidget(title_label)
+
+        # --- Detail (why it's wrong) ---
+        detail = s.zh_detail if lang == "zh" else s.en_detail
+        if detail:
+            detail_label = QLabel(detail)
+            detail_label.setStyleSheet(f"color: {_TEXT_DIM};")
+            detail_label.setWordWrap(True)
+            cl.addWidget(detail_label)
+
+        # --- Plan (plain-language walkthrough of the fixed formula) ---
+        plan = s.zh_plan or s.en_plan
+        if plan:
+            plan_label = QLabel(f"💡 {plan}")
+            plan_label.setStyleSheet(
+                f"color: {_TEXT}; background: rgba(80, 60, 140, 20); "
+                f"border-radius: 4px; padding: 6px;"
+            )
+            plan_label.setWordWrap(True)
+            cl.addWidget(plan_label)
+
+        # --- Fixed formula preview ---
+        fix = s.zh_fix or s.en_fix
+        if fix:
+            fix_box = QLabel(f"={fix}")
+            fix_box.setStyleSheet(
+                f"color: {_TEXT_DIM}; font-family: Consolas, 'Courier New', monospace; "
+                f"font-size: 11px; background: rgba(255, 255, 255, 8); "
+                f"border-radius: 3px; padding: 4px;"
+            )
+            fix_box.setWordWrap(True)
+            fix_box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            cl.addWidget(fix_box)
+
+            # --- Apply button ---
+            apply_row = QHBoxLayout()
+            apply_row.addStretch(1)
+            btn = QPushButton()
+            btn.setText(tr("diag_fix_action", lang=lang))
+            btn.setStyleSheet(
+                f"QPushButton {{ background: {_WARN}; color: #2b1a00; "
+                f"border-radius: 4px; padding: 6px 14px; font-weight: bold; }}"
+                f"QPushButton:hover {{ background: #FFE09A; }}"
+            )
+            btn.clicked.connect(lambda _=False, f=fix: self._apply_suggestion(f))
+            apply_row.addWidget(btn)
+            cl.addLayout(apply_row)
+
+        return card
+
+    def _apply_suggestion(self, fix_body: str) -> None:
+        """Apply one chosen fix (body WITHOUT leading '=')."""
+        self.generated = fix_body
+        self.preview_box.setText("=" + self.generated)
+        cfg = Config.get()
+        self.status_label.setText(tr("diag_applied", lang=cfg.lang))
+        # collapse diagnostics — user picked one fix, no need to keep showing others
+        self.diag_head.setVisible(False)
+        self._clear_diag_cards()
+        self.diag_scroll.setVisible(False)
 
     def refresh_texts(self) -> None:
         cfg = Config.get()
@@ -1207,6 +1275,16 @@ class PreviewScreen(QWidget):
                 (self.formula.zh_name if lang == "zh" else self.formula.en_name)
             )
         self.preview_box.setText("=" + self.generated)
+        # Re-render any visible diagnostics with current language — rebuild
+        # from scratch because Suggestion objects are language-agnostic and
+        # we've cached nothing.  Re-run diagnose with current formula body.
+        bridge = getattr(self.window(), "bridge", None)
+        if bridge and self.formula:
+            err = bridge.get_cell_error(
+                self.write_target_addr or self.generated or "A1"
+            )
+            suggestions = self.formula.diagnose(self.generated, err)
+            self.set_diagnostics(err, suggestions)
         if self.write_target:
             self.btn_write.setText(
                 tr("preview_write_to", lang=lang, addr=self.write_target)
@@ -1215,13 +1293,11 @@ class PreviewScreen(QWidget):
             self.btn_write.setText(tr("wizard_write", lang=lang))
         self._btn_copy_ref.setText(tr("wizard_copy", lang=lang))
         self._btn_home_ref.setText(tr("wizard_goto_home", lang=lang))
-        self._refresh_diag_texts()
 
     def _refresh_diag_texts(self) -> None:
-        cfg = Config.get()
-        lang = cfg.lang
-        if self.diag_fix_btn.isVisible():
-            self.diag_fix_btn.setText(tr("diag_fix_action", lang=lang))
+        # Old single-fix UI was replaced by per-card buttons; language
+        # refresh is handled by set_diagnostics() re-rendering all cards.
+        pass
 
     def apply_style(self) -> None:
         """Re-apply every widget-level stylesheet after a theme change."""
@@ -1229,8 +1305,11 @@ class PreviewScreen(QWidget):
         self.preview_box.setStyleSheet(Style.PREVIEW_BOX)
         self.status_label.setStyleSheet(Style.LABEL)
         self.diag_head.setStyleSheet(f"color: {_WARN}; font-weight: bold; padding-top: 6px;")
-        self.diag_text.setStyleSheet(Style.LABEL)
-        self.diag_fix_btn.setStyleSheet(Style.BTN_GHOST)
+        self.diag_scroll.setStyleSheet(
+            f"QScrollArea {{ border: none; background: transparent; }}"
+            f"QScrollBar:vertical {{ background: transparent; width: 8px; }}"
+            f"QScrollBar::handle:vertical {{ background: {_WARN}; border-radius: 4px; }}"
+        )
         self._btn_home_ref.setStyleSheet(Style.BTN_GHOST)
         self._btn_copy_ref.setStyleSheet(Style.BTN_GHOST)
         self.btn_write.setStyleSheet(Style.BTN)

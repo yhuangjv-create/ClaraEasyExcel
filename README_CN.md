@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.5.0-blue)
+![版本](https://img.shields.io/badge/version-1.6.0-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -201,7 +201,13 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.5.0（2026-12-02）
+### 最新 — v1.6.0（2026-12-02）
+
+- **公式错误时，每个修复方案都变成一张卡片：点一下即可套用。** 当 Excel 对公式返回 `#N/A` / `#REF!` / `#VALUE!` 等错误时，预览页现在每张卡片对应一种可能的修复方案，卡片里依次展示：📌 错误类型 + 为什么错 + 💡 大白话方案说明（例如「用 A2 作为查找对象，去 $D:$D 的第一列里找，返回第 3 列」）+ 替换公式本身（等宽字体）+「一键套用」按钮。用户可以读完所有方案，挑自己最能看懂的那个点一下——预览框立即换成修复后的公式。
+- `Suggestion` 新增 `zh_plan` / `en_plan` 字段存放方案的大白话说明；VLOOKUP 的 diagnose 现在会先把当前公式拆参数（查找值 / 查找表 / 返回列 / 匹配方式），再针对 `#N/A` 生成「通配符模糊匹配 / IFERROR 容错 / 拼写检查」三种可套用方案，针对 `#REF!` 生成「把返回列索引改成不超过查找表列数」的具体方案，`#VALUE!` 方案会把当前参数原样列出来让用户核对。
+- PreviewScreen 从单一的 `diag_text` / `diag_fix_btn` 改成可滚动的卡片列表；切语言时所有卡片重渲染，保证方案说明也是当前语言；写入后再查一次单元格状态，如果还报错就继续显示修复方案。
+
+### v1.5.0（2026-12-02）
 
 - **新增 10 组公式，总计 15 种。**  XLOOKUP（新式 VLOOKUP，自带未找到回退值）、INDEX+MATCH（万能两维查找，兼容所有 Excel 版本）、SUMIFS / COUNTIFS（多条件 AND 逻辑）、AVERAGEIF（条件平均）、IFS（多分支判断，Excel 2016+）、LEFT / RIGHT / MID（子串截取三合一）、FIND / SEARCH（查找文本位置）、SUBTOTAL（忽略隐藏行的统计——筛选列表必备）、NOW / TODAY（当前时间/日期，自动刷新）。
 - 每组公式都带完整元数据（语法、示例、双语 tips、按错误类型的 diagnose），首页搜索和自然语言意图识别也覆盖了新公式的关键词。

@@ -1,22 +1,22 @@
-v1.5.0: 10 new formula families — 15 total
+v1.6.0: clickable fix cards with plain-language walkthroughs
 
-Added ten new formula families to ClaraEasyExcel:
+Formula error diagnostics upgrade — every suggestion is now a clickable
+card instead of a one-size-fits-all bullet list:
 
-- XLOOKUP — modern VLOOKUP replacement (Office 365 / 2021)
-- INDEX+MATCH — flexible two-way lookup, all Excel versions
-- SUMIFS — multi-condition AND sum
-- COUNTIFS — multi-condition AND count
-- AVERAGEIF — conditional average
-- IFS — multi-branch logic (Excel 2016+)
-- LEFT / RIGHT / MID — substring extractors (switchable)
-- FIND / SEARCH — locate text position
-- SUBTOTAL — hidden-row aware summary for filtered lists
-- NOW / TODAY — current time or date
+- PreviewScreen.set_diagnostics replaced diag_text + diag_fix_btn with a
+  scrollable list of cards, one per Suggestion.  Each card shows:
+  📌 cause title, why-it's-wrong detail, 💡 plain-language plan
+  (zh_plan / en_plan), the replacement formula in Consolas, and its own
+  Apply fix button.  _apply_suggestion swaps in the chosen body and
+  collapses diagnostics.
+- Suggestion dataclass gains zh_plan / en_plan for the walkthrough —
+  e.g. "用 A2 作为查找对象，去 $D:$D 的第一列里找，返回第 3 列".
+- VLOOKUP.diagnose now parses the LIVE formula body (comma-depth aware,
+  handles nesting) to produce concrete, context-aware plans: 3 options
+  for #N/A (spelling check, wildcard "*"&L&"*", IFERROR fallback), plus
+  plans for #REF! and #VALUE! that cite the actual current args.
+- i18n key diag_applied ("✓ 已套用修复方案" / "✓ Fix applied").
+- refresh_texts re-renders diagnostics on language toggle so plans stay
+  in the active language.  apply_style updated for the new QScrollArea.
 
-Each has full metadata: bilingual name/desc/tips/syntax/example, a
-typed ArgStep wizard, build() that emits correct Excel bodies, and
-diagnose() for typical error values.  Intent keywords added for every
-family so the home-screen search + natural-language detection cover them.
-
-tests/test_formulas.py updated to assert >= 15 registered formulas.
-ruff clean.  36 tests pass.
+36 tests pass, ruff clean.

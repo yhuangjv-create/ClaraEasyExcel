@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.5.0-blue)
+![Version](https://img.shields.io/badge/version-1.6.0-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -205,7 +205,29 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.5.0 (2026-12-02)
+### Latest — v1.6.0 (2026-12-02)
+
+- **Formula fixes are now clickable cards with plain-English walkthroughs.**
+  When Excel returns an error, the preview page shows one card per possible
+  fix — each card names the cause, explains *why* it's wrong, then gives a
+  💡 plain-language plan of what the fixed formula actually does
+  (e.g. “Use A2 to search the first column of $D:$D, return column 3; wrap
+  with IFERROR to show blank on miss”).  Every card also shows the exact
+  replacement formula in monospaced Consolas and has its own **Apply fix**
+  button — click once and the preview updates.  Users can read through all
+  options and pick the one that makes most sense.
+- `Suggestion` dataclass gains `zh_plan` / `en_plan` fields for the
+  walkthrough.  VLOOKUP's diagnose now parses the live formula body and
+  produces three actionable plans for `#N/A` (wildcard fuzzy match, IFERROR
+  fallback, spelling check) plus `#REF!` / `#VALUE!` plans that reference
+  the actual table size / column index from the current formula.
+- PreviewScreen: replaced the single `diag_text` / `diag_fix_btn` pair with
+  a scrollable card list, one card per suggestion.  Language toggle
+  re-renders all cards so users can switch between 中文 and English plans
+  mid-preview.  After writing, `set_diagnostics` re-checks the cell error
+  and shows fixes if the post-write state is still bad.
+
+### v1.5.0 (2026-12-02)
 
 - **10 new formula families added — 15 total now.**  XLOOKUP (modern
   VLOOKUP replacement with built-in fallback), INDEX+MATCH (flexible

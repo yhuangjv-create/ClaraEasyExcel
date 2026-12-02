@@ -3,6 +3,8 @@
   "auto_connect": true,
   "theme": "#5C2D91",
   "recent_formulas": [
+    "XLOOKUP",
+    "AVERAGEIF",
     "SUMIF",
     "IFERROR",
     "COUNTIF",
