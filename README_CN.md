@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.7.3-blue)
+![版本](https://img.shields.io/badge/version-1.7.4-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -201,7 +201,11 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.7.3（2026-12-03）
+### 最新 — v1.7.4（2026-12-03）
+
+- **四条边的缩放热区从 6px 放宽到 14px，与四个角一致。** 圆角面板的 frame 子控件盖住了窗口外侧那条窄热区，之前鼠标要非常精确地停在 5px 边缘才会出现 ↔ / ↕ 光标。现在上下左右都能从容抓取，光标提示范围同步放大。
+
+### v1.7.3（2026-12-03）
 
 - **四个角现在都能拖动缩放。** 两个问题叠加：① 圆角面板的 frame 子控件盖住了窗口外侧那条 6px 热区，角落几乎点不到；② 角区返回值是 `"lt"/"rb"`，而光标映射表用的是 `"tl"/"br"`，所以角上从不显示对角光标，看起来像不能拖。现在角部改用 14px 的宽松热区，统一为 `tl/tr/bl/br`，并由应用级事件过滤器在子控件上拦截角部按压，直接进入缩放而不是移动窗口。
 

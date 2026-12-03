@@ -47,6 +47,17 @@ def test_resize_zone_detects_every_border(win):
     assert win._resize_zone(QPoint(w // 2, h // 2)) == ""
 
 
+def test_edge_zones_are_as_forgiving_as_corners(win):
+    """Edges must be grab-able from 12px inside, not just the 6px window ring."""
+    w, h = win.width(), win.height()
+    assert win._resize_zone(QPoint(12, h // 2)) == "l"
+    assert win._resize_zone(QPoint(w - 12, h // 2)) == "r"
+    assert win._resize_zone(QPoint(w // 2, 12)) == "t"
+    assert win._resize_zone(QPoint(w // 2, h - 12)) == "b"
+    assert win._resize_zone(QPoint(20, h // 2)) == ""
+    assert win._resize_zone(QPoint(w // 2, 20)) == ""
+
+
 def test_corner_zones_are_forgiving_and_diagonal(win):
     """The rounded frame covers the thin edge ring, so corners grab deeper."""
     from PySide6.QtCore import Qt

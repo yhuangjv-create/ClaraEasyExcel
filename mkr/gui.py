@@ -1846,7 +1846,10 @@ class SidecarWindow(QWidget):
         self.close()
 
     # ---------- drag & resize ----------
-    RESIZE_EDGE = 6  # px from the window border that starts an edge resize
+    # The frame child covers everything inside the 5px transparent ring, so the
+    # grab bands must reach into it; edges use the same forgiving width as the
+    # corners, otherwise the pointer has to sit within a few pixels to resize.
+    RESIZE_EDGE = 14  # px from the window border that starts an edge resize
     CORNER_EDGE = 14  # px square at each corner that starts a corner resize
 
     def _resize_zone(self, pos) -> str:
