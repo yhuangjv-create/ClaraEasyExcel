@@ -42,15 +42,60 @@ def test_resize_zone_detects_every_border(win):
     assert win._resize_zone(QPoint(w - 1, h // 2)) == "r"
     assert win._resize_zone(QPoint(w // 2, 1)) == "t"
     assert win._resize_zone(QPoint(w // 2, h - 1)) == "b"
-    assert win._resize_zone(QPoint(1, 1)) == "lt"
-    assert win._resize_zone(QPoint(w - 1, h - 1)) == "rb"
+    assert win._resize_zone(QPoint(1, 1)) == "tl"
+    assert win._resize_zone(QPoint(w - 1, h - 1)) == "br"
     assert win._resize_zone(QPoint(w // 2, h // 2)) == ""
+
+
+def test_corner_zones_are_forgiving_and_diagonal(win):
+    """The rounded frame covers the thin edge ring, so corners grab deeper."""
+    from PySide6.QtCore import Qt
+
+    w, h = win.width(), win.height()
+    corners = {
+        QPoint(12, 12): ("tl", Qt.CursorShape.SizeFDiagCursor),
+        QPoint(w - 12, 12): ("tr", Qt.CursorShape.SizeBDiagCursor),
+        QPoint(12, h - 12): ("bl", Qt.CursorShape.SizeBDiagCursor),
+        QPoint(w - 12, h - 12): ("br", Qt.CursorShape.SizeFDiagCursor),
+    }
+    for point, (zone, cursor) in corners.items():
+        assert win._resize_zone(point) == zone
+        assert win._zone_cursor(zone) == cursor
+
+
+def test_press_on_any_corner_starts_resize(win):
+    """Pressing the curved corner lands on the frame widget, not the window."""
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+
+    win.setGeometry(100, 100, 400, 500)
+    frame = win.frame
+    w, h = win.width(), win.height()
+    corners = {
+        QPoint(8, 8): "tl",
+        QPoint(w - 8, 8): "tr",
+        QPoint(8, h - 8): "bl",
+        QPoint(w - 8, h - 8): "br",
+    }
+    for point, zone in corners.items():
+        win._finish_pointer_action()
+        gpos = win.mapToGlobal(point)
+        event = QMouseEvent(
+            QEvent.Type.MouseButtonPress,
+            QPointF(frame.mapFromGlobal(gpos)),
+            QPointF(gpos),
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        assert win.eventFilter(frame, event) is True
+        assert win._resize_edge == zone
 
 
 def test_resize_grows_from_right_bottom(win):
     start = QRect(100, 100, 400, 500)
     win.setGeometry(start)
-    win._resize_edge = "rb"
+    win._resize_edge = "br"
     win._resize_start_geom = start
     win._resize_start_pos = QPoint(1000, 1000)
     win._apply_resize(QPoint(1030, 1040))

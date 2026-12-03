@@ -1846,23 +1846,34 @@ class SidecarWindow(QWidget):
         self.close()
 
     # ---------- drag & resize ----------
-    RESIZE_EDGE = 6  # px from the window border that starts a resize
+    RESIZE_EDGE = 6  # px from the window border that starts an edge resize
+    CORNER_EDGE = 14  # px square at each corner that starts a corner resize
 
     def _resize_zone(self, pos) -> str:
         """Return which edge/corner the point is on: "", "l", "tr", "b"…"""
         x, y = pos.x(), pos.y()
         w, h = self.width(), self.height()
         e = self.RESIZE_EDGE
-        zone = ""
+        c = self.CORNER_EDGE
+        # Corners get a larger, forgiving grab area: the frame's rounded corner
+        # covers the thin edge ring, so a 6px corner would be almost unhittable.
+        if x <= c and y <= c:
+            return "tl"
+        if x >= w - c and y <= c:
+            return "tr"
+        if x <= c and y >= h - c:
+            return "bl"
+        if x >= w - c and y >= h - c:
+            return "br"
         if x <= e:
-            zone += "l"
-        elif x >= w - e:
-            zone += "r"
+            return "l"
+        if x >= w - e:
+            return "r"
         if y <= e:
-            zone += "t"
-        elif y >= h - e:
-            zone += "b"
-        return zone
+            return "t"
+        if y >= h - e:
+            return "b"
+        return ""
 
     @staticmethod
     def _zone_cursor(zone: str):
@@ -1879,14 +1890,11 @@ class SidecarWindow(QWidget):
 
     def mousePressEvent(self, event):  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton:
-            zone = self._resize_zone(event.position().toPoint())
-            if zone:
-                self._resize_edge = zone
-                self._resize_start_geom = self.geometry()
-                self._resize_start_pos = event.globalPosition().toPoint()
+            global_pos = event.globalPosition().toPoint()
+            if self._begin_resize(global_pos):
                 event.accept()
                 return
-            self._drag_pos = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            self._drag_pos = global_pos - self.frameGeometry().topLeft()
             event.accept()
 
     def mouseMoveEvent(self, event):  # noqa: N802
@@ -1929,13 +1937,49 @@ class SidecarWindow(QWidget):
 
     def eventFilter(self, obj, event):  # noqa: N802
         if isinstance(obj, QWidget) and (obj is self or self.isAncestorOf(obj)):
-            if event.type() == QEvent.Type.MouseMove:
-                self._update_hover_cursor(event.globalPosition().toPoint())
-            elif event.type() == QEvent.Type.ChildAdded:
+            etype = event.type()
+            if etype == QEvent.Type.MouseMove:
+                gpos = event.globalPosition().toPoint()
+                if self._resize_edge:
+                    self._apply_resize(gpos)
+                    event.accept()
+                    return True
+                if self._drag_pos is not None and event.buttons() & Qt.MouseButton.LeftButton:
+                    self.move(gpos - self._drag_pos)
+                    event.accept()
+                    return True
+                self._update_hover_cursor(gpos)
+            elif etype == QEvent.Type.MouseButtonPress:
+                if event.button() == Qt.MouseButton.LeftButton and self._begin_resize(
+                    event.globalPosition().toPoint()
+                ):
+                    event.accept()
+                    return True
+            elif etype == QEvent.Type.MouseButtonRelease:
+                if self._resize_edge or self._drag_pos is not None:
+                    self._finish_pointer_action()
+                    event.accept()
+                    return True
+            elif etype == QEvent.Type.ChildAdded:
                 child = event.child()
                 if isinstance(child, QWidget):
                     self._track_widget_tree(child)
         return super().eventFilter(obj, event)
+
+    def _begin_resize(self, global_pos) -> bool:
+        """Start a resize when the press lands on an edge or a corner."""
+        zone = self._resize_zone(self.mapFromGlobal(global_pos))
+        if not zone:
+            return False
+        self._resize_edge = zone
+        self._resize_start_geom = self.geometry()
+        self._resize_start_pos = global_pos
+        return True
+
+    def _finish_pointer_action(self) -> None:
+        self._drag_pos = None
+        self._resize_edge = ""
+        self.unsetCursor()
 
     def closeEvent(self, event) -> None:  # noqa: N802
         app = QApplication.instance()
@@ -1962,9 +2006,7 @@ class SidecarWindow(QWidget):
         self.setGeometry(x, y, w, h)
 
     def mouseReleaseEvent(self, event):  # noqa: N802
-        self._drag_pos = None
-        self._resize_edge = ""
-        self.unsetCursor()
+        self._finish_pointer_action()
 
 
 # ==========================================================================

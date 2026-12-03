@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.7.2-blue)
+![Version](https://img.shields.io/badge/version-1.7.3-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -205,7 +205,11 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.7.2 (2026-12-03)
+### Latest — v1.7.3 (2026-12-03)
+
+- **All four corners are now draggable for resizing.** Two bugs stacked: ① the frame child widget covered the thin 6px edge ring, so the rounded corners were nearly impossible to hit; ② corner zones were reported as `"lt"/"rb"` while the cursor map expected `"tl"/"br"`, so the diagonal cursor never appeared. Corners now use a forgiving 14px hit area, canonical `tl/tr/bl/br` names, and an app-level filter that catches corner presses on child widgets and starts a resize instead of moving the window.
+
+### v1.7.2 (2026-12-03)
 
 - **Removed the square resize handle in the bottom-right corner, restoring the rounded panel edge.** The global `QWidget` style painted it as a solid block right on top of the rounded corner. Resizing does not need it — dragging any edge or corner still works, and the corner now shows its original curve.
 
