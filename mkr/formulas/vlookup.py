@@ -283,8 +283,20 @@ class VLookup(FormulaBase):
             if not candidates:
                 return None  # 没搜到
 
-            cand = candidates[0]  # 取第一个命中的候选
-            cand_col = cand["col_letter"]  # 比如 "D"
+            # 优先选「原查找表所在的文件 + sheet」里的候选：
+            # 用户把查找表指向哪个文件，修复就应该留在那个文件里，
+            # 只有它完全没有匹配时才跨到别处。
+            def _rank(c: dict) -> int:
+                same_wb = (c.get("workbook") or "") == parsed.get("workbook", "")
+                same_sheet = (c.get("sheet") or "") == parsed.get("sheet", "")
+                if same_wb and same_sheet:
+                    return 0
+                if same_wb:
+                    return 1
+                return 2
+
+            cand = sorted(candidates, key=_rank)[0]
+            cand_col = cand["col_letter"]  # 比如 "B"
 
             # 3. 算新 table ref + 新 idx
             #    用户原来想返回的"绝对列" = 原起始列绝对列 + idx_num - 1
@@ -306,9 +318,17 @@ class VLookup(FormulaBase):
             new_end = self._idx_to_col(end_abs)
             new_inner = f"${cand_col}:${new_end}"
 
-            # ✅ 关键：保留原 table 的前缀（[wb]Sheet! 或 Sheet! 或 空），只换 inner range
+            # 前缀：候选就在原表位置 → 原样保留前缀；
+            # 候选在别的文件/sheet → 用候选自己的完整限定，否则会指向错误的表。
             orig_prefix, _ = self._split_table_ref(table_ref)
-            new_table = orig_prefix + new_inner
+            same_place = (
+                (cand.get("workbook") or "") == parsed.get("workbook", "")
+                and (cand.get("sheet") or "") == parsed.get("sheet", "")
+            )
+            if same_place:
+                new_table = orig_prefix + new_inner
+            else:
+                new_table = self._compose_table_ref(cand, new_inner, parsed)
 
             # 新 idx（target_col 在新 table 里是第几列）
             new_idx_num = max(1, target_abs_col - cand_abs + 1)
@@ -340,14 +360,21 @@ class VLookup(FormulaBase):
             )
 
             # 6. 根据候选位置生成更具体的标题
-            loc_label_zh = f"{wb_info}{cand['sheet']} {cand_col} 列"
-            loc_label_en = f"{wb_info}{cand['sheet']} col {cand_col}"
-            if cand.get("workbook"):
-                title_zh = f"🔍 找到正确位置！查找值在 {loc_label_zh}"
-                title_en = f"🔍 Found it! Lookup value lives in {loc_label_en}"
+            if same_place:
+                title_zh = (
+                    f"🔍 找到正确列！查找值就在该表 {cand['sheet']} 的 {cand_col} 列"
+                )
+                title_en = (
+                    f"🔍 Found it! Lookup value lives in column {cand_col} "
+                    f"of {cand['sheet']}"
+                )
             else:
-                title_zh = f"🔍 找到正确列！查找值在同文件 {cand['sheet']} {cand_col} 列"
-                title_en = f"🔍 Found correct column! Lookup value in same file, col {cand_col}"
+                wb_info = f"{cand['workbook']} / " if cand.get("workbook") else ""
+                title_zh = f"🔍 找到正确位置！查找值在 {wb_info}{cand['sheet']} {cand_col} 列"
+                title_en = (
+                    f"🔍 Found it! Lookup value lives in "
+                    f"{wb_info}{cand['sheet']} col {cand_col}"
+                )
 
             return Suggestion(
                 zh_title=title_zh,

@@ -1142,12 +1142,22 @@ class PreviewScreen(QWidget):
                     if error:
                         post_hints = self.formula.diagnose(self.generated, error)
 
-        # Merge and show
+        # Merge and show — cards that CAN be applied in one click always come
+        # first, otherwise they get pushed below the fold by info-only notes
+        # and users never discover the 一键套用 button.
         all_cards: list[tuple[str, Any]] = []  # (section_label, suggestion)
         for s in pre_hints:
             all_cards.append(("pre", s))
         for s in post_hints:
             all_cards.append(("post", s))
+        all_cards.sort(
+            key=lambda item: (
+                0
+                if (getattr(item[1], "zh_fix", None) or getattr(item[1], "en_fix", None))
+                else 1,
+                0 if item[0] == "post" else 1,
+            )
+        )
 
         if not all_cards:
             # Formula is clean (no pre-hints AND Excel computes fine)

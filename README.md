@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.6.2-blue)
+![Version](https://img.shields.io/badge/version-1.6.3-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -205,7 +205,14 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.6.2 (2026-12-02)
+### Latest — v1.6.3 (2026-12-03)
+
+- **Fixed the probe returning `None` on every call.** `_with_protection` returns the wrapped function's raw value on success (a list here), but `read_range_values` / `find_lookup_candidates` / `list_open_workbooks` still called `.get("ok")` on it — raising `AttributeError`, which the callers swallowed and turned into `None`. Result: VLOOKUP never confirmed a missing value, so no Apply-fix card was ever emitted. All three now check `isinstance(out, dict)` before touching `.get`.
+- **Candidate ranking.** When the lookup value is found in several workbooks, the fix now prefers the column inside the **same workbook + sheet as the original table**, falling back to a fully-qualified reference only when it genuinely lives elsewhere. Previously it took whichever workbook Excel happened to list first.
+- **Card ordering.** Cards that carry a one-click fix are now sorted to the top, so an info-only note can no longer push the actionable card below the fold.
+- Verified against a live workbook: `VLOOKUP(Sheet2!B2, '[国开行转账明细 - 副本.xlsx]Sheet2'!$C:$I, 3, FALSE)` → probe reads `20260929548200`, finds it in column B, and emits `…!$B:$I, 4, FALSE` with an 一键套用 button.
+
+### v1.6.2 (2026-12-02)
 
 - **Fixed the real reason no "Apply fix" button ever appeared.** Two bugs stacked up:
   1. `ExcelComBridge.get_cell_value` / `read_range_values` read through `ActiveSheet.Range(address)`, which cannot resolve workbook-qualified addresses like `'[Book.xlsx]Sheet2'!D10` — it throws. Every proactive check therefore silently returned `None`, so VLOOKUP only ever produced structure-only hints (cross-file note, etc.) with no fix attached. Both methods now go through a new `_resolve_range()` that tries `Application.Range` first (understands `A1`, `Sheet2!A1` and `'[Book]Sheet2'!A1`) before falling back to the active sheet.

@@ -581,9 +581,10 @@ class ExcelComBridge:
             return flat
 
         out = self._with_protection(_work)
-        if not out.get("ok"):
+        # _with_protection returns fn()'s value on success, or an error dict
+        if isinstance(out, dict) and not out.get("ok"):
             return None
-        return out.get("data")
+        return out
 
     # ---------- proactive search across all workbooks ----------
     def list_open_workbooks(self) -> list[dict]:
@@ -615,9 +616,9 @@ class ExcelComBridge:
             return result
 
         out = self._with_protection(_work)
-        if not out.get("ok"):
+        if isinstance(out, dict) and not out.get("ok"):
             return []
-        return out.get("data", [])
+        return out if isinstance(out, list) else []
 
     def find_lookup_candidates(
         self,
@@ -707,8 +708,9 @@ class ExcelComBridge:
                     continue
 
         out = self._with_protection(_work_inner)
-        # _work_inner mutates `results` through closure — return value irrelevant
-        if not out.get("ok"):
+        # _work_inner mutates `results` through closure — return value irrelevant;
+        # only bail out if protection wrapped an error.
+        if isinstance(out, dict) and not out.get("ok"):
             return []
         return results
 

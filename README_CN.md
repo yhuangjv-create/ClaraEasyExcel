@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.6.2-blue)
+![版本](https://img.shields.io/badge/version-1.6.3-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -201,7 +201,14 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.6.2（2026-12-02）
+### 最新 — v1.6.3（2026-12-03）
+
+- **修复「主动探测永远返回 None」。** `_with_protection` 成功时直接返回被包裹函数的原始结果（这里是 list），但 `read_range_values` / `find_lookup_candidates` / `list_open_workbooks` 仍然对它调 `.get("ok")` → 抛 `AttributeError` → 被外层吞掉变成 `None`。结果就是 VLOOKUP 永远无法确认「查找值不存在」，因此一张带按钮的卡片都出不来。三处都改为先用 `isinstance(out, dict)` 判断。
+- **候选排序。** 当查找值在多个工作簿里都存在时，修复方案优先选**与原查找表同工作簿 + 同 sheet** 的那一列；只有确实在别处时才生成完整限定引用。之前是哪个工作簿先被 Excel 列出来就用哪个。
+- **卡片排序。** 带「一键套用」的卡片现在排最上面，不会被纯提示卡片挤到滚动区下面。
+- 已用真实工作簿验证：`VLOOKUP(Sheet2!B2, '[国开行转账明细 - 副本.xlsx]Sheet2'!$C:$I, 3, FALSE)` → 探测读到 `20260929548200`，在 B 列找到，输出 `…!$B:$I, 4, FALSE` 并附带「一键套用」按钮。
+
+### v1.6.2（2026-12-02）
 
 - **修复「一键套用按钮从未出现」的根因。** 两个 bug 叠加：
   1. `ExcelComBridge.get_cell_value` / `read_range_values` 走的是 `ActiveSheet.Range(address)`，无法解析带工作簿限定的地址（如 `'[文件.xlsx]Sheet2'!D10`），直接抛异常。于是所有「主动查 Excel」的检查都静默返回 `None`，VLOOKUP 只剩跨文件之类的结构性提醒，从来没有可套用的 fix。现在两个方法统一走新的 `_resolve_range()`：先试 `Application.Range`（支持 `A1`、`Sheet2!A1`、`'[文件]Sheet2'!A1`），失败再回退到活动 sheet。

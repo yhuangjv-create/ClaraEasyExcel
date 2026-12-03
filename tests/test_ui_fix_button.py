@@ -1,0 +1,87 @@
+"""UI regression: an actionable hint must render a real 一键套用 button.
+
+The user's complaint was that the "公式体检建议" panel only ever showed an
+info-only note with no button. This drives PreviewScreen.render_diagnostics()
+off-screen with a fake bridge and asserts a QPushButton carrying the Apply-fix
+label exists, and that the status line does not claim "无一键套用方案".
+"""
+from __future__ import annotations
+
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+
+pytest.importorskip("PySide6")
+
+from PySide6.QtWidgets import QApplication, QPushButton  # noqa: E402
+
+from mkr.formulas.vlookup import VLookup  # noqa: E402
+from mkr.gui import PreviewScreen  # noqa: E402
+from mkr.i18n import tr  # noqa: E402
+
+
+class _Bridge:
+    """Value lives in column B; C column (the table's first col) has no match."""
+
+    def is_connected(self) -> bool:
+        return True
+
+    def read_cell_value(self, address: str):
+        return "20260929548200"
+
+    def read_range_values(self, address: str):
+        return ["李璇", "刘国超"]
+
+    def find_lookup_candidates(self, lookup_val, **kwargs):
+        return [
+            {"workbook": "国开行转账明细 - 副本.xlsx", "path": "",
+             "sheet": "Sheet2", "col_letter": "B", "col_index": 2},
+        ]
+
+    def get_cell_error(self, address: str):
+        return None
+
+    def read_selection(self, mode: str):
+        return {"ref": "Sheet2!R5"}
+
+
+@pytest.fixture(scope="module")
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+def _make_preview(app) -> PreviewScreen:
+    preview = PreviewScreen()
+    preview.bridge = _Bridge()  # window() == itself (no parent)
+    preview.formula = VLookup()
+    preview.generated = (
+        "VLOOKUP(Sheet2!B2, "
+        "'[国开行转账明细 - 副本.xlsx]Sheet2'!$C:$I, 3, FALSE)"
+    )
+    preview._wizard_args = {
+        "lookup": "Sheet2!B2",
+        "table": "'[国开行转账明细 - 副本.xlsx]Sheet2'!$C:$I",
+        "col_index": "3",
+        "match_mode": "FALSE",
+    }
+    preview.set_write_target("Sheet2!R5")
+    return preview
+
+
+def test_actionable_hint_renders_apply_button(app):
+    preview = _make_preview(app)
+    preview.render_diagnostics(preview._wizard_args)
+
+    buttons = [b.text() for b in preview.findChildren(QPushButton)]
+    assert tr("diag_fix_action", lang="zh") in buttons, buttons
+
+
+def test_status_does_not_claim_no_fix_when_a_fix_exists(app):
+    preview = _make_preview(app)
+    preview.render_diagnostics(preview._wizard_args)
+
+    text = preview.status_label.text()
+    assert "无一键套用方案" not in text
+    assert tr("diag_precheck_prompt", lang="zh") == text
