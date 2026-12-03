@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSizeGrip,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -1489,6 +1490,9 @@ class SidecarWindow(QWidget):
         super().__init__()
         self.bridge = bridge
         self._drag_pos = None
+        self._resize_edge = ""  # active resize zone, e.g. "r", "tl"
+        self._resize_start_geom = None
+        self._resize_start_pos = None
         self._build_window()
         self._build_screens()
         self._connect_signals()
@@ -1530,9 +1534,14 @@ class SidecarWindow(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setStyleSheet(Style.WINDOW)
         self.setMinimumSize(MIN_W, MIN_H)
+        # Needed so hovering near an edge updates the resize cursor.
+        self.setMouseTracking(True)
 
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
+        # Transparent ring around the rounded panel: this is the grab area for
+        # edge resizing.  Child widgets cover everything inside, so the window
+        # itself would otherwise only "own" zero pixels.
+        outer.setContentsMargins(5, 5, 5, 5)
         outer.setSpacing(0)
 
         self.frame = QWidget()
@@ -1598,6 +1607,13 @@ class SidecarWindow(QWidget):
 
         outer.addWidget(self.frame)
 
+        # Visible corner handle: makes "this window can be resized" obvious.
+        self.size_grip = QSizeGrip(self)
+        self.size_grip.setFixedSize(14, 14)
+        self.size_grip.setToolTip(tr("resize_hint", lang=Config.get().lang))
+        self._place_size_grip()
+        self.size_grip.raise_()
+
     def _build_screens(self) -> None:
         self.home = HomeScreen()
         self.wizard = WizardScreen()
@@ -1624,6 +1640,8 @@ class SidecarWindow(QWidget):
         self.btn_theme.setText(tr("btn_theme", lang=lang))
         self.btn_min.setText(tr("btn_min", lang=lang))
         self.btn_close.setText(tr("btn_close", lang=lang))
+        if hasattr(self, "size_grip"):
+            self.size_grip.setToolTip(tr("resize_hint", lang=lang))
         self.home.refresh_texts()
         self.wizard.refresh_texts()
         self.preview.refresh_texts()
@@ -1831,19 +1849,99 @@ class SidecarWindow(QWidget):
         cfg.save()
         self.close()
 
-    # ---------- drag & drop ----------
+    # ---------- drag & resize ----------
+    RESIZE_EDGE = 6  # px from the window border that starts a resize
+
+    def _resize_zone(self, pos) -> str:
+        """Return which edge/corner the point is on: "", "l", "tr", "b"…"""
+        x, y = pos.x(), pos.y()
+        w, h = self.width(), self.height()
+        e = self.RESIZE_EDGE
+        zone = ""
+        if x <= e:
+            zone += "l"
+        elif x >= w - e:
+            zone += "r"
+        if y <= e:
+            zone += "t"
+        elif y >= h - e:
+            zone += "b"
+        return zone
+
+    @staticmethod
+    def _zone_cursor(zone: str):
+        return {
+            "l": Qt.CursorShape.SizeHorCursor,
+            "r": Qt.CursorShape.SizeHorCursor,
+            "t": Qt.CursorShape.SizeVerCursor,
+            "b": Qt.CursorShape.SizeVerCursor,
+            "tl": Qt.CursorShape.SizeFDiagCursor,
+            "br": Qt.CursorShape.SizeFDiagCursor,
+            "tr": Qt.CursorShape.SizeBDiagCursor,
+            "bl": Qt.CursorShape.SizeBDiagCursor,
+        }.get(zone, Qt.CursorShape.ArrowCursor)
+
     def mousePressEvent(self, event):  # noqa: N802
         if event.button() == Qt.MouseButton.LeftButton:
+            zone = self._resize_zone(event.position().toPoint())
+            if zone:
+                self._resize_edge = zone
+                self._resize_start_geom = self.geometry()
+                self._resize_start_pos = event.globalPosition().toPoint()
+                event.accept()
+                return
             self._drag_pos = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
             event.accept()
 
     def mouseMoveEvent(self, event):  # noqa: N802
-        if self._drag_pos is not None and event.buttons() & Qt.MouseButton.LeftButton:
-            self.move(event.globalPosition().toPoint() - self._drag_pos)
+        global_pos = event.globalPosition().toPoint()
+        if self._resize_edge:
+            self._apply_resize(global_pos)
             event.accept()
+            return
+        if self._drag_pos is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            self.move(global_pos - self._drag_pos)
+            event.accept()
+            return
+        # Hovering without a button pressed → show the matching resize cursor.
+        self.setCursor(self._zone_cursor(self._resize_zone(event.position().toPoint())))
+
+    def _apply_resize(self, global_pos) -> None:
+        start = self._resize_start_geom
+        delta = global_pos - self._resize_start_pos
+        x, y, w, h = start.x(), start.y(), start.width(), start.height()
+        if "l" in self._resize_edge:
+            new_w = max(MIN_W, w - delta.x())
+            x = start.x() + (w - new_w)
+            w = new_w
+        elif "r" in self._resize_edge:
+            w = max(MIN_W, w + delta.x())
+        if "t" in self._resize_edge:
+            new_h = max(MIN_H, h - delta.y())
+            y = start.y() + (h - new_h)
+            h = new_h
+        elif "b" in self._resize_edge:
+            h = max(MIN_H, h + delta.y())
+        self.setGeometry(x, y, w, h)
 
     def mouseReleaseEvent(self, event):  # noqa: N802
         self._drag_pos = None
+        self._resize_edge = ""
+        self.unsetCursor()
+
+    def _place_size_grip(self) -> None:
+        grip = getattr(self, "size_grip", None)
+        if grip is not None:
+            grip.move(self.width() - grip.width() - 1, self.height() - grip.height() - 1)
+            grip.raise_()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._place_size_grip()
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        self._place_size_grip()
 
 
 # ==========================================================================

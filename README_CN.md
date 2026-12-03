@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.6.4-blue)
+![版本](https://img.shields.io/badge/version-1.6.5-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -201,7 +201,11 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.6.4（2026-12-03）
+### 最新 — v1.6.5（2026-12-03）
+
+- **整个窗口可以自由调整大小。** 拖动任意边或四个角即可缩放，右下角还新增了一个可见的缩放把手。最小尺寸保持 300×360，布局不会塌。圆角面板外增加了 5px 透明边缘作为拖动热区，鼠标移到不同边会变成 ↔ / ↕ / ⤡。关闭时仍会记住窗口大小。
+
+### v1.6.4（2026-12-03）
 
 - **预览页新增「上一步」按钮**，位于「复制公式」和「写入 Sheet2!R5」之间。点击后回到向导页，且所有已填写内容保持不变，改错选值不用从头再来。
 

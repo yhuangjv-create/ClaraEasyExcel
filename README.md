@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.6.4-blue)
+![Version](https://img.shields.io/badge/version-1.6.5-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -205,7 +205,11 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.6.4 (2026-12-03)
+### Latest — v1.6.5 (2026-12-03)
+
+- **The whole panel is now resizable.** Drag any edge or corner, or use the new handle in the bottom-right corner. Minimum size stays 300×360 so the layout never collapses. A 5px transparent ring around the rounded panel gives the window its own hit area, and the cursor changes to ↔ / ↕ / ⤡ over each border. Window size is still remembered on close.
+
+### v1.6.4 (2026-12-03)
 
 - **Added a "Back" button to the preview step**, placed between "Copy formula" and "Write to …". It returns to the wizard with every field still filled in, so a wrong pick can be corrected without redoing the whole flow.
 
