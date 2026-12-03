@@ -70,7 +70,7 @@ class FormulaBase:
         """Return formula body WITHOUT leading '='."""
         raise NotImplementedError
 
-    def diagnose(self, formula: str, error: str | None) -> list[Suggestion]:
+    def diagnose(self, formula: str, error: str | None, *, bridge=None, **args) -> list[Suggestion]:
         """Return fix suggestions given the formula string and Excel error value.
 
         Called AFTER the formula has been written to Excel and recalculated.

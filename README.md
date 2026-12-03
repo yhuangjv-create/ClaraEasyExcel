@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.7.6-blue)
+![Version](https://img.shields.io/badge/version-1.8.0-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -205,7 +205,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.7.6 (2026-12-03)
+### Latest — v1.8.0 (2026-12-03)
+
+- **VLOOKUP one-click fix now actually works when the lookup column is wrong.** Two stacked bugs blocked it before: ① `"*"&Sheet2!B2&"*"` was misread as a quoted literal, producing garbage candidate-search strings; ② `diagnose()` took no bridge, so post-write #N/A errors never triggered the live workbook scan. Wildcards are now parsed first, diagnose accepts a bridge, and the real formula `VLOOKUP("*"&Sheet2!B2&"*", A:H, 3, FALSE)` correctly rewrites to `VLOOKUP("*"&Sheet2!B2&"*", $B:$H, 2, FALSE)` — verified to return "李璇" in Excel.
+- **All 15 formula classes now share the same `diagnose(formula, error, *, bridge=None, **args)` signature**, so future lookup-family improvements and any formula that benefits from live bridge checks can tap into it without signature churn.
+- **Double-wrapping `"*"&...&"*"` fixed**: existing wildcard lookups no longer get wrapped again.
+
+### v1.7.6 (2026-12-03)
 
 - **Moved the "one-click apply" button to the left of each card.** When the window is narrow the button used to get hidden behind the scrollbar. It now sits on the left with empty space on the right.
 

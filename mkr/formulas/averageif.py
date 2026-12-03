@@ -85,7 +85,7 @@ class AverageIf(FormulaBase):
         ]
         return probe.criteria_cards(formula, bridge, pairs, "AVERAGEIF") + tips
 
-    def diagnose(self, formula: str, error: str | None) -> list[Suggestion]:
+    def diagnose(self, formula: str, error: str | None, *, bridge=None, **args) -> list[Suggestion]:
         if error == "#DIV/0!":
             return [
                 Suggestion(

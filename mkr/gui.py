@@ -1144,7 +1144,9 @@ class PreviewScreen(QWidget):
                     except Exception:
                         error = None
                     if error:
-                        post_hints = self.formula.diagnose(self.generated, error)
+                        post_hints = self.formula.diagnose(
+                            self.generated, error, bridge=bridge, **merged_args
+                        )
 
         # Merge and show — cards that CAN be applied in one click always come
         # first, otherwise they get pushed below the fold by info-only notes

@@ -100,7 +100,7 @@ class Ifs(FormulaBase):
         parts.append(")")
         return "".join(parts)
 
-    def diagnose(self, formula: str, error: str | None) -> list[Suggestion]:
+    def diagnose(self, formula: str, error: str | None, *, bridge=None, **args) -> list[Suggestion]:
         if error == "#NAME?":
             return [
                 Suggestion(

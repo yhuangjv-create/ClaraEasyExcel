@@ -107,7 +107,7 @@ class Find(FormulaBase):
             )
         return tips
 
-    def diagnose(self, formula: str, error: str | None) -> list[Suggestion]:
+    def diagnose(self, formula: str, error: str | None, *, bridge=None, **args) -> list[Suggestion]:
         if error == "#VALUE!":
             return [
                 Suggestion(

@@ -197,21 +197,18 @@ class VLookup(FormulaBase):
                 if candidate_fix is not None:
                     tips.append(candidate_fix)
 
-                # 兜底方案：IFERROR 套壳 + 通配符模糊匹配
-                fix_wc = (
-                    f"VLOOKUP(\"*\"&{L}&\"*\", {T}, {idx if idx else '1'}, FALSE)"
-                )
+                # 兜底 IFERROR：无论候选列方案是否可用，都给一张容错卡
                 tips.append(
                     Suggestion(
-                        zh_title="✗ 模拟查找：查找值在查找列里不存在",
-                        en_title="✗ Pre-check: lookup value NOT FOUND in first column",
+                        zh_title="套 IFERROR 容错（找不到时显示空白）",
+                        en_title="Wrap with IFERROR for graceful fallback",
                         zh_detail=(
-                            f"直接查 Excel：用 {L} 在 {T} 的第一列里搜，"
-                            f"没有精确匹配行。写入后会返回 #N/A。"
+                            f"Excel 直接查：用 {L} 在 {T} 的第一列里搜没有精确匹配行。"
+                            f"写入后会返回 #N/A。套一层 IFERROR 就显示空白。"
                         ),
                         en_detail=(
-                            f"Direct Excel probe: searching {L} in the first column "
-                            f"of {T} has no exact match row. Write will produce #N/A."
+                            f"Direct Excel probe: no exact match for {L} in the first column of "
+                            f"{T}. Write would produce #N/A; wrapping with IFERROR shows blank."
                         ),
                         zh_fix=f"IFERROR({formula}, \"\")",
                         en_fix=f"IFERROR({formula}, \"\")",
@@ -225,30 +222,37 @@ class VLookup(FormulaBase):
                         ),
                     )
                 )
-                tips.append(
-                    Suggestion(
-                        zh_title="改用通配符模糊匹配（宽松匹配）",
-                        en_title="Use wildcard fuzzy match",
-                        zh_detail=(
-                            f"把查找值 {L} 前后各加 *，相当于 Excel 里搜 '…包含…'。"
-                            f"适用于查找值里有多余空格、前后缀等场景。"
-                        ),
-                        en_detail=(
-                            f"Wrap {L} with * on both sides to match any text containing it. "
-                            f"Useful when the exact value has extra whitespace or affixes."
-                        ),
-                        zh_fix=fix_wc,
-                        en_fix=fix_wc,
-                        zh_plan=(
-                            f"把查找参数改成 '*'&{L}&'*' — 包含 {L} 任意子串的行都算匹配；"
-                            f"去 {T} 里找，返回第 {idx} 列。"
-                        ),
-                        en_plan=(
-                            f"Change the lookup arg to '*'&{L}&'*' — any row containing "
-                            f"{L} as a substring counts as a match; search {T}, return column {idx}."
-                        ),
+
+                # 通配符 fix：只有原 lookup 还不是通配模式时才再给，
+                # 否则套两次 "*"&...&"*" 是无效的。
+                if not L.startswith('"*"&'):
+                    fix_wc = (
+                        f"VLOOKUP(\"*\"&{L}&\"*\", {T}, {idx if idx else '1'}, FALSE)"
                     )
-                )
+                    tips.append(
+                        Suggestion(
+                            zh_title="改用通配符模糊匹配（宽松匹配）",
+                            en_title="Use wildcard fuzzy match",
+                            zh_detail=(
+                                f"把查找值 {L} 前后各加 *，相当于 Excel 里搜 '…包含…'。"
+                                f"适用于查找值里有多余空格、前后缀等场景。"
+                            ),
+                            en_detail=(
+                                f"Wrap {L} with * on both sides to match any text containing it. "
+                                f"Useful when the exact value has extra whitespace or affixes."
+                            ),
+                            zh_fix=fix_wc,
+                            en_fix=fix_wc,
+                            zh_plan=(
+                                f"把查找参数改成 '*'&{L}&'*' — 包含 {L} 任意子串的行都算匹配；"
+                                f"去 {T} 里找，返回第 {idx} 列。"
+                            ),
+                            en_plan=(
+                                f"Change the lookup arg to '*'&{L}&'*' — any row containing "
+                                f"{L} as a substring counts as a match; search {T}, return column {idx}."
+                            ),
+                        )
+                    )
             elif missing is False:
                 # 精确匹配能找到 → 没问题
                 pass
@@ -545,24 +549,49 @@ class VLookup(FormulaBase):
 
     @staticmethod
     def _resolve_cell_value(bridge, ref: str):
-        """Turn a VLOOKUP lookup arg into a plain Python value."""
+        """Turn a VLOOKUP lookup arg into a plain Python value.
+
+        Handles three common shapes — in this EXACT order, because a wildcard
+        pattern like '*'&A2&'*' happens to start AND end with a double quote
+        and would otherwise be misread as a quoted literal.
+        """
         import re
+
         r = ref.strip()
-        # quoted literal → strip quotes
+
+        # ① Wildcard wrap: "*"&A2&"*"  or  "*"&Sheet2!B2&"*"  → extract the
+        #    middle cell ref and read its value from Excel.
+        #    The pattern is: optional '&', optional sheet prefix like Sheet2!
+        #    (or '[Book.xlsx]Sheet2'! or quoted 'Sheet Name'!), then A1 cell,
+        #    optionally followed by another '&'.
+        m_wc = re.search(
+            r'&?((\'?\[[^\]]+\]?[A-Z0-9_\-\s]*\'?!)?(\'?[A-Z0-9_\-\s]+\'?!)?\$?[A-Z]+\$?\d+)&?',
+            r.upper(),
+        )
+        if r.upper().startswith('"*"&') and m_wc:
+            cell_ref = m_wc.group(1)  # the full qualified cell, e.g. SHEET2!B2
+            try:
+                return bridge.read_cell_value(cell_ref)
+            except Exception:
+                return None
+
+        # ② Literal wrapped in quotes: "hello"  → strip quotes
         if (r.startswith('"') and r.endswith('"')) or (
             r.startswith("'") and r.endswith("'")
         ):
-            return r[1:-1]
-        # "*"&A2&"*" → just A2 (read the middle cell)
-        m = re.search(r"&?\$?[A-Z]+\$?\d+&?", r.upper())
-        if m and r.upper().startswith('"*"&'):
-            r = m.group(0).strip("&")
-        # cell ref → read value via COM
+            inner = r[1:-1]
+            # Make sure there is no "&" operator inside — if there is, it's a
+            # string concatenation, not a plain literal.
+            if "&" not in inner:
+                return inner
+
+        # ③ Plain cell reference → read value via COM
         if re.match(r"^\$?[A-Z]+\$?\d+$", r) or "!" in r:
             try:
                 return bridge.read_cell_value(r)
             except Exception:
                 return None
+
         # else treat as literal
         return r
 
@@ -611,59 +640,64 @@ class VLookup(FormulaBase):
         except Exception:
             return None
 
-    def diagnose(self, formula: str, error: str | None) -> list[Suggestion]:
+    def diagnose(self, formula: str, error: str | None, *, bridge=None, **args) -> list[Suggestion]:
         if error is None:
             return []
 
         def _parse() -> tuple[str, str, str, str]:
             """Pull the 4 args out of 'VLOOKUP(L, T, I, M)' — tolerant of nesting."""
-            # strip leading '=' and extract VLOOKUP(...) args by comma depth
             body = formula.lstrip("=").strip()
             if not body.upper().startswith("VLOOKUP("):
                 return ("", "", "", "")
             inner = body[body.find("(") + 1 : body.rfind(")")]
-            args, cur, depth = [], "", 0
+            args_list, cur, depth = [], "", 0
             for c in inner + ",":
                 if c in "([{":
                     depth += 1
                 elif c in ")]}":
                     depth -= 1
                 if c == "," and depth == 0:
-                    args.append(cur.strip())
+                    args_list.append(cur.strip())
                     cur = ""
                 else:
                     cur += c
-            while len(args) < 4:
-                args.append("")
-            return tuple(args[:4])
+            while len(args_list) < 4:
+                args_list.append("")
+            return tuple(args_list[:4])
 
         L, T, idx, M = _parse()
+        try:
+            idx_num = int(idx) if idx.isdigit() else None
+        except Exception:
+            idx_num = None
 
-        def _plan_zh(action: str, extra: str = "") -> str:
+        def _plan_zh() -> str:
             base = f"用 {L or '查找值'} 作为查找对象，去 {T or '查找表'} 的第一列里找"
             ret = f"，找到后返回该行第 {idx} 列的值" if idx else ""
-            return f"{base}{ret}{extra}"
+            return f"{base}{ret}"
 
-        def _plan_en(action: str, extra: str = "") -> str:
+        def _plan_en() -> str:
             base = (
                 f"Use {L or 'lookup value'} to search the first column of "
                 f"{T or 'table'}"
             )
             ret = f", return column {idx} of the same row" if idx else ""
-            return f"{base}{ret}{extra}"
+            return f"{base}{ret}"
 
         if error == "#N/A":
-            suggestions: list[Suggestion] = [
-                Suggestion(
-                    zh_title="第一列里找不到和查找值匹配的行",
-                    en_title="No matching row in the first column of the table",
-                    zh_detail=f"检查查找值 {L} 的拼写 / 大小写，以及查找表 {T} 是否选对了。",
-                    en_detail=f"Double-check {L} spelling/case and whether {T} covers the right range.",
-                    zh_plan=_plan_zh("检查", ""),
-                    en_plan=_plan_en("Check", ""),
-                ),
-            ]
-            # Wildcard fix — wrap lookup with "*"&...&"*"
+            suggestions: list[Suggestion] = []
+
+            # Active Excel probe — 无论写入前还是写入后，都主动全工作簿搜候选列。
+            # 只有 bridge 可用、精确匹配、且已经确认原查找表第一列真的找不到时才跑。
+            is_approx = ("TRUE" in (M or "").upper()) or ("1" == (M or "").strip())
+            if bridge is not None and not is_approx and L and T:
+                missing = self._check_lookup_exists(bridge, L, T)
+                if missing is True:
+                    cand_fix = self._build_candidate_fix(bridge, L, T, idx, idx_num)
+                    if cand_fix is not None:
+                        suggestions.append(cand_fix)
+
+            # 兜底 1：通配符模糊匹配（如果原 lookup 还不是通配模式的话）
             if L and not L.startswith('"*"&'):
                 fix_l = f'"*"&{L}&"*"'
                 fix = f"VLOOKUP({fix_l}, {T}, {idx}, FALSE)"
@@ -687,7 +721,8 @@ class VLookup(FormulaBase):
                         en_plan=en_plan,
                     )
                 )
-            # IFERROR wrapper
+
+            # 兜底 2：IFERROR 套壳
             fix_iferr = f"IFERROR({formula}, \"\")"
             suggestions.append(
                 Suggestion(
@@ -700,6 +735,18 @@ class VLookup(FormulaBase):
                     zh_plan=f"保留原公式不变，外面套一层 IFERROR：用 {L} 查 {T} 返 {idx}，如果出错就显示空白。",
                     en_plan="Keep the original VLOOKUP; if it returns #N/A, show blank instead.",
                 )
+            )
+
+            # 纯提示（最后）
+            suggestions.append(
+                Suggestion(
+                    zh_title="第一列里找不到和查找值匹配的行",
+                    en_title="No matching row in the first column of the table",
+                    zh_detail=f"检查查找值 {L} 的拼写 / 大小写，以及查找表 {T} 是否选对了。",
+                    en_detail=f"Double-check {L} spelling/case and whether {T} covers the right range.",
+                    zh_plan=_plan_zh(),
+                    en_plan=_plan_en(),
+                ),
             )
             return suggestions
         if error == "#REF!":

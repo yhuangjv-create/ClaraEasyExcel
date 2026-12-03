@@ -73,7 +73,7 @@ class CountIf(FormulaBase):
         ]
         return probe.criteria_cards(formula, bridge, pairs, "COUNTIF") + tips
 
-    def diagnose(self, formula: str, error: str | None) -> list[Suggestion]:
+    def diagnose(self, formula: str, error: str | None, *, bridge=None, **args) -> list[Suggestion]:
         if error is None:
             return []
         if error == "#VALUE!":
