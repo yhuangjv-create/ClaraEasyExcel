@@ -1,6 +1,7 @@
 """COUNTIFS — count by multiple conditions (AND logic)."""
 from __future__ import annotations
 
+from mkr.formulas import probe
 from mkr.formulas.base import (
     ArgStep,
     FormulaBase,
@@ -85,6 +86,17 @@ class CountIfs(FormulaBase):
             parts.append(f", {_auto_abs(cr2)}, {c2}")
         parts.append(")")
         return "".join(parts)
+
+    def suggest(self, formula: str, *, bridge=None, **kwargs) -> list[Suggestion]:
+        tips = super().suggest(formula, bridge=bridge, **kwargs)
+        pairs = [
+            (
+                str(kwargs.get(f"criteria_range{i}", "")).strip(),
+                str(kwargs.get(f"criteria{i}", "")).strip(),
+            )
+            for i in (1, 2)
+        ]
+        return probe.criteria_cards(formula, bridge, pairs, "COUNTIFS") + tips
 
     def diagnose(self, formula: str, error: str | None) -> list[Suggestion]:
         if error == "#VALUE!":

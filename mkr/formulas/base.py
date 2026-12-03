@@ -100,12 +100,81 @@ class FormulaBase:
         `bridge` is the live ExcelComBridge — subclasses can use it to
         PROACTIVELY check whether e.g. the lookup value actually exists in
         the lookup column, instead of waiting for #N/A after write.
-        Base implementation ignores it and returns shape-only hints.
+        Base implementation ignores `bridge` and only offers universal fixes:
+        a cross-file warning and an optional one-click IFERROR wrapper.
         """
-        _ = formula
-        _ = args
-        _ = bridge
-        return []
+        _ = bridge, args
+        tips: list[Suggestion] = []
+        body = (formula or "").strip()
+        if not body:
+            return tips
+
+        # ① Cross-file source: Excel keeps the link, but moves/renames break it.
+        if "[" in body and "]" in body:
+            tips.append(
+                Suggestion(
+                    zh_title="查找表来自另一个 Excel 文件",
+                    en_title="Another workbook is referenced",
+                    zh_detail=(
+                        "引用的数据源在另一个工作簿里。对方文件被改名、移动或关闭时，"
+                        "公式会变成 #REF! 或 #N/A。"
+                    ),
+                    en_detail=(
+                        "The source lives in another workbook. Renaming, moving "
+                        "or closing it turns the formula into #REF!/#N/A."
+                    ),
+                    zh_plan=(
+                        "建议把被引用的数据复制到当前工作簿，"
+                        "或确保对方文件始终与当前文件放在同一目录。"
+                    ),
+                    en_plan=(
+                        "Copy the referenced data into this workbook, or keep the "
+                        "other file beside this one and always open."
+                    ),
+                )
+            )
+
+        # ② Error-proofing: one-click IFERROR wrapper for error-prone formulas.
+        risky = (
+            "VLOOKUP",
+            "XLOOKUP",
+            "INDEX",
+            "MATCH",
+            "SUMIF",
+            "SUMIFS",
+            "COUNTIF",
+            "COUNTIFS",
+            "AVERAGEIF",
+            "FIND",
+            "SEARCH",
+            "LEFT",
+            "RIGHT",
+            "MID",
+            "VALUE",
+            "CONCAT",
+        )
+        upper = body.upper()
+        if any(tok in upper for tok in risky) and "IFERROR(" not in upper:
+            fix = f'IFERROR({body}, "")'
+            tips.append(
+                Suggestion(
+                    zh_title="建议套一层 IFERROR 容错",
+                    en_title="Wrap with IFERROR for safety",
+                    zh_detail=(
+                        "公式遇到找不到的值或格式问题时，整列会显示 #N/A / #VALUE!。"
+                        "套上 IFERROR 后出错位置显示空白，正常结果完全不变。"
+                    ),
+                    en_detail=(
+                        "A missing value makes the whole column show #N/A / #VALUE!. "
+                        "IFERROR shows a blank there and leaves normal results untouched."
+                    ),
+                    zh_fix=fix,
+                    en_fix=fix,
+                    zh_plan='用 IFERROR 包住整条公式：正常时返回原结果，出错时显示 ""（空白）。',
+                    en_plan='Wrap the whole formula with IFERROR: original result on success, "" on error.',
+                )
+            )
+        return tips
 
 
 # ---------- simple validators shared by multiple formulas ----------

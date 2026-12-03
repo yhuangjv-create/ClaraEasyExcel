@@ -1,6 +1,8 @@
 """LEFT / RIGHT / MID — extract substrings from text."""
 from __future__ import annotations
 
+import re
+
 from mkr.formulas.base import (
     ArgStep,
     FormulaBase,
@@ -95,6 +97,27 @@ class Left(FormulaBase):
             start = kwargs["start"].strip() or "1"
             return f"MID({text}, {start}, {length})"
         return f"{fn}({text}, {length})"
+
+    def suggest(self, formula: str, *, bridge=None, **kwargs) -> list[Suggestion]:
+        tips = super().suggest(formula, bridge=bridge, **kwargs)
+        fn_raw = str(kwargs.get("fn", "")).upper()
+        start = str(kwargs.get("start", "")).strip()
+        if "MID" in fn_raw and re.fullmatch(r"-?\d+", start):
+            if int(start) < 1:
+                fix = formula.replace(f", {start},", ", 1,", 1)
+                tips.append(
+                    Suggestion(
+                        zh_title=f"MID 的起始位置 {start} 无效，改为 1",
+                        en_title=f"MID start {start} is invalid — use 1",
+                        zh_detail="起始位置小于 1 会返回 #VALUE!。从第一个字符开始请填 1。",
+                        en_detail="A start position below 1 returns #VALUE!. Use 1 to start at the first character.",
+                        zh_fix=fix,
+                        en_fix=fix,
+                        zh_plan="把起始位置改成 1，字符数不变。",
+                        en_plan="Change the start position to 1; keep the length.",
+                    )
+                )
+        return tips
 
     def diagnose(self, formula: str, error: str | None) -> list[Suggestion]:
         if error == "#VALUE!":

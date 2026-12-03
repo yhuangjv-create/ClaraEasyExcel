@@ -89,6 +89,24 @@ class Find(FormulaBase):
             return f"{fn}({f}, {w}, {s})"
         return f"{fn}({f}, {w})"
 
+    def suggest(self, formula: str, *, bridge=None, **kwargs) -> list[Suggestion]:
+        tips = super().suggest(formula, bridge=bridge, **kwargs)
+        if formula.upper().startswith("FIND("):
+            fix = "SEARCH(" + formula[len("FIND(") :]
+            tips.append(
+                Suggestion(
+                    zh_title="FIND 区分大小写，可改用 SEARCH",
+                    en_title="FIND is case-sensitive — try SEARCH",
+                    zh_detail="FIND 要求大小写完全一致；只要想忽略大小写，换成 SEARCH 即可。",
+                    en_detail="FIND requires an exact case match. SEARCH ignores case.",
+                    zh_fix=fix,
+                    en_fix=fix,
+                    zh_plan="把 FIND 换成 SEARCH，参数完全不变，只改变大小写敏感行为。",
+                    en_plan="Swap FIND for SEARCH; all other arguments stay the same.",
+                )
+            )
+        return tips
+
     def diagnose(self, formula: str, error: str | None) -> list[Suggestion]:
         if error == "#VALUE!":
             return [

@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.6.5-blue)
+![版本](https://img.shields.io/badge/version-1.7.0-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -201,7 +201,18 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.6.5（2026-12-03）
+### 最新 — v1.7.0（2026-12-03）
+
+- **一键套用现已覆盖所有函数。** 把 VLOOKUP v1.6.3 的探测逻辑抽成公共 `probe` 模块，全函数复用：
+  - **XLOOKUP / INDEX+MATCH** — 查找值不在查找列时，自动扫描 Excel 找到真正包含它的列，一键改写查找区域（返回区域和行范围保持不变），而不是只丢一个 #N/A。
+  - **SUMIF / SUMIFS / COUNTIF / COUNTIFS / AVERAGEIF** — 对纯文本条件做实地检查。条件值在条件区域里不存在时，给出两个方案：把区域指向真正包含它的列，或改成 `*包含*` 通配符。
+  - **FIND** — 提供忽略大小写的 `SEARCH` 等价写法。
+  - **LEFT/RIGHT/MID** — 识别 MID 起始位置非法并改成 1。
+  - **SUBTOTAL** — 提供 `+100` 版本，可同时跳过手动隐藏行。
+  - **所有函数** — 统一给出跨文件提醒和「套一层 IFERROR」的一键方案（未套过时）。
+- 公共工具：地址解析/重建（前缀 + 列 + 行范围）、实时取值、整列扫描、按工作簿/sheet 优先级的候选排序。
+
+### v1.6.5（2026-12-03）
 
 - **整个窗口可以自由调整大小。** 拖动任意边或四个角即可缩放，右下角还新增了一个可见的缩放把手。最小尺寸保持 300×360，布局不会塌。圆角面板外增加了 5px 透明边缘作为拖动热区，鼠标移到不同边会变成 ↔ / ↕ / ⤡。关闭时仍会记住窗口大小。
 

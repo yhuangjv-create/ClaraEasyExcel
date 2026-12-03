@@ -31,7 +31,9 @@ def app():
 def win(app):
     w = SidecarWindow(FakeBridge())
     w.resize(400, 500)
-    return w
+    yield w
+    w.close()
+    w.deleteLater()
 
 
 def test_resize_zone_detects_every_border(win):

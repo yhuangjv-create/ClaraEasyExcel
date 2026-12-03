@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.6.5-blue)
+![Version](https://img.shields.io/badge/version-1.7.0-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -205,7 +205,18 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.6.5 (2026-12-03)
+### Latest — v1.7.0 (2026-12-03)
+
+- **One-click fixes now cover every formula.** The VLOOKUP v1.6.3 probing logic is extracted into a shared `probe` module and reused everywhere:
+  - **XLOOKUP / INDEX+MATCH** — if the lookup value is missing from the lookup column, Excel is scanned for the column that actually contains it; the fix rewrites the lookup array (keeping the return array and row extents) instead of leaving you with #N/A.
+  - **SUMIF / SUMIFS / COUNTIF / COUNTIFS / AVERAGEIF** — plain-text criteria are checked against the criteria range. Missing text produces two fixes: point the range at the column that does contain it, or switch to a `*contains*` wildcard.
+  - **FIND** — offers the case-insensitive `SEARCH` equivalent.
+  - **LEFT/RIGHT/MID** — flags an invalid MID start position and fixes it to 1.
+  - **SUBTOTAL** — offers the `+100` variant that also skips manually hidden rows.
+  - **All formulas** get a cross-file warning and a one-click `IFERROR(…, "")` wrapper when not already guarded.
+- Shared helpers: address parsing/rebuilding (prefix + column + row extents), live value resolution, column scanning and candidate ranking by workbook/sheet.
+
+### v1.6.5 (2026-12-03)
 
 - **The whole panel is now resizable.** Drag any edge or corner, or use the new handle in the bottom-right corner. Minimum size stays 300×360 so the layout never collapses. A 5px transparent ring around the rounded panel gives the window its own hit area, and the cursor changes to ↔ / ↕ / ⤡ over each border. Window size is still remembered on close.
 

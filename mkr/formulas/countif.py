@@ -1,6 +1,7 @@
 """COUNTIF — count cells meeting a single criterion."""
 from __future__ import annotations
 
+from mkr.formulas import probe
 from mkr.formulas.base import (
     ArgStep,
     FormulaBase,
@@ -61,6 +62,16 @@ class CountIf(FormulaBase):
         r = kwargs["range"].strip()
         c = kwargs["criteria"].strip()
         return f"COUNTIF({_auto_abs(r)}, {c})"
+
+    def suggest(self, formula: str, *, bridge=None, **kwargs) -> list[Suggestion]:
+        tips = super().suggest(formula, bridge=bridge, **kwargs)
+        pairs = [
+            (
+                str(kwargs.get("range", "")).strip(),
+                str(kwargs.get("criteria", "")).strip(),
+            )
+        ]
+        return probe.criteria_cards(formula, bridge, pairs, "COUNTIF") + tips
 
     def diagnose(self, formula: str, error: str | None) -> list[Suggestion]:
         if error is None:

@@ -1,6 +1,7 @@
 """AVERAGEIF — average cells meeting a single criterion."""
 from __future__ import annotations
 
+from mkr.formulas import probe
 from mkr.formulas.base import (
     ArgStep,
     FormulaBase,
@@ -73,6 +74,16 @@ class AverageIf(FormulaBase):
         if a:
             return f"AVERAGEIF({r}, {c}, {_auto_abs(a)})"
         return f"AVERAGEIF({r}, {c})"
+
+    def suggest(self, formula: str, *, bridge=None, **kwargs) -> list[Suggestion]:
+        tips = super().suggest(formula, bridge=bridge, **kwargs)
+        pairs = [
+            (
+                str(kwargs.get("range", "")).strip(),
+                str(kwargs.get("criteria", "")).strip(),
+            )
+        ]
+        return probe.criteria_cards(formula, bridge, pairs, "AVERAGEIF") + tips
 
     def diagnose(self, formula: str, error: str | None) -> list[Suggestion]:
         if error == "#DIV/0!":

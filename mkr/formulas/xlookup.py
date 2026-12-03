@@ -1,6 +1,7 @@
 """XLOOKUP — modern VLOOKUP/HLOOKUP replacement, can return rows/columns."""
 from __future__ import annotations
 
+from mkr.formulas import probe
 from mkr.formulas.base import (
     ArgStep,
     FormulaBase,
@@ -114,6 +115,101 @@ class XLookup(FormulaBase):
             return f"XLOOKUP({lookup}, {lc}, {rc}, , {mm_clean})"
         return f"XLOOKUP({lookup}, {lc}, {rc}, {nf}, {mm_clean})"
 
+    def suggest(self, formula: str, *, bridge=None, **args) -> list[Suggestion]:
+        tips = super().suggest(formula, bridge=bridge, **args)
+        try:
+            lookup = str(args.get("lookup", "")).strip()
+            lc = str(args.get("lookup_col", "")).strip()
+            rc = str(args.get("return_col", "")).strip()
+            nf = str(args.get("not_found", "")).strip()
+            mm = str(args.get("match_mode", "")).strip()
+            if not (bridge and lookup and lc and rc):
+                return tips
+            # Wildcard mode already tolerates partial matches — nothing to fix.
+            if "2" in mm or "通配" in mm or "WILD" in mm.upper():
+                return tips
+
+            missing = probe.value_in_range(bridge, lookup, lc)
+            if missing is not True:
+                return tips
+
+            lc_abs = probe.auto_abs(lc)
+            rc_abs = probe.auto_abs(rc)
+            info = probe.parse_ref(lc_abs)
+            cards: list[Suggestion] = []
+            value = probe.resolve_value(bridge, lookup)
+            cand = (
+                probe.prefer_candidate(probe.find_columns(bridge, value), info)
+                if value is not None
+                else None
+            )
+
+            if cand is not None:
+                if probe.same_place(cand, info):
+                    new_lc = probe.single_col_ref(lc_abs, cand["col_letter"])
+                    new_rc = rc_abs
+                else:
+                    # Whole-column arrays are all 1,048,576 rows, so both the
+                    # lookup and return arrays can move to the candidate sheet.
+                    col = cand["col_letter"]
+                    new_lc = probe.compose_ref(
+                        cand.get("workbook", ""), cand["sheet"], f"${col}:${col}", info
+                    )
+                    inner_rc = probe.split_prefix(rc_abs)[1]
+                    new_rc = probe.compose_ref(
+                        cand.get("workbook", ""), cand["sheet"], inner_rc, info
+                    )
+                fix = _assemble(lookup, new_lc, new_rc, nf, mm)
+                cards.append(
+                    Suggestion(
+                        zh_title=(
+                            f"🔍 查找值在 {cand['sheet']} 的 {cand['col_letter']} 列，"
+                            f"不在查找列里"
+                        ),
+                        en_title=(
+                            f"🔍 Lookup value lives in column {cand['col_letter']} "
+                            f"of {cand['sheet']}"
+                        ),
+                        zh_detail=(
+                            f"直接扫 Excel：{probe.candidate_location(cand)}里能找到查找值，"
+                            f"但当前查找列 {lc} 里没有。"
+                        ),
+                        en_detail=(
+                            f"Excel-wide scan finds the value in "
+                            f"{probe.candidate_location(cand)}, not in {lc}."
+                        ),
+                        zh_fix=fix,
+                        en_fix=fix,
+                        zh_plan=(
+                            f"把查找列从 {lc_abs} 换成 {new_lc}，返回列保持 {new_rc}，"
+                            "其他参数不变。"
+                        ),
+                        en_plan=(
+                            f"Point lookup_array to {new_lc} instead of {lc_abs}; "
+                            f"keep return_array as {new_rc}."
+                        ),
+                    )
+                )
+
+            # Fallback: show a friendly text instead of #N/A.
+            if nf in ("", '""'):
+                nf_fix = _assemble(lookup, lc_abs, rc_abs, '"未找到"', mm)
+                cards.append(
+                    Suggestion(
+                        zh_title="加「未找到」回退值",
+                        en_title="Add an if-not-found fallback",
+                        zh_detail="XLOOKUP 第 4 参数可以指定找不到时显示的内容，避免出现 #N/A。",
+                        en_detail="XLOOKUP's 4th argument shows friendly text instead of #N/A.",
+                        zh_fix=nf_fix,
+                        en_fix=nf_fix,
+                        zh_plan='填入未找到值 "未找到"：找到时正常返回，找不到时显示「未找到」。',
+                        en_plan='Set if_not_found to "未找到" (not found).',
+                    )
+                )
+            return cards + tips
+        except Exception:
+            return tips
+
     def diagnose(self, formula: str, error: str | None) -> list[Suggestion]:
         if error is None:
             return []
@@ -136,6 +232,20 @@ class XLookup(FormulaBase):
                 ),
             ]
         return super().diagnose(formula, error)
+
+
+def _assemble(lookup: str, lc: str, rc: str, nf: str, mm: str) -> str:
+    """Rebuild an XLOOKUP body from parts, normalizing the match mode."""
+    mm_clean = "0"
+    if "-1" in mm:
+        mm_clean = "-1"
+    elif "1" in mm and "-" not in mm:
+        mm_clean = "1"
+    elif "2" in mm or "WILD" in mm.upper() or "通配" in mm:
+        mm_clean = "2"
+    if nf in ("", '""'):
+        return f"XLOOKUP({lookup}, {lc}, {rc}, , {mm_clean})"
+    return f"XLOOKUP({lookup}, {lc}, {rc}, {nf}, {mm_clean})"
 
 
 def _auto_abs(r: str) -> str:
