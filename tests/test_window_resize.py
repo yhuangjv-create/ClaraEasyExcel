@@ -107,3 +107,20 @@ def test_resize_state_resets_on_release(win):
     )
     win.mouseReleaseEvent(event)
     assert win._resize_edge == ""
+
+
+def test_hover_cursor_resets_inside_panel(win):
+    """Moving from the border into the panel must drop the resize cursor."""
+    from PySide6.QtCore import Qt
+
+    win.setGeometry(100, 100, 400, 500)
+    win._update_hover_cursor(QPoint(101, 350))  # left border
+    assert win.cursor().shape() == Qt.CursorShape.SizeHorCursor
+    win._update_hover_cursor(QPoint(300, 350))  # panel interior
+    assert win.cursor().shape() == Qt.CursorShape.ArrowCursor
+
+
+def test_hover_tracking_enabled_for_children(win):
+    """Children need mouse tracking; otherwise their moves never reach us."""
+    assert win.hasMouseTracking()
+    assert all(w.hasMouseTracking() for w in win.findChildren(type(win.frame)))

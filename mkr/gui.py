@@ -9,7 +9,7 @@ import colorsys
 import sys
 from typing import Any
 
-from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QGuiApplication, QLinearGradient, QPainter, QPen
 from PySide6.QtWidgets import (
     QApplication,
@@ -1501,6 +1501,12 @@ class SidecarWindow(QWidget):
         self._shown_conn: tuple[bool, str] = (False, "")
         self._refresh_status()
 
+        # Children must report hover moves; otherwise the resize cursor set on
+        # the window stays visible once the mouse moves onto the panel.  The
+        # app filter also catches widgets created later (list cards, new texts).
+        QApplication.instance().installEventFilter(self)
+        self._enable_hover_tracking()
+
         # Follow the front-most Excel when several are open: re-check the
         # binding every couple of seconds and update the status only when the
         # binding actually changed (so “✓ Written” messages stay readable).
@@ -1904,7 +1910,48 @@ class SidecarWindow(QWidget):
             event.accept()
             return
         # Hovering without a button pressed → show the matching resize cursor.
-        self.setCursor(self._zone_cursor(self._resize_zone(event.position().toPoint())))
+        self._update_hover_cursor(global_pos)
+
+    # ---------- hover cursor ----------
+    @staticmethod
+    def _track_widget_tree(root: QWidget) -> None:
+        for widget in [root, *root.findChildren(QWidget)]:
+            widget.setMouseTracking(True)
+
+    def _enable_hover_tracking(self) -> None:
+        """Turn on mouse tracking for the whole tree so every move is seen."""
+        self._track_widget_tree(self)
+
+    def _update_hover_cursor(self, global_pos) -> None:
+        """Show a resize cursor on the border, an arrow everywhere else.
+
+        Must run for moves over child widgets too: the window keeps its cursor
+        otherwise and the resize/drag arrow appears to "stick" inside the panel.
+        """
+        pos = self.mapFromGlobal(global_pos)
+        zone = self._resize_zone(pos) if self.rect().contains(pos) else ""
+        if zone:
+            cursor = self._zone_cursor(zone)
+            if self.cursor().shape() != cursor:
+                self.setCursor(cursor)
+        elif self.cursor().shape() != Qt.CursorShape.ArrowCursor:
+            self.unsetCursor()
+
+    def eventFilter(self, obj, event):  # noqa: N802
+        if isinstance(obj, QWidget) and (obj is self or self.isAncestorOf(obj)):
+            if event.type() == QEvent.Type.MouseMove:
+                self._update_hover_cursor(event.globalPosition().toPoint())
+            elif event.type() == QEvent.Type.ChildAdded:
+                child = event.child()
+                if isinstance(child, QWidget):
+                    self._track_widget_tree(child)
+        return super().eventFilter(obj, event)
+
+    def closeEvent(self, event) -> None:  # noqa: N802
+        app = QApplication.instance()
+        if app is not None:
+            app.removeEventFilter(self)
+        super().closeEvent(event)
 
     def _apply_resize(self, global_pos) -> None:
         start = self._resize_start_geom
