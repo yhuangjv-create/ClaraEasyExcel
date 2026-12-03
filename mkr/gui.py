@@ -12,6 +12,8 @@ from typing import Any
 from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QGuiApplication, QLinearGradient, QPainter, QPen
 from PySide6.QtWidgets import (
+    QAbstractButton,
+    QAbstractItemView,
     QApplication,
     QColorDialog,
     QComboBox,
@@ -26,6 +28,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QScrollBar,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -1220,7 +1223,6 @@ class PreviewScreen(QWidget):
         self.preview_box = QLabel()
         self.preview_box.setStyleSheet(Style.PREVIEW_BOX)
         self.preview_box.setWordWrap(True)
-        self.preview_box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         v.addWidget(self.preview_box)
 
         self.status_label = QLabel()
@@ -1363,7 +1365,6 @@ class PreviewScreen(QWidget):
                 f"border-radius: 3px; padding: 4px;"
             )
             fix_box.setWordWrap(True)
-            fix_box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             cl.addWidget(fix_box)
 
             # --- Apply button ---
@@ -1851,6 +1852,8 @@ class SidecarWindow(QWidget):
     # corners, otherwise the pointer has to sit within a few pixels to resize.
     RESIZE_EDGE = 14  # px from the window border that starts an edge resize
     CORNER_EDGE = 14  # px square at each corner that starts a corner resize
+    # Real controls keep their own clicks; everything else drags the window.
+    INTERACTIVE = (QAbstractButton, QAbstractItemView, QComboBox, QLineEdit, QScrollBar)
 
     def _resize_zone(self, pos) -> str:
         """Return which edge/corner the point is on: "", "l", "tr", "b"…"""
@@ -1953,11 +1956,11 @@ class SidecarWindow(QWidget):
                     return True
                 self._update_hover_cursor(gpos)
             elif etype == QEvent.Type.MouseButtonPress:
-                if event.button() == Qt.MouseButton.LeftButton and self._begin_resize(
-                    event.globalPosition().toPoint()
-                ):
-                    event.accept()
-                    return True
+                if event.button() == Qt.MouseButton.LeftButton:
+                    gpos = event.globalPosition().toPoint()
+                    if self._begin_resize(gpos) or self._begin_drag(gpos, obj):
+                        event.accept()
+                        return True
             elif etype == QEvent.Type.MouseButtonRelease:
                 if self._resize_edge or self._drag_pos is not None:
                     self._finish_pointer_action()
@@ -1977,6 +1980,21 @@ class SidecarWindow(QWidget):
         self._resize_edge = zone
         self._resize_start_geom = self.geometry()
         self._resize_start_pos = global_pos
+        return True
+
+    def _begin_drag(self, global_pos, receiver) -> bool:
+        """Move the frameless window from anywhere that is not a real control.
+
+        Relying on press propagation left big dead spots: selectable labels
+        (formula previews, fix boxes) and the scroll area swallowed the press,
+        so the window could not be dragged from those areas.
+        """
+        widget = receiver
+        while widget is not None and widget is not self:
+            if isinstance(widget, self.INTERACTIVE):
+                return False
+            widget = widget.parentWidget()
+        self._drag_pos = global_pos - self.frameGeometry().topLeft()
         return True
 
     def _finish_pointer_action(self) -> None:

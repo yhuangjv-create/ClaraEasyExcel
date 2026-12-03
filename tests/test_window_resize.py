@@ -162,6 +162,50 @@ def test_resize_state_resets_on_release(win):
     assert win._resize_edge == ""
 
 
+def test_press_on_preview_content_starts_window_drag(win):
+    """The last step used to be undraggable from its text/formula boxes."""
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+
+    win.setGeometry(100, 100, 400, 600)
+    win.stack.setCurrentWidget(win.preview)
+    win.preview.set_formula("VLOOKUP", "=VLOOKUP(A1,B:C,2,FALSE)")
+    label = win.preview.preview_box
+    gpos = win.mapToGlobal(QPoint(200, 100))
+    event = QMouseEvent(
+        QEvent.Type.MouseButtonPress,
+        QPointF(label.mapFromGlobal(gpos)),
+        QPointF(gpos),
+        Qt.MouseButton.LeftButton,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    win._drag_pos = None
+    assert win.eventFilter(label, event) is True
+    assert win._drag_pos is not None
+
+
+def test_press_on_controls_keeps_their_own_clicks(win):
+    """Buttons and inputs must still receive their press normally."""
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+
+    win.setGeometry(100, 100, 400, 600)
+    centre = win.mapToGlobal(QPoint(win.width() // 2, win.height() // 2))
+    for widget in (win.preview.btn_write, win.home.search):
+        event = QMouseEvent(
+            QEvent.Type.MouseButtonPress,
+            QPointF(5, 5),
+            QPointF(centre),
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        win._drag_pos = None
+        assert win.eventFilter(widget, event) is False
+        assert win._drag_pos is None
+
+
 def test_hover_cursor_resets_inside_panel(win):
     """Moving from the border into the panel must drop the resize cursor."""
     from PySide6.QtCore import Qt

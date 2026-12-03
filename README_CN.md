@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.7.4-blue)
+![版本](https://img.shields.io/badge/version-1.7.5-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -201,7 +201,11 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.7.4（2026-12-03）
+### 最新 — v1.7.5（2026-12-03）
+
+- **修复最后一步（预览页）经常无法拖动窗口。** 原因：该页大部分面积被「公式预览框」「一键方案公式框」和体检建议滚动区占据，这些控件会吞掉按下事件（可选中的文字、滚动区域），事件传不到窗口，拖动就失效。现在改为应用级事件过滤器统一接管：除按钮、输入框、下拉框、列表、滚动条这些真正的控件外，按住窗口任意位置都能拖动；同时去掉两个公式框的鼠标选中，避免按下即进选区。按钮点击、列表选择、滚动条拖动均保持原样。
+
+### v1.7.4（2026-12-03）
 
 - **四条边的缩放热区从 6px 放宽到 14px，与四个角一致。** 圆角面板的 frame 子控件盖住了窗口外侧那条窄热区，之前鼠标要非常精确地停在 5px 边缘才会出现 ↔ / ↕ 光标。现在上下左右都能从容抓取，光标提示范围同步放大。
 
