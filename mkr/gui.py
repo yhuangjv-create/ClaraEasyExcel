@@ -1369,7 +1369,6 @@ class PreviewScreen(QWidget):
 
             # --- Apply button ---
             apply_row = QHBoxLayout()
-            apply_row.addStretch(1)
             btn = QPushButton()
             btn.setText(tr("diag_fix_action", lang=lang))
             btn.setStyleSheet(
@@ -1379,6 +1378,7 @@ class PreviewScreen(QWidget):
             )
             btn.clicked.connect(lambda _=False, f=fix: self._apply_suggestion(f))
             apply_row.addWidget(btn)
+            apply_row.addStretch(1)
             cl.addLayout(apply_row)
 
         return card

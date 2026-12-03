@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.7.5-blue)
+![Version](https://img.shields.io/badge/version-1.7.6-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -205,7 +205,11 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.7.5 (2026-12-03)
+### Latest — v1.7.6 (2026-12-03)
+
+- **Moved the "one-click apply" button to the left of each card.** When the window is narrow the button used to get hidden behind the scrollbar. It now sits on the left with empty space on the right.
+
+### v1.7.5 (2026-12-03)
 
 - **Fixed frequent window-drag failures on the final (preview) step.** Most of that screen is covered by the formula preview box, the one-click fix boxes and the diagnostics scroll area; those widgets swallowed the press (selectable text / scroll area), so the event never reached the window. Window dragging is now handled by an app-level filter: pressing anywhere that is not a real control — buttons, inputs, combos, lists, scrollbars — moves the window. The two formula boxes are no longer mouse-selectable, so a press starts a drag instead of a text selection. Button clicks, list selection and scrollbar dragging are unchanged.
 
