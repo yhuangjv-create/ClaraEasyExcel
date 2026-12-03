@@ -85,3 +85,16 @@ def test_status_does_not_claim_no_fix_when_a_fix_exists(app):
     text = preview.status_label.text()
     assert "无一键套用方案" not in text
     assert tr("diag_precheck_prompt", lang="zh") == text
+
+
+def test_back_button_exists_and_emits(app):
+    preview = _make_preview(app)
+    preview.refresh_texts()
+
+    assert preview._btn_back_ref.text() == tr("wizard_prev", lang="zh")
+
+    fired: list[bool] = []
+    preview.back_requested.connect(lambda: fired.append(True))
+    preview._btn_back_ref.click()
+    assert fired == [True]
+

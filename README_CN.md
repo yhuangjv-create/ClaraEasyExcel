@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.6.3-blue)
+![版本](https://img.shields.io/badge/version-1.6.4-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -201,7 +201,11 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.6.3（2026-12-03）
+### 最新 — v1.6.4（2026-12-03）
+
+- **预览页新增「上一步」按钮**，位于「复制公式」和「写入 Sheet2!R5」之间。点击后回到向导页，且所有已填写内容保持不变，改错选值不用从头再来。
+
+### v1.6.3（2026-12-03）
 
 - **修复「主动探测永远返回 None」。** `_with_protection` 成功时直接返回被包裹函数的原始结果（这里是 list），但 `read_range_values` / `find_lookup_candidates` / `list_open_workbooks` 仍然对它调 `.get("ok")` → 抛 `AttributeError` → 被外层吞掉变成 `None`。结果就是 VLOOKUP 永远无法确认「查找值不存在」，因此一张带按钮的卡片都出不来。三处都改为先用 `isinstance(out, dict)` 判断。
 - **候选排序。** 当查找值在多个工作簿里都存在时，修复方案优先选**与原查找表同工作簿 + 同 sheet** 的那一列；只有确实在别处时才生成完整限定引用。之前是哪个工作簿先被 Excel 列出来就用哪个。

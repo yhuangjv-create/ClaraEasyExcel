@@ -1082,6 +1082,7 @@ class PreviewScreen(QWidget):
     write_requested = Signal()
     copy_requested = Signal()
     go_home = Signal()
+    back_requested = Signal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -1259,6 +1260,10 @@ class PreviewScreen(QWidget):
         btn_copy.setStyleSheet(Style.BTN_GHOST)
         btn_copy.clicked.connect(self.copy_requested.emit)
         bottom.addWidget(btn_copy)
+        btn_back = QPushButton()
+        btn_back.setStyleSheet(Style.BTN_GHOST)
+        btn_back.clicked.connect(self.back_requested.emit)
+        bottom.addWidget(btn_back)
         self.btn_write = QPushButton()
         self.btn_write.setStyleSheet(Style.BTN)
         self.btn_write.clicked.connect(self.write_requested.emit)
@@ -1267,6 +1272,7 @@ class PreviewScreen(QWidget):
 
         self._btn_home_ref = btn_home
         self._btn_copy_ref = btn_copy
+        self._btn_back_ref = btn_back
 
     # ---------- runtime ----------
     def set_formula(self, formula_name: str, generated_body: str, wizard_args: dict[str, str] | None = None) -> None:
@@ -1407,6 +1413,7 @@ class PreviewScreen(QWidget):
         else:
             self.btn_write.setText(tr("wizard_write", lang=lang))
         self._btn_copy_ref.setText(tr("wizard_copy", lang=lang))
+        self._btn_back_ref.setText(tr("wizard_prev", lang=lang))
         self._btn_home_ref.setText(tr("wizard_goto_home", lang=lang))
 
     def _refresh_diag_texts(self) -> None:
@@ -1427,6 +1434,7 @@ class PreviewScreen(QWidget):
         )
         self._btn_home_ref.setStyleSheet(Style.BTN_GHOST)
         self._btn_copy_ref.setStyleSheet(Style.BTN_GHOST)
+        self._btn_back_ref.setStyleSheet(Style.BTN_GHOST)
         self.btn_write.setStyleSheet(Style.BTN)
 
 
@@ -1604,6 +1612,7 @@ class SidecarWindow(QWidget):
         self.wizard.next_ready.connect(self._show_preview)
         self.wizard.cancelled.connect(self._go_home)
         self.preview.go_home.connect(self._go_home)
+        self.preview.back_requested.connect(self._back_to_wizard)
         self.preview.write_requested.connect(self._write_to_excel)
         self.preview.copy_requested.connect(self._copy_formula)
 
@@ -1721,6 +1730,11 @@ class SidecarWindow(QWidget):
         self.preview.set_formula(name, body, wizard_args=wizard_args)
         self.preview.set_write_target(str(self.wizard.values.get("__output__") or ""))
         self.stack.setCurrentWidget(self.preview)
+
+    def _back_to_wizard(self) -> None:
+        """Return to the wizard keeping everything the user already filled in."""
+        self.wizard.cancel_pick()
+        self.stack.setCurrentWidget(self.wizard)
 
     def _go_home(self) -> None:
         self.wizard.cancel_pick()

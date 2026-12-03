@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.6.3-blue)
+![Version](https://img.shields.io/badge/version-1.6.4-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -205,7 +205,11 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.6.3 (2026-12-03)
+### Latest — v1.6.4 (2026-12-03)
+
+- **Added a "Back" button to the preview step**, placed between "Copy formula" and "Write to …". It returns to the wizard with every field still filled in, so a wrong pick can be corrected without redoing the whole flow.
+
+### v1.6.3 (2026-12-03)
 
 - **Fixed the probe returning `None` on every call.** `_with_protection` returns the wrapped function's raw value on success (a list here), but `read_range_values` / `find_lookup_candidates` / `list_open_workbooks` still called `.get("ok")` on it — raising `AttributeError`, which the callers swallowed and turned into `None`. Result: VLOOKUP never confirmed a missing value, so no Apply-fix card was ever emitted. All three now check `isinstance(out, dict)` before touching `.get`.
 - **Candidate ranking.** When the lookup value is found in several workbooks, the fix now prefers the column inside the **same workbook + sheet as the original table**, falling back to a fully-qualified reference only when it genuinely lives elsewhere. Previously it took whichever workbook Excel happened to list first.
