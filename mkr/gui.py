@@ -26,7 +26,6 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
-    QSizeGrip,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -1613,13 +1612,6 @@ class SidecarWindow(QWidget):
 
         outer.addWidget(self.frame)
 
-        # Visible corner handle: makes "this window can be resized" obvious.
-        self.size_grip = QSizeGrip(self)
-        self.size_grip.setFixedSize(14, 14)
-        self.size_grip.setToolTip(tr("resize_hint", lang=Config.get().lang))
-        self._place_size_grip()
-        self.size_grip.raise_()
-
     def _build_screens(self) -> None:
         self.home = HomeScreen()
         self.wizard = WizardScreen()
@@ -1646,8 +1638,6 @@ class SidecarWindow(QWidget):
         self.btn_theme.setText(tr("btn_theme", lang=lang))
         self.btn_min.setText(tr("btn_min", lang=lang))
         self.btn_close.setText(tr("btn_close", lang=lang))
-        if hasattr(self, "size_grip"):
-            self.size_grip.setToolTip(tr("resize_hint", lang=lang))
         self.home.refresh_texts()
         self.wizard.refresh_texts()
         self.preview.refresh_texts()
@@ -1975,20 +1965,6 @@ class SidecarWindow(QWidget):
         self._drag_pos = None
         self._resize_edge = ""
         self.unsetCursor()
-
-    def _place_size_grip(self) -> None:
-        grip = getattr(self, "size_grip", None)
-        if grip is not None:
-            grip.move(self.width() - grip.width() - 1, self.height() - grip.height() - 1)
-            grip.raise_()
-
-    def resizeEvent(self, event) -> None:  # noqa: N802
-        super().resizeEvent(event)
-        self._place_size_grip()
-
-    def showEvent(self, event) -> None:  # noqa: N802
-        super().showEvent(event)
-        self._place_size_grip()
 
 
 # ==========================================================================

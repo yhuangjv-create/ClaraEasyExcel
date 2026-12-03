@@ -6,7 +6,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PySide6.QtCore import QPoint, QRect
-from PySide6.QtWidgets import QApplication, QSizeGrip
+from PySide6.QtWidgets import QApplication
 
 from mkr.gui import MIN_H, MIN_W, SidecarWindow
 
@@ -83,14 +83,11 @@ def test_minimum_height_respected(win):
     assert win.height() == MIN_H
 
 
-def test_size_grip_is_present_and_cornered(win):
-    grips = win.findChildren(QSizeGrip)
-    assert grips, "a visible corner grip should exist"
-    grip = grips[0]
-    win.resize(420, 520)
-    win._place_size_grip()  # hidden widgets get no resizeEvent in tests
-    assert grip.x() + grip.width() >= win.width() - 2
-    assert grip.y() + grip.height() >= win.height() - 2
+def test_no_size_grip_covers_the_rounded_corner(win):
+    """The corner handle was a solid square on top of the rounded corner."""
+    from PySide6.QtWidgets import QSizeGrip
+
+    assert not win.findChildren(QSizeGrip)
 
 
 def test_resize_state_resets_on_release(win):

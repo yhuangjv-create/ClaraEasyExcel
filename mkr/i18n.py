@@ -63,8 +63,6 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     "wizard_copy": {"zh": "复制公式", "en": "Copy formula"},
     "wizard_cancel": {"zh": "取消", "en": "Cancel"},
     "wizard_goto_home": {"zh": "返回首页", "en": "Home"},
-    "resize_hint": {"zh": "拖动右下角可调整窗口大小", "en": "Drag to resize"},
-
     # ---------- Errors / diagnostics ----------
     "diag_title": {"zh": "⚠️ 公式错误", "en": "⚠️ Formula error"},
     "diag_analysis": {"zh": "原因分析", "en": "Analysis"},

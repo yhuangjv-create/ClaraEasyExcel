@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.7.1-blue)
+![版本](https://img.shields.io/badge/version-1.7.2-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -201,7 +201,11 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.7.1（2026-12-03）
+### 最新 — v1.7.2（2026-12-03）
+
+- **去掉右下角的方块把手，恢复圆角外观。** 该把手被全局 `QWidget` 样式涂成实心方块，正好压在面板的圆角上。缩放功能本身不依赖它——拖动任意边或四个角仍可调整大小，右下角圆角现在完整露出。
+
+### v1.7.1（2026-12-03）
 
 - **修复鼠标离开窗口边缘后指针卡在缩放/拖动样式。** 以前缩放光标只设置在窗口本体上，指针移进面板内部控制区后，这些子控件收不到移动事件，光标就一直停留在双箭头样式。现在整棵控件树都开启鼠标跟踪，并由应用级事件过滤器统一根据指针位置刷新：在边缘显示对应缩放手型，进入面板内部立即恢复普通箭头；后创建的列表卡片等控件也会自动纳入。
 

@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.7.1-blue)
+![Version](https://img.shields.io/badge/version-1.7.2-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -205,7 +205,11 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.7.1 (2026-12-03)
+### Latest — v1.7.2 (2026-12-03)
+
+- **Removed the square resize handle in the bottom-right corner, restoring the rounded panel edge.** The global `QWidget` style painted it as a solid block right on top of the rounded corner. Resizing does not need it — dragging any edge or corner still works, and the corner now shows its original curve.
+
+### v1.7.1 (2026-12-03)
 
 - **Fixed the resize/drag cursor sticking after leaving a window border.** The resize cursor was only set on the window itself, and child widgets covering the panel never received move events, so the double-arrow cursor stayed visible inside the UI. The whole widget tree now enables mouse tracking and an app-level filter updates the cursor from the pointer position: resize cursor on the border, normal arrow as soon as the pointer enters the panel. Widgets created later (list cards, refreshed texts) are tracked automatically.
 
