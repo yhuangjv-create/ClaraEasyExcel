@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.9.0-blue)
+![Version](https://img.shields.io/badge/version-1.10.0-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -205,7 +205,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.9.0 (2026-12-04)
+### Latest — v1.10.0 (2026-12-04)
+
+- **P1 extends live value-shape repairs across the lookup family.** XLOOKUP and INDEX+MATCH now proactively repair number/text mismatches (`&""` / `VALUE`) and stray lookup-value spaces (`TRIM`) after confirming an exact-match miss. Nested argument-path rebuilding changes MATCH's lookup value without touching INDEX's return range.
+- **Shared Chinese/full-width punctuation normalization fixes commas, brackets, colons, comparison operators, and quotes outside string literals.** Literal punctuation is preserved. IFERROR fallback text is quoted proactively, and scalar-only CONCAT formulas can be converted to CONCATENATE for older Excel; ranged CONCAT is never converted unsafely.
+- **The generic IFERROR wrapper remains the final suggestion.** Verified with ruff, **92 automated tests**, and **9 representative P1 fixes calculated in a real isolated Excel workbook** (closed without saving).
+
+### v1.9.0 (2026-12-04)
 
 - **P0 pre-write detection now produces executable fixes instead of generic advice.** VLOOKUP adds `FALSE` when the fourth argument is missing, detects invalid return indexes, and uses live Excel values to repair number/text mismatches (`&""` / `VALUE`) and stray lookup-value spaces (`TRIM`). A worksheet-column number is converted automatically only when the current index is necessarily out of range and the conversion is unique; ambiguous target columns are left for the user to confirm.
 - **The other high-frequency formula errors are covered.** SUMIF / SUMIFS / COUNTIF / COUNTIFS / AVERAGEIF quote bare text and comparison criteria by exact argument position and check range heights (including SUMIFS' sum range). XLOOKUP repairs return-array heights, quotes if-not-found text, and wraps wildcard lookups; INDEX+MATCH supplies MATCH's exact-match `0`; IFS quotes every bare result in one fix and can append a `TRUE` catch-all.

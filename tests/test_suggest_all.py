@@ -3,8 +3,11 @@ from __future__ import annotations
 
 import pytest
 
+from mkr.formulas import probe
+from mkr.formulas.concatenate import Concatenate
 from mkr.formulas.countif import CountIf
 from mkr.formulas.find import Find
+from mkr.formulas.iferror import IfError
 from mkr.formulas.ifs import Ifs
 from mkr.formulas.index_match import IndexMatch
 from mkr.formulas.left_right_mid import Left
@@ -235,3 +238,84 @@ def test_ifs_missing_default_gets_true_catch_all():
 
     fix = next(t.zh_fix for t in tips if t.zh_title.startswith("所有条件"))
     assert fix == 'IFS(A2>=90,"优秀",A2>=60,"及格", TRUE, "其他")'
+
+
+class ShapeBridge:
+    def __init__(self, lookup_value, column_values):
+        self.lookup_value = lookup_value
+        self.column_values = column_values
+
+    def read_cell_value(self, address):
+        return self.lookup_value
+
+    def read_range_values(self, address):
+        return self.column_values
+
+    def find_lookup_candidates(self, value, **kwargs):
+        return []
+
+
+@pytest.mark.parametrize(
+    ("lookup_value", "column_values", "lookup_expr"),
+    [
+        (1001, ["1001"], 'A2&""'),
+        ("1001", [1001], "VALUE(A2)"),
+        (" 1001 ", ["1001"], "TRIM(A2)"),
+    ],
+)
+def test_xlookup_and_index_match_share_value_shape_fixes(
+    lookup_value, column_values, lookup_expr
+):
+    bridge = ShapeBridge(lookup_value, column_values)
+    xlookup = XLookup().suggest(
+        "XLOOKUP(A2,B:B,C:C,,0)",
+        bridge=bridge,
+        lookup="A2",
+        lookup_col="B:B",
+        return_col="C:C",
+        not_found="",
+        match_mode="0",
+    )
+    index_match = IndexMatch().suggest("INDEX(C:C,MATCH(A2,B:B,0))", bridge=bridge)
+
+    assert f"XLOOKUP({lookup_expr}, B:B, C:C, , 0)" in [t.zh_fix for t in xlookup]
+    assert f"INDEX(C:C, MATCH({lookup_expr}, B:B, 0))" in [
+        t.zh_fix for t in index_match
+    ]
+
+
+def test_nested_shape_fix_does_not_change_index_return_range():
+    tips = IndexMatch().suggest(
+        "INDEX(A2:A9,MATCH(A2,B2:B9,0))",
+        bridge=ShapeBridge(1001, ["1001"]),
+    )
+
+    fix = next(t.zh_fix for t in tips if t.zh_fix and 'A2&""' in t.zh_fix)
+    assert fix == 'INDEX(A2:A9, MATCH(A2&"", B2:B9, 0))'
+
+
+def test_fullwidth_syntax_fix_preserves_literal_punctuation():
+    fixed, changes = probe.fullwidth_punctuation_fix('CONCAT（A2，“a，b”，C2）')
+
+    assert fixed == 'CONCAT(A2,"a，b",C2)'
+    assert changes
+    assert probe.fullwidth_punctuation_fix('CONCAT(A2, "他说“你好”", C2)') is None
+
+
+def test_iferror_quotes_bare_fallback_text():
+    tips = IfError().suggest(
+        "IFERROR(1/0,未找到)", inner="1/0", fallback="未找到"
+    )
+
+    fix = next(t.zh_fix for t in tips if t.zh_title.startswith("出错返回值"))
+    assert fix == 'IFERROR(1/0, "未找到")'
+
+
+def test_concat_scalar_compatibility_fix_and_range_guard():
+    scalar = Concatenate().suggest('CONCAT(A2, "-", B2)')
+    ranged = Concatenate().suggest("CONCAT(A2:A9)")
+
+    fix = next(t.zh_fix for t in scalar if t.zh_title.startswith("兼容旧版"))
+    assert fix == 'CONCATENATE(A2, "-", B2)'
+    range_card = next(t for t in ranged if t.zh_title.startswith("包含区域"))
+    assert range_card.zh_fix is None

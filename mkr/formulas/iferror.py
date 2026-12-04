@@ -1,6 +1,7 @@
 """IFERROR — return a fallback when the wrapped formula errors."""
 from __future__ import annotations
 
+from mkr.formulas import probe
 from mkr.formulas.base import ArgStep, FormulaBase, Suggestion, _not_empty, register
 
 
@@ -57,6 +58,32 @@ class IfError(FormulaBase):
         if inner.startswith("="):
             inner = inner[1:]
         return f"IFERROR({inner}, {fallback})"
+
+    def suggest(self, formula: str, *, bridge=None, **kwargs) -> list[Suggestion]:
+        tips = super().suggest(formula, bridge=bridge, **kwargs)
+        parts = probe.split_args(formula)
+        fallback = str(
+            kwargs.get("fallback") or (parts[1] if len(parts) > 1 else "")
+        ).strip()
+        quoted = probe.quote_text_value(fallback)
+        if quoted is None:
+            return tips
+        fix = probe.replace_arg(formula, 1, quoted)
+        return [
+            Suggestion(
+                zh_title="出错返回值是裸文本，需要加引号",
+                en_title="Quote the fallback text",
+                zh_detail=f"第 2 参数 {fallback} 是文本，必须写成 {quoted}，否则可能出现 #NAME?。",
+                en_detail=(
+                    f"The second argument {fallback} is text and must be {quoted}; "
+                    "otherwise Excel may return #NAME?."
+                ),
+                zh_fix=fix,
+                en_fix=fix,
+                zh_plan="只给出错返回值加英文双引号，内层公式保持不变。",
+                en_plan="Quote only the fallback text; leave the wrapped formula unchanged.",
+            )
+        ] + tips
 
     def diagnose(self, formula: str, error: str | None, *, bridge=None, **args) -> list[Suggestion]:
         if error is None:

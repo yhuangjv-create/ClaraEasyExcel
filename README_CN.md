@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.9.0-blue)
+![版本](https://img.shields.io/badge/version-1.10.0-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -201,7 +201,13 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.9.0（2026-12-04）
+### 最新 — v1.10.0（2026-12-04）
+
+- **P1 将真实数据形态修复扩展到整个查找函数家族。** XLOOKUP 与 INDEX+MATCH 在确认精确匹配未命中后，均可主动修复数字/文本不一致（`&""` / `VALUE`）和查找值首尾空格（`TRIM`）。通过嵌套参数路径重建，只修改 MATCH 的查找值，不会误动 INDEX 的返回区域。
+- **共享中文/全角标点规范化可修复字符串外的逗号、括号、冒号、比较符和引号，同时保留字符串内部标点。** IFERROR 的裸文本回退值会在写入前补引号；仅含单元格或单值的 CONCAT 可一键转换为兼容旧版 Excel 的 CONCATENATE，包含区域的 CONCAT 不会进行不可靠转换。
+- **通用 IFERROR 容错仍固定为最后一张卡片。** 已通过 ruff、**92 项自动化测试**，并在**真实 Excel 临时工作簿中实际计算 9 项 P1 代表修复**，结果全部正确；验证工作簿已不保存关闭。
+
+### v1.9.0（2026-12-04）
 
 - **P0 写入前主动检测升级为可直接跑通的一键修复。** VLOOKUP 缺少第 4 参数时自动补 `FALSE`，检测非法返回列索引，并根据真实 Excel 值修复数字/文本不一致（`&""` / `VALUE`）与查找值首尾空格（`TRIM`）。只有当前索引必然越界且工作表列号能唯一换算时才自动改列；目标列有歧义时只提示确认，不擅自修改。
 - **覆盖其余高频公式错误。** SUMIF / SUMIFS / COUNTIF / COUNTIFS / AVERAGEIF 按准确参数位置修复裸文本和比较条件引号，并检测区域行数（包含 SUMIFS 求和区域）；XLOOKUP 修复返回区域高度、未找到文本引号与通配符包装；INDEX+MATCH 补 MATCH 精确匹配 `0`；IFS 一次性修齐所有裸文本返回值，并可补 `TRUE` 兜底。

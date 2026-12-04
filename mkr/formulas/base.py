@@ -104,10 +104,35 @@ class FormulaBase:
         a cross-file warning and an optional one-click IFERROR wrapper.
         """
         _ = bridge, args
+        from mkr.formulas import probe
+
         tips: list[Suggestion] = []
         body = (formula or "").strip()
         if not body:
             return tips
+
+        normalized_body = body
+        punctuation = probe.fullwidth_punctuation_fix(body)
+        if punctuation is not None:
+            normalized_body, changes = punctuation
+            tips.append(
+                Suggestion(
+                    zh_title="检测到中文/全角标点，一键转成英文公式语法",
+                    en_title="Chinese/full-width punctuation detected — normalize it",
+                    zh_detail=(
+                        "公式的逗号、括号、冒号和引号必须使用英文半角字符；"
+                        f"检测到：{'、'.join(changes)}。字符串内部的内容保持不变。"
+                    ),
+                    en_detail=(
+                        "Formula separators, brackets, colons, and quotes must use ASCII "
+                        f"characters. Changes: {', '.join(changes)}. Literal text is preserved."
+                    ),
+                    zh_fix=normalized_body,
+                    en_fix=normalized_body,
+                    zh_plan="只修正公式语法标点，不改单元格、条件或返回内容。",
+                    en_plan="Normalize syntax punctuation only; references and returned values stay unchanged.",
+                )
+            )
 
         # ① Cross-file source: Excel keeps the link, but moves/renames break it.
         if "[" in body and "]" in body:
@@ -156,7 +181,7 @@ class FormulaBase:
         )
         upper = body.upper()
         if any(tok in upper for tok in risky) and "IFERROR(" not in upper:
-            fix = f'IFERROR({body}, "")'
+            fix = f'IFERROR({normalized_body}, "")'
             tips.append(
                 Suggestion(
                     zh_title="建议套一层 IFERROR 容错",

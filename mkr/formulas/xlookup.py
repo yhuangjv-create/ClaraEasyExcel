@@ -256,6 +256,9 @@ class XLookup(FormulaBase):
             if missing is not True:
                 return cards + tips
 
+            # Repair the actual value/type mismatch before considering a wrong column.
+            cards.extend(probe.value_shape_cards(formula, bridge, lookup, lc))
+
             lc_abs = probe.auto_abs(lc)
             rc_abs = probe.auto_abs(rc)
             info = probe.parse_ref(lc_abs)

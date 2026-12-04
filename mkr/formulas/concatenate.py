@@ -1,6 +1,7 @@
 """CONCAT / CONCATENATE — join multiple text items."""
 from __future__ import annotations
 
+from mkr.formulas import probe
 from mkr.formulas.base import ArgStep, FormulaBase, Suggestion, register
 
 
@@ -45,6 +46,45 @@ class Concatenate(FormulaBase):
         items = kwargs["items"].strip()
         return f"CONCAT({items})"
 
+    def suggest(self, formula: str, *, bridge=None, **kwargs) -> list[Suggestion]:
+        tips = super().suggest(formula, bridge=bridge, **kwargs)
+        body = formula.strip().lstrip("=")
+        if not body.upper().startswith("CONCAT("):
+            return tips
+        fix = _concatenate_fix(formula)
+        if fix is not None:
+            return [
+                Suggestion(
+                    zh_title="兼容旧版 Excel：改用 CONCATENATE",
+                    en_title="Use CONCATENATE for older Excel compatibility",
+                    zh_detail=(
+                        "当前参数都是单元格或单值，CONCATENATE 与 CONCAT 的结果一致，"
+                        "且可用于不支持 CONCAT 的旧版 Excel。"
+                    ),
+                    en_detail=(
+                        "Every argument is a cell or scalar, so CONCATENATE returns the "
+                        "same result and also works in older Excel versions."
+                    ),
+                    zh_fix=fix,
+                    en_fix=fix,
+                    zh_plan="只把函数名 CONCAT 改成 CONCATENATE，所有拼接项保持不变。",
+                    en_plan="Change only CONCAT to CONCATENATE; keep every item unchanged.",
+                )
+            ] + tips
+        if any(probe.parse_ref(arg)["start_col"] for arg in probe.split_args(body)):
+            return [
+                Suggestion(
+                    zh_title="包含区域的 CONCAT 不能直接改成 CONCATENATE",
+                    en_title="A ranged CONCAT cannot be converted directly",
+                    zh_detail="旧版 CONCATENATE 不保证展开整个区域；请改为逐项列出单元格，避免结果变化。",
+                    en_detail=(
+                        "Older CONCATENATE does not reliably expand a whole range. List the "
+                        "cells individually to preserve the result."
+                    ),
+                )
+            ] + tips
+        return tips
+
     def diagnose(self, formula: str, error: str | None, *, bridge=None, **args) -> list[Suggestion]:
         if error is None:
             return []
@@ -55,8 +95,8 @@ class Concatenate(FormulaBase):
                     en_title="CONCAT not supported in older Excel",
                     zh_detail="把 CONCAT 改成 CONCATENATE 即可，完全兼容。",
                     en_detail="Replace CONCAT with CONCATENATE — fully compatible.",
-                    zh_fix=formula.replace("CONCAT(", "CONCATENATE("),
-                    en_fix=formula.replace("CONCAT(", "CONCATENATE("),
+                    zh_fix=_concatenate_fix(formula),
+                    en_fix=_concatenate_fix(formula),
                 ),
             ]
         if error == "#VALUE!":
@@ -69,3 +109,16 @@ class Concatenate(FormulaBase):
                 ),
             ]
         return super().diagnose(formula, error)
+
+
+def _concatenate_fix(formula: str) -> str | None:
+    """Convert scalar-only CONCAT without changing range semantics."""
+    text = formula.strip()
+    leading = "=" if text.startswith("=") else ""
+    body = text[1:] if leading else text
+    if not body.upper().startswith("CONCAT("):
+        return None
+    args = probe.split_args(body)
+    if not args or not any(args) or any(probe.parse_ref(arg)["start_col"] for arg in args):
+        return None
+    return f"{leading}CONCATENATE({body[len('CONCAT('):]}"

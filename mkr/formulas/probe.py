@@ -339,6 +339,76 @@ def replace_arg(formula: str, index: int, replacement: str) -> str | None:
     return f"{leading}{body[:opening]}({', '.join(parts)})"
 
 
+def replace_arg_path(
+    formula: str, path: tuple[int, ...], replacement: str
+) -> str | None:
+    """Replace an argument at a nested path such as (1, 0) for INDEX+MATCH."""
+    if not path:
+        return None
+    if len(path) == 1:
+        return replace_arg(formula, path[0], replacement)
+    parts = split_args(formula)
+    if not 0 <= path[0] < len(parts):
+        return None
+    nested = replace_arg_path(parts[path[0]], path[1:], replacement)
+    if nested is None:
+        return None
+    return replace_arg(formula, path[0], nested)
+
+
+def fullwidth_punctuation_fix(formula: str) -> tuple[str, list[str]] | None:
+    """Normalize Chinese/full-width formula syntax without changing literals."""
+    punctuation = {
+        "，": ",",
+        "、": ",",
+        "（": "(",
+        "）": ")",
+        "：": ":",
+        "＝": "=",
+        "＞": ">",
+        "＜": "<",
+    }
+    text = str(formula).strip()
+    output: list[str] = []
+    changes: list[str] = []
+    quote: str | None = None
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if ch == '"':
+            output.append(ch)
+            if quote == "straight" and i + 1 < len(text) and text[i + 1] == '"':
+                output.append('"')
+                i += 2
+                continue
+            if quote is None:
+                quote = "straight"
+            elif quote == "straight":
+                quote = None
+            i += 1
+            continue
+        if ch in "“”＂":
+            if quote == "straight":
+                output.append(ch)
+                i += 1
+                continue
+            output.append('"')
+            changes.append(f"{ch} → \"")
+            quote = "curly" if quote is None else None
+            i += 1
+            continue
+        replacement = punctuation.get(ch) if quote is None else None
+        if replacement is not None:
+            output.append(replacement)
+            changes.append(f"{ch} → {replacement}")
+        else:
+            output.append(ch)
+        i += 1
+    if not changes:
+        return None
+    return "".join(output), changes
+
+
 _CELL_ONLY_RE = re.compile(r"^('[^']+'!|[A-Za-z0-9_一-鿿]+!)?\$?[A-Z]{1,3}\$?\d+$")
 
 
@@ -484,7 +554,14 @@ def _number_texts(raw) -> set[str]:
     return texts
 
 
-def value_shape_cards(formula: str, bridge, lookup_ref: str, range_ref: str) -> list:
+def value_shape_cards(
+    formula: str,
+    bridge,
+    lookup_ref: str,
+    range_ref: str,
+    *,
+    lookup_path: tuple[int, ...] = (0,),
+) -> list:
     """One-click fixes when the value EXISTS in the column but never matches
     because of a number/text type mismatch or invisible spaces.
 
@@ -517,7 +594,7 @@ def value_shape_cards(formula: str, bridge, lookup_ref: str, range_ref: str) -> 
         return f'"*"&{expr}&"*"' if wildcard else expr
 
     def _wrap(expr: str) -> str | None:
-        return replace_arg(formula, 0, expr)
+        return replace_arg_path(formula, lookup_path, expr)
 
     def _card(title_zh, title_en, detail_zh, detail_en, expr, plan_zh, plan_en):
         fix = _wrap(expr) if is_ref else None

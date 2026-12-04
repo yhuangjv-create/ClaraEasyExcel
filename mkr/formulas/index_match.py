@@ -106,9 +106,15 @@ class IndexMatch(FormulaBase):
         cards: list[Suggestion] = []
         try:
             index_args = probe.split_args(formula)
-            match_expr = next(
-                (arg for arg in index_args if arg.upper().startswith("MATCH(")), ""
+            match_index = next(
+                (
+                    index
+                    for index, arg in enumerate(index_args)
+                    if arg.upper().startswith("MATCH(")
+                ),
+                -1,
             )
+            match_expr = index_args[match_index] if match_index >= 0 else ""
             match_args = probe.split_args(match_expr) if match_expr else []
             if len(match_args) == 2 or (
                 len(match_args) == 3 and not match_args[2]
@@ -178,11 +184,18 @@ class IndexMatch(FormulaBase):
                             )
                         )
 
-            lookup = str(args.get("lookup", "")).strip()
-            lc = str(args.get("lookup_col", "")).strip()
-            rc = str(args.get("return_col", "")).strip()
-            mt = str(args.get("match_type", "")).strip()
-            if not (bridge and lookup and lc and rc):
+            lookup = str(
+                args.get("lookup") or (match_args[0] if len(match_args) >= 2 else "")
+            ).strip()
+            lc = str(
+                args.get("lookup_col") or (match_args[1] if len(match_args) >= 2 else "")
+            ).strip()
+            rc = str(args.get("return_col") or (index_args[0] if index_args else "")).strip()
+            mt = str(
+                args.get("match_type")
+                or (match_args[2] if len(match_args) >= 3 else "")
+            ).strip()
+            if match_index < 0 or not (bridge and lookup and lc and rc):
                 return cards + tips
             # Approximate MATCH (-1/1) does not require an exact hit.
             if ("-1" in mt) or ("1" in mt and "0" not in mt and "-" not in mt):
@@ -191,6 +204,17 @@ class IndexMatch(FormulaBase):
             missing = probe.value_in_range(bridge, lookup, lc)
             if missing is not True:
                 return cards + tips
+
+            # lookup_path targets MATCH's first argument, not INDEX's return array.
+            cards.extend(
+                probe.value_shape_cards(
+                    formula,
+                    bridge,
+                    lookup,
+                    lc,
+                    lookup_path=(match_index, 0),
+                )
+            )
 
             lc_abs = probe.auto_abs(lc)
             rc_abs = probe.auto_abs(rc)
