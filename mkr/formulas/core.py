@@ -1,6 +1,8 @@
 """High-frequency guided formulas with conservative, data-aware P0 repairs."""
 from __future__ import annotations
 
+import re
+
 from mkr.formulas import probe
 from mkr.formulas.base import (
     ArgStep,
@@ -530,31 +532,84 @@ class TextUnary(FormulaBase):
                         en_plan="Add ASCII double quotes around the bare text argument only.",
                     )
                 )
-            if self.name == "TRIM" and bridge is not None and probe.is_cell_ref(parts[0]):
+            if (
+                self.name in {"TRIM", "CLEAN", "VALUE"}
+                and bridge is not None
+                and probe.is_cell_ref(parts[0])
+            ):
                 raw = probe.resolve_value(bridge, parts[0])
                 if isinstance(raw, str) and "\u00a0" in raw:
-                    expression = f'TRIM(SUBSTITUTE({parts[0]}, UNICHAR(160), " "))'
-                    cards.append(
-                        Suggestion(
-                            zh_title="检测到不换行空格 NBSP，普通 TRIM 无法直接清除",
-                            en_title="Non-breaking spaces detected — TRIM alone cannot remove them",
-                            zh_detail=(
+                    cleaned = raw.replace("\u00a0", " ").strip()
+                    convertible = self.name != "VALUE" or re.fullmatch(
+                        r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?",
+                        cleaned,
+                    )
+                    if convertible:
+                        replacement = f'SUBSTITUTE({parts[0]}, UNICHAR(160), " ")'
+                        if self.name == "VALUE":
+                            replacement = f"TRIM({replacement})"
+                        elif self.name == "CLEAN":
+                            replacement = f'SUBSTITUTE({parts[0]}, UNICHAR(160), "")'
+                        fix = probe.replace_arg(formula, 0, replacement)
+                        if self.name == "VALUE":
+                            zh_title = "VALUE 的数字文本含 NBSP，先清理再转换"
+                            en_title = "Numeric text contains NBSP — clean it before VALUE"
+                            zh_detail = (
+                                "已读取真实单元格，并确认清理不换行空格后是合法数字文本。"
+                                "普通 VALUE 无法可靠转换这类文本。"
+                            )
+                            en_detail = (
+                                "The live cell becomes valid numeric text after NBSP cleanup; "
+                                "VALUE alone cannot reliably convert it."
+                            )
+                            zh_plan = "先把 NBSP 换成普通空格并清理首尾空格，再用 VALUE 转数值；源单元格不变。"
+                            en_plan = (
+                                "Replace NBSP, trim edge spaces, then apply VALUE; "
+                                "the source cell stays unchanged."
+                            )
+                        elif self.name == "CLEAN":
+                            zh_title = "CLEAN 不会删除 NBSP，已确认并清理"
+                            en_title = "CLEAN does not remove NBSP — remove it explicitly"
+                            zh_detail = (
+                                "已读取真实单元格并确认存在 Unicode 160。CLEAN 只删除特定控制字符，"
+                                "不会删除 NBSP；先显式删除该字符。"
+                            )
+                            en_detail = (
+                                "The live cell contains Unicode 160. CLEAN removes certain control "
+                                "characters, not NBSP, so remove NBSP explicitly first."
+                            )
+                            zh_plan = "只在该公式内删除 NBSP，再执行 CLEAN；源单元格和其他普通空格不变。"
+                            en_plan = (
+                                "Remove NBSP inside CLEAN only; the source cell and ordinary spaces stay unchanged."
+                            )
+                        else:
+                            zh_title = "检测到不换行空格 NBSP，普通 TRIM 无法直接清除"
+                            en_title = "Non-breaking spaces detected — TRIM alone cannot remove them"
+                            zh_detail = (
                                 "已读取真实单元格并确认存在 Unicode 160。先把 NBSP 换成普通空格，"
                                 "再用 TRIM 清理首尾及重复空格。"
-                            ),
-                            en_detail=(
+                            )
+                            en_detail = (
                                 "The live cell contains Unicode 160 (NBSP). Replace it with ordinary spaces first, "
                                 "then apply TRIM."
-                            ),
-                            zh_fix=expression,
-                            en_fix=expression,
-                            zh_plan="只在公式内转换该单元格，不修改源数据，也不删除正常的内部单个空格。",
-                            en_plan=(
+                            )
+                            zh_plan = "只在公式内转换该单元格，不修改源数据，也不删除正常的内部单个空格。"
+                            en_plan = (
                                 "Convert the cell in the formula only; source data and normal single "
                                 "internal spaces stay unchanged."
-                            ),
+                            )
+                        cards.append(
+                            Suggestion(
+                                zh_title=zh_title,
+                                en_title=en_title,
+                                zh_detail=zh_detail,
+                                en_detail=en_detail,
+                                zh_fix=fix,
+                                en_fix=fix,
+                                zh_plan=zh_plan,
+                                en_plan=en_plan,
+                            )
                         )
-                    )
         return cards + super().suggest(formula, bridge=bridge, **kwargs)
 
 

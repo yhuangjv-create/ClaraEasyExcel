@@ -330,6 +330,32 @@ def test_concat_scalar_compatibility_fix_and_range_guard():
     assert range_card.zh_fix is None
 
 
+def test_concat_quotes_only_symbol_only_separators():
+    concat = Concatenate()
+    tips = concat.suggest("CONCAT(A2, -, B2, |, C2)")
+    fix = next(t.zh_fix for t in tips if t.zh_title.startswith("拼接分隔符"))
+    assert fix == 'CONCAT(A2, "-", B2, "|", C2)'
+
+    alias = concat.suggest("CONCATENATE(A2, -, B2)")
+    alias_fix = next(t.zh_fix for t in alias if t.zh_title.startswith("拼接分隔符"))
+    assert alias_fix == 'CONCATENATE(A2, "-", B2)'
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "CONCAT(A2:A9)",
+        "CONCAT(A2, Sales, B2)",
+        "CONCAT(A2, B2&C2)",
+        'CONCAT(A2, "-", B2)',
+    ],
+)
+def test_concat_does_not_guess_names_ranges_expressions_or_quoted_text(body):
+    tips = Concatenate().suggest(body)
+
+    assert not any(t.zh_title.startswith("拼接分隔符") for t in tips)
+
+
 # --------------------------------------------------------------------- P2
 def test_xlookup_simple_exact_lookup_converts_to_index_match():
     tips = XLookup().suggest("XLOOKUP(A2,D:D,F:F)")

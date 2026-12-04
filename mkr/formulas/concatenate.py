@@ -49,11 +49,38 @@ class Concatenate(FormulaBase):
     def suggest(self, formula: str, *, bridge=None, **kwargs) -> list[Suggestion]:
         tips = super().suggest(formula, bridge=bridge, **kwargs)
         body = formula.strip().lstrip("=")
-        if not body.upper().startswith("CONCAT("):
+        upper = body.upper()
+        if not upper.startswith(("CONCAT(", "CONCATENATE(")):
             return tips
+        cards: list[Suggestion] = []
+        separator_fix, changes = _concat_separator_fix(formula)
+        if separator_fix is not None:
+            cards.append(
+                Suggestion(
+                    zh_title="拼接分隔符未加引号，一键补为文本",
+                    en_title="Quote unquoted concatenation separators",
+                    zh_detail=(
+                        "独立分隔符不是有效的单元格、数字或表达式，Excel 无法识别。"
+                        f"本次修正：{'、'.join(changes)}。"
+                    ),
+                    en_detail=(
+                        "Standalone separators are not valid cells, numbers, or expressions. "
+                        f"Changes: {', '.join(changes)}."
+                    ),
+                    zh_fix=separator_fix,
+                    en_fix=separator_fix,
+                    zh_plan="只给纯符号分隔符补英文双引号；名称、引用、区域和表达式保持不变。",
+                    en_plan=(
+                        "Quote symbol-only separators only; names, references, ranges, "
+                        "and expressions stay unchanged."
+                    ),
+                )
+            )
+        if not upper.startswith("CONCAT("):
+            return cards + tips
         fix = _concatenate_fix(formula)
         if fix is not None:
-            return [
+            cards.append(
                 Suggestion(
                     zh_title="兼容旧版 Excel：改用 CONCATENATE",
                     en_title="Use CONCATENATE for older Excel compatibility",
@@ -70,9 +97,9 @@ class Concatenate(FormulaBase):
                     zh_plan="只把函数名 CONCAT 改成 CONCATENATE，所有拼接项保持不变。",
                     en_plan="Change only CONCAT to CONCATENATE; keep every item unchanged.",
                 )
-            ] + tips
-        if any(probe.parse_ref(arg)["start_col"] for arg in probe.split_args(body)):
-            return [
+            )
+        elif any(probe.parse_ref(arg)["start_col"] for arg in probe.split_args(body)):
+            cards.append(
                 Suggestion(
                     zh_title="包含区域的 CONCAT 不能直接改成 CONCATENATE",
                     en_title="A ranged CONCAT cannot be converted directly",
@@ -82,8 +109,8 @@ class Concatenate(FormulaBase):
                         "cells individually to preserve the result."
                     ),
                 )
-            ] + tips
-        return tips
+            )
+        return cards + tips
 
     def diagnose(self, formula: str, error: str | None, *, bridge=None, **args) -> list[Suggestion]:
         if error is None:
@@ -109,6 +136,25 @@ class Concatenate(FormulaBase):
                 ),
             ]
         return super().diagnose(formula, error)
+
+
+def _concat_separator_fix(formula: str) -> tuple[str | None, list[str]]:
+    """Quote only symbol-only arguments that cannot be names or expressions."""
+    fixed = formula
+    changes: list[str] = []
+    for index, part in enumerate(probe.split_args(formula)):
+        candidate = part.strip()
+        if not candidate or any(
+            ch.isalnum() or ch in "_\\\"'()," for ch in candidate
+        ):
+            continue
+        quoted = f'"{candidate}"'
+        updated = probe.replace_arg(fixed, index, quoted)
+        if updated is None:
+            continue
+        fixed = updated
+        changes.append(f"{candidate} → {quoted}")
+    return (fixed if changes else None), changes
 
 
 def _concatenate_fix(formula: str) -> str | None:

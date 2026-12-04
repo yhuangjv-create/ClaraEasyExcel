@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.13.0-blue)
+![Version](https://img.shields.io/badge/version-1.14.0-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -59,7 +59,7 @@ stable for a decade — we rely on that.
 
 ## Features
 
-### Formula engine (v1.13.0 — 41 guided formulas + complete official catalog)
+### Formula engine (v1.14.0 — 41 guided formulas + complete official catalog)
 
 The original 41 bespoke guided cards remain the default home screen. Search by function name to reach every name in Microsoft's [official alphabetical catalog](https://support.microsoft.com/en-us/excel/excel-functions-alphabetical), archived offline in `mkr/formulas/catalog.py`. The source has 517 function rows; seven rows contain two names (such as `FIND, FINDB`), producing **524 distinct names** after expansion. Existing guided formulas and aliases are reused, and **477 additional generic entries** cover the rest without flooding the home screen with hundreds of cards.
 
@@ -107,7 +107,7 @@ and the generic IFERROR repair remains last.
 | Priority | Symptom | Cause | Available one-click repair |
 |----------|---------|-------|----------------------------|
 | P0 | Lookups fail, conditional counts miss values, aggregates ignore numeric text, IF/TEXT bare text errors, missing `)` | Match/range mistakes, number-versus-text storage, missing ASCII quotes, unclosed function calls | Position-specific argument repairs, exact-match/range fixes, verified SUMPRODUCT/AGGREGATE, targeted quote and parenthesis completion |
-| P1 | Number/text keys disagree, edge spaces break lookups, Chinese/full-width punctuation breaks formula syntax | Different value shapes, hidden spaces, full-width formula characters | Live-value-confirmed `VALUE` / `&""` / `TRIM`, plus punctuation normalization that preserves string literals |
+| P1 | Number/text keys disagree, edge spaces break lookups, Chinese/full-width punctuation breaks formula syntax, CONCAT separators are unquoted, CLEAN/VALUE meet NBSP | Different value shapes, hidden spaces, full-width formula characters, separators parsed as syntax, Unicode 160 outside CLEAN/VALUE handling | Live-value-confirmed `VALUE` / `&""` / `TRIM`, punctuation normalization that preserves literals, symbol-only separator quoting, and confirmed NBSP removal/conversion |
 | P2 | New functions return `#NAME?` in old Excel, FIND case behavior surprises users, SUBTOTAL handles hidden rows incorrectly | Version compatibility, FIND versus SEARCH semantics, wrong function number | Verified XLOOKUP→INDEX+MATCH, IFS→nested IF, confirmed FIND→SEARCH, exact SUBTOTAL first-argument replacement |
 
 Actionable repairs always precede informational cards. Ambiguous intent produces guidance rather than a guessed edit;
@@ -233,7 +233,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.13.0 (2026-12-04)
+### Latest — v1.14.0 (2026-12-04)
+
+- **P1 now repairs unquoted symbol-only CONCAT separators before writing.** CONCAT and CONCATENATE quote arguments such as `-` and `|` as literal text. Plain words that may be defined names, references, ranges, quoted values, and expressions are left unchanged. The scalar-only old-Excel compatibility conversion remains available as a separate card.
+- **P1 NBSP cleanup now covers CLEAN and VALUE as well as TRIM.** After reading the live cell, CLEAN explicitly removes Unicode 160 without altering ordinary spaces or source data. VALUE is offered only when the cleaned text is strictly numeric, then uses `TRIM(SUBSTITUTE(..., UNICHAR(160), " "))`; nonnumeric NBSP text receives no guessed conversion.
+- Verified with Ruff, **175 automated tests**, and **6 real-Excel checks** covering CONCAT, CONCATENATE, CLEAN, VALUE, TRIM, and the nonnumeric VALUE guard. Every repaired formula was written and calculated in an isolated workbook, which was closed without saving. Real fixes still precede hints, and generic IFERROR remains last.
+
+### v1.13.0 (2026-12-04)
 
 - **Added the complete official worksheet-function catalog.** Microsoft's 517 function rows expand to 524 distinct names, including the paired `*B` spellings and the corrected `BETA.INV` label. Every official name resolves through the registry: 41 existing bespoke cards and aliases are retained, while 477 generic entries provide raw-argument wizards for the remaining functions. The default home still renders only the original 41 guided cards.
 - **Search now covers the full catalog.** Exact function names rank first, followed by intent hits and popularity-ranked substring matches; unranked specialist functions remain alphabetical. Generic cards clearly identify themselves as official-catalog entries and do not invent descriptions, argument signatures, or version support. Raw arguments and quoted commas are preserved, and zero-argument functions build valid forms such as `PI()`.

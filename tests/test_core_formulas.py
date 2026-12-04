@@ -5,7 +5,7 @@ import pytest
 
 from mkr.formulas import probe
 from mkr.formulas.base import FormulaBase, all_formula_names, get_formula
-from mkr.formulas.core import Average, If, Round, Sum, Text, Trim
+from mkr.formulas.core import Average, Clean, If, Round, Sum, Text, Trim, Value
 from mkr.intent import detect
 
 
@@ -129,6 +129,30 @@ def test_trim_nbsp_fix_requires_live_confirmation():
     assert not any("NBSP" in tip.zh_title for tip in without_probe)
     card = next(tip for tip in with_probe if "NBSP" in tip.zh_title)
     assert card.zh_fix == 'TRIM(SUBSTITUTE(A2, UNICHAR(160), " "))'
+
+
+def test_clean_nbsp_fix_requires_live_confirmation():
+    without_probe = Clean().suggest("CLEAN(A2)")
+    with_probe = Clean().suggest("CLEAN(A2)", bridge=NumericTextBridge(cell_value="A\u00a0B"))
+
+    assert not any("NBSP" in tip.zh_title for tip in without_probe)
+    card = next(tip for tip in with_probe if "NBSP" in tip.zh_title)
+    assert card.zh_fix == 'CLEAN(SUBSTITUTE(A2, UNICHAR(160), ""))'
+
+
+def test_value_cleans_nbsp_only_when_live_text_becomes_numeric():
+    valid = Value().suggest(
+        "VALUE(A2)", bridge=NumericTextBridge(cell_value="\u00a012.5\u00a0")
+    )
+    invalid = Value().suggest(
+        "VALUE(A2)", bridge=NumericTextBridge(cell_value="\u00a0not-a-number\u00a0")
+    )
+    without_probe = Value().suggest("VALUE(A2)")
+
+    card = next(tip for tip in valid if tip.zh_title.startswith("VALUE 的数字文本"))
+    assert card.zh_fix == 'VALUE(TRIM(SUBSTITUTE(A2, UNICHAR(160), " ")))'
+    assert not any("NBSP" in tip.zh_title for tip in invalid)
+    assert not any("NBSP" in tip.zh_title for tip in without_probe)
 
 
 def test_missing_function_parentheses_has_conservative_one_click_fix():
