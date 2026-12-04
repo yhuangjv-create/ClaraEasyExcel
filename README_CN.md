@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.12.0-blue)
+![版本](https://img.shields.io/badge/version-1.13.0-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -58,9 +58,13 @@ Excel 新手快速编写常用内部公式和（规划中）VBA 宏：
 
 ## 功能特性
 
-### 公式引擎（v1.12.0 — 41 个引导公式）
+### 公式引擎（v1.13.0 — 41 个专用引导公式 + 官方完整目录）
 
-每个公式都自带完整的 **引导 → 生成 → 诊断** 流水线：
+首页默认仍只显示原有 41 张专用引导卡。按函数名搜索可访问 Microsoft [官方字母目录](https://support.microsoft.com/en-us/excel/excel-functions-alphabetical)中的全部名称，离线清单位于 `mkr/formulas/catalog.py`。官方表有 517 行函数条目，其中 7 行同时包含两个名称（如 `FIND, FINDB`），展开后共 **524 个不同函数名**。现有专用公式和别名全部优先复用，其余由 **477 个通用目录项**覆盖，不会在首页一次渲染数百张卡片。
+
+通用目录项同样经过“输出单元格 → 预览 → 写入 → 诊断”流程，但如实提供原始参数录入，不冒充逐参数专用向导。工具不猜测参数签名和版本支持，而是提示以当前 Excel 的函数参数提示为准，原样保留参数内容，并允许零参数函数留空。搜索时完整函数名优先于意图和子串匹配。
+
+每个专用引导公式都自带完整的 **引导 → 生成 → 诊断** 流水线：
 
 | 公式 | 意图关键词（示例） | 向导步数 | 诊断覆盖 |
 |------|-------------------|----------|---------|
@@ -223,7 +227,14 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.12.0（2026-12-04）
+### 最新 — v1.13.0（2026-12-04）
+
+- **接入官方完整工作表函数目录。** Microsoft 官方 517 行函数条目展开为 524 个不同名称，包含成对列出的 `*B` 写法，并修正官网 `BETA.INVn` 显示笔误为真实函数名 `BETA.INV`。所有官方名称均可通过注册表访问：保留 41 张现有专用卡及别名，其余由 477 个通用参数向导覆盖；首页默认仍只渲染原有 41 张专用卡。
+- **搜索覆盖完整目录。** 完整函数名优先，其后为意图命中及按常用度排序的子串命中；未排频率的专业函数保持字母序。通用卡明确标注官方目录身份，不虚构说明、参数签名或版本支持；原样保留参数和引号内逗号，零参数函数可正确生成 `PI()` 等形式。
+- **写入保留动态数组语义。** 当前 Excel 优先使用 `Range.Formula2`，旧版自动回退到 `Range.Formula`，修复旧写入路径导致 `SEQUENCE`、`FILTER` 只返回首项的问题。原有文本格式转常规、重算、`HasFormula` 验证和失败格式回滚全部保留。
+- 已通过 Ruff、**168 项自动化测试**及 **15 项真实 Excel 检查**，覆盖 ABS、MEDIAN、TEXTJOIN、SUBSTITUTE、IFNA、EOMONTH、NETWORKDAYS、PI、TRUE、FINDB、TEXTBEFORE、BETA.INV、SEQUENCE 溢出、FILTER 溢出和文本格式目标；隔离工作簿已不保存关闭。
+
+### v1.12.0（2026-12-04）
 
 - **新增 26 个高频引导公式，注册表达 41 个。** 覆盖聚合、IF/AND/OR/NOT、舍入、TEXT、常用文本清理/转换及 DATE/YEAR/MONTH/DAY。别名不区分大小写，完整函数名意图优先于子串匹配；首页采用有资料依据的编辑常用度排序，不虚构全球精确使用统计。
 - **P0 聚合写入前主动检测数字文本。** 读取真实区域并确认所有非空值均为数字或可转换数字文本后，SUM/AVERAGE/COUNT 提供已验证的 SUMPRODUCT 修复，MAX/MIN 使用 AGGREGATE；空白仍排除，全负数区域也已验证。含 NBSP 的聚合区域只明确提示，不提供可能算错的修复按钮。

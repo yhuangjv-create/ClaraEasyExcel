@@ -60,3 +60,6 @@ for _alias, _canonical in {
     "TODAY": "NOW_TODAY",
 }.items():
     register_alias(_alias, _canonical)
+
+# Register the official long tail only after every guided alias is available.
+from . import catalog as catalog  # noqa: E402

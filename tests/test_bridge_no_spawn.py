@@ -138,6 +138,27 @@ def test_non_text_target_format_is_preserved():
     assert cell.HasFormula is True
 
 
+def test_formula2_is_preferred_when_dynamic_arrays_are_supported():
+    class Formula2Cell(FakeFormulaCell):
+        @property
+        def Formula2(self):
+            return getattr(self, "_formula", "")
+
+        @Formula2.setter
+        def Formula2(self, value):
+            self.events.append(("formula2", value))
+            self._formula = value
+            self.HasFormula = self.NumberFormat != "@" and self.accept_formula
+            self.Value2 = 3 if self.HasFormula else value
+
+    cell = Formula2Cell("General")
+    assert excel_bridge._write_formula_to_cell(cell, "=SEQUENCE(3)") is False
+    assert cell.Formula2 == "=SEQUENCE(3)"
+    assert cell.HasFormula is True
+    assert ("formula2", "=SEQUENCE(3)") in cell.events
+    assert not any(event == ("formula", "=SEQUENCE(3)") for event in cell.events)
+
+
 def test_failed_formula_write_restores_original_text_format():
     cell = FakeFormulaCell("@", reject_write=True)
 

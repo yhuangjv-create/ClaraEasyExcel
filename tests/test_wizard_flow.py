@@ -96,3 +96,22 @@ def test_back_button_left_of_next_is_labelled(app):
     finally:
         cfg.lang = original
         win.wizard.refresh_texts()
+
+
+def test_generic_catalog_formula_uses_the_normal_output_and_preview_flow(app):
+    win = SidecarWindow(FakeBridge())
+    win.wizard.start("ABS")
+    assert len(win.wizard.steps) == 2
+    assert win.wizard.steps[1].key == "arguments"
+    assert win.wizard.steps[1].kind == "text"
+
+    win.wizard.input_line.setText("Sheet1!A1")
+    win.wizard.btn_next.click()
+    assert win.wizard.current == 1
+    win.wizard.input_line.setText("-12.5")
+    win.wizard.btn_next.click()
+
+    assert win.stack.currentWidget() is win.preview
+    assert win.preview.generated == "ABS(-12.5)"
+    assert win.wizard.values["__output__"] == "Sheet1!A1"
+    win.close()

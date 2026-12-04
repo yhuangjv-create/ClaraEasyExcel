@@ -80,3 +80,32 @@ def test_card_hover_is_scoped_to_the_whole_card(app):
             assert "transparent" in label.styleSheet()
             # … and must let the mouse reach the card for :hover
             assert label.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+
+def test_generic_catalog_is_searchable_without_flooding_the_default_home(app):
+    win = SidecarWindow(FakeBridge())
+    default_names = [
+        win.home.list_widget.item(i).data(Qt.ItemDataRole.UserRole)
+        for i in range(win.home.list_widget.count())
+    ]
+    assert len(default_names) == 41
+    assert "ABS" not in default_names
+
+    win.home.search.setText("ABS")
+    win.home._on_search()
+    abs_names = [
+        win.home.list_widget.item(i).data(Qt.ItemDataRole.UserRole)
+        for i in range(win.home.list_widget.count())
+    ]
+    assert abs_names[0] == "ABS"
+    assert "IMABS" in abs_names  # exact match first, then genuine substring matches
+
+    win.home.search.setText("TEXT")
+    win.home._on_search()
+    names = [
+        win.home.list_widget.item(i).data(Qt.ItemDataRole.UserRole)
+        for i in range(win.home.list_widget.count())
+    ]
+    assert names[0] == "TEXT"  # exact name first
+    assert "TEXTJOIN" in names and "TEXTSPLIT" in names
+    win.close()

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from mkr.formulas.base import all_formula_names, get_formula
+from mkr.formulas.catalog import OFFICIAL_CATALOG_ROWS, OFFICIAL_FUNCTION_NAMES
 from mkr.intent import detect
 
 
@@ -17,6 +18,27 @@ def test_registry_loaded() -> None:
 
     # CONCATENATE is an ALIAS (not canonical) but get_formula still works
     assert get_formula("CONCATENATE") is get_formula("CONCAT")  # same instance
+
+
+def test_official_catalog_is_complete_and_keeps_guided_home_unchanged() -> None:
+    assert OFFICIAL_CATALOG_ROWS == 517
+    assert len(OFFICIAL_FUNCTION_NAMES) == 524
+    assert len(set(OFFICIAL_FUNCTION_NAMES)) == 524
+    assert all(get_formula(name) is not None for name in OFFICIAL_FUNCTION_NAMES)
+
+    guided = all_formula_names()
+    assert len(guided) == 41
+    assert all(not get_formula(name).is_generic for name in guided)
+    assert "ABS" not in guided
+    assert get_formula("ABS").is_generic
+    assert not get_formula("RIGHT").is_generic  # existing alias still opens its bespoke wizard
+
+
+def test_generic_formula_preserves_raw_arguments_and_allows_zero_arguments() -> None:
+    assert get_formula("ABS").build(arguments="-12.5") == "ABS(-12.5)"
+    assert get_formula("PI").build(arguments="") == "PI()"
+    assert get_formula("TEXTJOIN").build(arguments='", ", TRUE, A2:A5') == 'TEXTJOIN(", ", TRUE, A2:A5)'
+    assert get_formula("FILTER").build(arguments='A2:B9, B2:B9="x"') == 'FILTER(A2:B9, B2:B9="x")'
 
 
 def test_intent_vlookup() -> None:

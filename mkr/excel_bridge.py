@@ -848,16 +848,21 @@ def _write_formula_to_cell(cell, formula: str) -> bool:
     """Write a calculable formula, repairing Excel's Text format first.
 
     Assigning Range.Formula while NumberFormat is "@" stores the '=...' text
-    verbatim and HasFormula stays False.  General must be applied BEFORE the
-    formula assignment.  The final HasFormula check prevents a protected or
-    otherwise unwritable target from being reported as a successful write.
+    verbatim and HasFormula stays False. General must be applied BEFORE the
+    formula assignment. Formula2 preserves dynamic-array behavior on current
+    Excel; older versions fall back to Formula. The final HasFormula check
+    prevents a protected or otherwise unwritable target from being reported as
+    a successful write.
     """
     original_format = str(cell.NumberFormat or "")
     format_fixed = original_format.strip() == "@"
     if format_fixed:
         _set_general_number_format(cell)
     try:
-        cell.Formula = formula
+        if hasattr(cell, "Formula2"):
+            cell.Formula2 = formula
+        else:
+            cell.Formula = formula
         cell.Calculate()
         if not bool(cell.HasFormula):
             raise RuntimeError(

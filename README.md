@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.12.0-blue)
+![Version](https://img.shields.io/badge/version-1.13.0-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -59,9 +59,13 @@ stable for a decade — we rely on that.
 
 ## Features
 
-### Formula engine (v1.12.0 — 41 guided formulas)
+### Formula engine (v1.13.0 — 41 guided formulas + complete official catalog)
 
-Every formula ships with a complete **guide → write → diagnose** pipeline:
+The original 41 bespoke guided cards remain the default home screen. Search by function name to reach every name in Microsoft's [official alphabetical catalog](https://support.microsoft.com/en-us/excel/excel-functions-alphabetical), archived offline in `mkr/formulas/catalog.py`. The source has 517 function rows; seven rows contain two names (such as `FIND, FINDB`), producing **524 distinct names** after expansion. Existing guided formulas and aliases are reused, and **477 additional generic entries** cover the rest without flooding the home screen with hundreds of cards.
+
+Generic entries use the same output-cell → preview → write → diagnose flow, but truthfully accept raw arguments rather than pretending to be bespoke wizards. Argument signatures and version support are never guessed; the wizard directs users to their installed Excel's function prompt, preserves literal arguments, and allows empty arguments for zero-argument functions. Exact-name search results rank before intent and substring matches.
+
+Each guided formula ships with a complete **guide → write → diagnose** pipeline:
 
 | Formula | Intent keywords (examples) | Wizard steps | Diagnostics |
 |---------|----------------------------|--------------|-------------|
@@ -229,7 +233,14 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.12.0 (2026-12-04)
+### Latest — v1.13.0 (2026-12-04)
+
+- **Added the complete official worksheet-function catalog.** Microsoft's 517 function rows expand to 524 distinct names, including the paired `*B` spellings and the corrected `BETA.INV` label. Every official name resolves through the registry: 41 existing bespoke cards and aliases are retained, while 477 generic entries provide raw-argument wizards for the remaining functions. The default home still renders only the original 41 guided cards.
+- **Search now covers the full catalog.** Exact function names rank first, followed by intent hits and popularity-ranked substring matches; unranked specialist functions remain alphabetical. Generic cards clearly identify themselves as official-catalog entries and do not invent descriptions, argument signatures, or version support. Raw arguments and quoted commas are preserved, and zero-argument functions build valid forms such as `PI()`.
+- **Formula writes now preserve dynamic arrays.** Current Excel uses `Range.Formula2`, with `Range.Formula` retained as the old-version fallback. This fixes `SEQUENCE` and `FILTER` producing only their first result through the old write path. Existing Text-to-General preflight, recalculation, `HasFormula` verification, and format rollback remain active.
+- Verified with Ruff, **168 automated tests**, and **15 real-Excel checks** covering ABS, MEDIAN, TEXTJOIN, SUBSTITUTE, IFNA, EOMONTH, NETWORKDAYS, PI, TRUE, FINDB, TEXTBEFORE, BETA.INV, SEQUENCE spilling, FILTER spilling, and a Text-formatted target. The isolated workbook was closed without saving.
+
+### v1.12.0 (2026-12-04)
 
 - **Added 26 high-frequency guided formulas, bringing the registry to 41.** New coverage includes aggregates, IF/AND/OR/NOT, rounding, TEXT, common text cleanup/conversion, and DATE/YEAR/MONTH/DAY. Aliases are case-insensitive, exact intent matches outrank substring matches, and home cards use a documented editorial common-use ranking rather than invented global usage statistics.
 - **P0 checks now detect numeric text before aggregate writes.** After reading the live range and confirming every nonblank value is numeric or convertible, SUM/AVERAGE/COUNT use verified SUMPRODUCT repairs and MAX/MIN use AGGREGATE. Blanks stay excluded, including all-negative ranges. NBSP-containing aggregate ranges produce an explicit warning but no unreliable repair button.

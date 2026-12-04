@@ -356,13 +356,18 @@ class HomeScreen(QWidget):
 
         if query:
             hits = detect(query)
-            if not hits:
+            needle = query.strip().upper().lstrip("=")
+            catalog_names = all_formula_names(include_generic=True)
+            exact = [name for name in catalog_names if name.upper() == needle]
+            partial = [name for name in catalog_names if needle in name.upper()]
+            names = list(dict.fromkeys([*exact, *(h.formula for h in hits), *partial]))
+            if not names:
                 item = QListWidgetItem(tr("home_no_match", lang=lang))
                 item.setFlags(Qt.ItemFlag.NoItemFlags)
                 self.list_widget.addItem(item)
                 self.recom_head.setText(tr("home_recommend", lang=lang))
                 return
-            names = [h.formula for h in hits]
+            self.recom_head.setText(tr("home_recommend", lang=lang))
         else:
             names = all_formula_names()
             self.recom_head.setText(tr("home_all", lang=lang))
