@@ -52,6 +52,8 @@ class Suggestion:
 class FormulaBase:
     # metadata (override in subclass)
     name: str = ""  # canonical formula name, e.g. "VLOOKUP"
+    is_generic: bool = False
+    popularity: int | None = None
     zh_name: str = ""
     en_name: str = ""
     zh_desc: str = ""
@@ -80,12 +82,81 @@ class FormulaBase:
         _ = formula
         if error is None:
             return []
+        common = {
+            "#DIV/0!": (
+                "除数为零或空白",
+                "Division by zero or an empty cell",
+                "请检查除数；没有有效数据时应先补齐数据或明确空值规则，不要直接掩盖错误。",
+                "Check the divisor. Fill missing data or define an explicit empty-data rule "
+                "instead of masking the error.",
+            ),
+            "#N/A": (
+                "没有找到可用结果",
+                "No matching result is available",
+                "请核对查找值、查找区域和匹配方式；确实不存在时不应伪造匹配结果。",
+                "Check the lookup value, range, and match mode; do not invent a match when none exists.",
+            ),
+            "#NAME?": (
+                "函数名、名称或文本引号无法识别",
+                "Excel cannot recognize a function, defined name, or unquoted text",
+                "请核对函数拼写、当前 Excel 版本、已定义名称，以及文本是否使用英文双引号。",
+                "Check function spelling, Excel-version support, defined names, and ASCII double quotes around text.",
+            ),
+            "#NULL!": (
+                "区域交集或区域运算符有误",
+                "Invalid range intersection or range operator",
+                "请检查是否用空格连接了不相交的区域，或区域漏写冒号；交集意图不明时不自动改。",
+                "Check spaces between non-intersecting ranges and missing colons. "
+                "Ambiguous intersections are not auto-fixed.",
+            ),
+            "#NUM!": (
+                "数值或迭代参数无效",
+                "Invalid numeric value or iteration arguments",
+                "请核对数值范围、日期/金额写法和迭代设置；没有唯一正确值时不自动猜改。",
+                "Check numeric limits, date/currency literals, and iteration settings. No value is guessed.",
+            ),
+            "#REF!": (
+                "引用的单元格或区域已失效",
+                "A referenced cell or range is no longer valid",
+                "请重新选择有效引用；删除行列造成的原位置无法可靠推断，因此不自动修复。",
+                "Select a valid reference again. Deleted rows/columns cannot be reconstructed reliably.",
+            ),
+            "#VALUE!": (
+                "参数类型或数据格式不受支持",
+                "An argument type or data format is not supported",
+                "请核对数字、文本、日期和区域参数；只有已确认的格式问题才应一键转换。",
+                "Check number, text, date, and range arguments; convert only confirmed format problems.",
+            ),
+            "#SPILL!": (
+                "动态数组结果无法写入网格",
+                "A dynamic array cannot spill into the grid",
+                "请检查溢出区域是否非空、含合并单元格、位于表格内或越过工作表边界；不自动清除数据。",
+                "Check for blocking values, merged cells, table placement, or sheet bounds. "
+                "Data is never cleared automatically.",
+            ),
+            "#CALC!": (
+                "计算引擎无法完成该数组或嵌套计算",
+                "The calculation engine cannot complete this array or nested calculation",
+                "请按函数文档调整数组或 LAMBDA；该错误通常没有唯一的一键修复。",
+                "Adjust the array or LAMBDA according to the function documentation; "
+                "there is usually no unique automatic fix.",
+            ),
+        }
+        zh_title, en_title, zh_detail, en_detail = common.get(
+            error,
+            (
+                f"Excel 返回了 {error}",
+                f"Excel returned {error}",
+                "请检查参数和数据；无法确定意图时只提示，不自动修改公式。",
+                "Check arguments and data. The formula is not changed when intent is unclear.",
+            ),
+        )
         return [
             Suggestion(
-                zh_title=f"Excel 返回了 {error}",
-                en_title=f"Excel returned {error}",
-                zh_detail="请检查参数是否合理，或用 IFERROR 套一层容错。",
-                en_detail="Check parameters or wrap with IFERROR.",
+                zh_title=zh_title,
+                en_title=en_title,
+                zh_detail=zh_detail,
+                en_detail=en_detail,
             )
         ]
 
@@ -131,6 +202,31 @@ class FormulaBase:
                     en_fix=normalized_body,
                     zh_plan="只修正公式语法标点，不改单元格、条件或返回内容。",
                     en_plan="Normalize syntax punctuation only; references and returned values stay unchanged.",
+                )
+            )
+
+        parentheses = probe.missing_function_parentheses_fix(normalized_body)
+        if parentheses is not None:
+            normalized_body = parentheses
+            tips.append(
+                Suggestion(
+                    zh_title="函数括号未闭合，一键补齐",
+                    en_title="Function parentheses are unclosed — complete them",
+                    zh_detail=(
+                        "检测到函数调用的右括号都在末尾缺失，且字符串引号已经配对。"
+                        "只补齐确定缺失的右括号；表达式括号或多/少参数不会被猜改。"
+                    ),
+                    en_detail=(
+                        "Only function-call closing parentheses missing at the end are added; "
+                        "strings are already balanced. Expression parentheses and argument counts are not guessed."
+                    ),
+                    zh_fix=normalized_body,
+                    en_fix=normalized_body,
+                    zh_plan="仅在公式末尾补齐缺失的函数右括号，其他参数保持不变。",
+                    en_plan=(
+                        "Append only the missing function-call closing parentheses; "
+                        "leave every argument unchanged."
+                    ),
                 )
             )
 
@@ -222,11 +318,65 @@ def _looks_like_range(v: str) -> str | None:
 
 
 # ---------- registry ----------
+# Editorial frequency bands, not fabricated global usage percentages. Sources:
+# Microsoft Excel's essential-formula collection plus Exceljet, Spreadsheeto and
+# Ablebits common-function guides (reviewed 2026-12-04). Guided formulas in the
+# same band are ordered by beginner-task coverage; the long tail is alphabetical.
+_POPULARITY = {
+    "SUM": 10,
+    "AVERAGE": 20,
+    "COUNT": 30,
+    "IF": 40,
+    "VLOOKUP": 50,
+    "XLOOKUP": 60,
+    "SUMIF": 70,
+    "COUNTIF": 80,
+    "COUNTA": 90,
+    "MAX": 100,
+    "MIN": 110,
+    "INDEX_MATCH": 120,
+    "SUMIFS": 130,
+    "COUNTIFS": 140,
+    "AVERAGEIF": 150,
+    "LEFT": 160,
+    "CONCAT": 170,
+    "TEXT": 180,
+    "ROUND": 190,
+    "IFERROR": 200,
+    "TRIM": 210,
+    "LEN": 220,
+    "SUBTOTAL": 230,
+    "IFS": 240,
+    "AND": 250,
+    "OR": 260,
+    "SUMPRODUCT": 270,
+    "DATE": 280,
+    "NOW_TODAY": 290,
+    "FIND": 300,
+    "ROUNDUP": 310,
+    "ROUNDDOWN": 320,
+    "VALUE": 330,
+    "YEAR": 340,
+    "MONTH": 350,
+    "DAY": 360,
+    "UPPER": 370,
+    "LOWER": 380,
+    "PROPER": 390,
+    "CLEAN": 400,
+    "NOT": 410,
+}
+
 _REGISTRY: dict[str, FormulaBase] = {}
 # alias → canonical name.  e.g. "CONCATENATE" → "CONCAT"
 _ALIASES: dict[str, str] = {}
 # reverse map: instance id → canonical name, so register() can detect duplicates
 _INSTANCE_TO_NAME: dict[int, str] = {}
+
+
+def register_alias(alias: str, canonical: str) -> None:
+    """Expose an Excel function name through an existing guided formula card."""
+    if alias not in _REGISTRY:
+        _ALIASES[alias] = canonical
 
 
 def register(name: str):
@@ -273,15 +423,29 @@ def register(name: str):
 
 
 def get_formula(name: str) -> FormulaBase | None:
-    """Lookup by canonical name OR alias."""
-    if name in _REGISTRY:
-        return _REGISTRY[name]
-    canonical = _ALIASES.get(name)
+    """Lookup by canonical name OR alias, case-insensitively."""
+    key = str(name).strip().upper()
+    if key in _REGISTRY:
+        return _REGISTRY[key]
+    canonical = _ALIASES.get(key)
     if canonical is not None:
         return _REGISTRY.get(canonical)
     return None
 
 
-def all_formula_names() -> list[str]:
-    """Only canonical names (no duplicates from aliases)."""
-    return list(_REGISTRY.keys())
+def all_formula_names(*, include_generic: bool = False) -> list[str]:
+    """Canonical cards in evidence-informed frequency order, never import order."""
+    names = [
+        name
+        for name, formula in _REGISTRY.items()
+        if include_generic or not formula.is_generic
+    ]
+    return sorted(
+        names,
+        key=lambda name: (
+            _REGISTRY[name].popularity
+            if _REGISTRY[name].popularity is not None
+            else _POPULARITY.get(name, 10_000),
+            name,
+        ),
+    )

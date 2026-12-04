@@ -409,6 +409,42 @@ def fullwidth_punctuation_fix(formula: str) -> tuple[str, list[str]] | None:
     return "".join(output), changes
 
 
+def missing_function_parentheses_fix(formula: str) -> str | None:
+    """Append only definitely missing FUNCTION closing parentheses.
+
+    Arithmetic/grouping parentheses, unterminated strings, and excess closing
+    parentheses are deliberately left alone because their intended fix is not
+    unique. Every opening parenthesis accepted here follows a function name.
+    """
+    text = str(formula).strip()
+    balance = 0
+    in_string = False
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if ch == '"':
+            if in_string and i + 1 < len(text) and text[i + 1] == '"':
+                i += 2
+                continue
+            in_string = not in_string
+            i += 1
+            continue
+        if not in_string:
+            if ch == "(":
+                prefix = text[:i].rstrip()
+                if re.search(r"[A-Za-z_][A-Za-z0-9_.]*$", prefix) is None:
+                    return None
+                balance += 1
+            elif ch == ")":
+                balance -= 1
+                if balance < 0:
+                    return None
+        i += 1
+    if in_string or balance <= 0:
+        return None
+    return text + ")" * balance
+
+
 _CELL_ONLY_RE = re.compile(r"^('[^']+'!|[A-Za-z0-9_一-鿿]+!)?\$?[A-Z]{1,3}\$?\d+$")
 
 
@@ -463,6 +499,89 @@ def quote_text_value(value: str) -> str | None:
     if is_cell_ref(v) or "(" in v or any(ch in v for ch in '",'):
         return None
     return f'"{v}"'
+
+
+def numeric_argument_cards(
+    formula: str,
+    indexes: tuple[int, ...],
+    bridge=None,
+) -> list:
+    """Repair quoted numeric literals and CONFIRMED numeric-text cells.
+
+    No cell is converted without reading its actual value first. Non-numeric
+    text, dates, names, formulas, and ambiguous expressions stay unchanged.
+    """
+    from mkr.formulas.base import Suggestion
+
+    parts = split_args(formula)
+    fixed = formula
+    changes: list[tuple[str, str]] = []
+    for index in indexes:
+        if index >= len(parts):
+            continue
+        raw = parts[index].strip()
+        replacement = None
+        if re.fullmatch(
+            r'"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?"',
+            raw,
+        ):
+            replacement = raw[1:-1]
+        elif bridge is not None and is_cell_ref(raw):
+            try:
+                value = resolve_value(bridge, raw)
+            except Exception:
+                value = None
+            if isinstance(value, str):
+                cleaned = value.replace("\u00a0", " ").strip()
+                try:
+                    float(cleaned)
+                except ValueError:
+                    cleaned = ""
+                if cleaned:
+                    replacement = (
+                        f'VALUE(TRIM(SUBSTITUTE({raw}, UNICHAR(160), " ")))'
+                    )
+        if replacement is None:
+            continue
+        updated = replace_arg(fixed, index, replacement)
+        if updated is not None:
+            fixed = updated
+            changes.append((raw, replacement))
+    if not changes:
+        return []
+    changes_zh = "、".join(f"{old} → {new}" for old, new in changes)
+    changes_en = ", ".join(f"{old} → {new}" for old, new in changes)
+    return [
+        Suggestion(
+            zh_title="数字参数被写成了文本，一键转成数值",
+            en_title="Numeric arguments stored as text — convert them",
+            zh_detail=(
+                "已确认参数是可转换的数字文本；继续在原位置保留引号可能依赖 Excel 的隐式转换。"
+                f"本次修正：{changes_zh}。"
+            ),
+            en_detail=(
+                "The arguments were confirmed to be numeric text; relying on implicit coercion is fragile. "
+                f"Changes: {changes_en}."
+            ),
+            zh_fix=fixed,
+            en_fix=fixed,
+            zh_plan="只转换已确认的数字参数，其他条件和引用保持不变。",
+            en_plan="Convert only confirmed numeric arguments; all other conditions and references stay unchanged.",
+        )
+    ]
+
+
+def bounded_single_col_scan(ref: str, scan_rows: int = 3000) -> str | None:
+    """Preserve a finite range's row bounds and cap whole-column live scans."""
+    info = parse_ref(ref)
+    if not info["start_col"] or info["start_col"] != info["end_col"]:
+        return None
+    prefix, _ = split_prefix(ref)
+    col = info["start_col"]
+    start = info["start_row"] or 1
+    requested_end = info["end_row"] or (start + scan_rows - 1)
+    end = min(requested_end, start + scan_rows - 1)
+    return f"{prefix}${col}${start}:${col}${end}"
 
 
 def criteria_quote_cards(formula: str, criteria_args: list[tuple[int, str]]) -> list:

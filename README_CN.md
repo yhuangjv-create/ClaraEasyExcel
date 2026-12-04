@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.11.1-blue)
+![版本](https://img.shields.io/badge/version-1.12.0-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -58,7 +58,7 @@ Excel 新手快速编写常用内部公式和（规划中）VBA 宏：
 
 ## 功能特性
 
-### 公式引擎（v1.3.13 — 5 个核心公式）
+### 公式引擎（v1.12.0 — 41 个引导公式）
 
 每个公式都自带完整的 **引导 → 生成 → 诊断** 流水线：
 
@@ -79,9 +79,31 @@ Excel 新手快速编写常用内部公式和（规划中）VBA 宏：
 | **FIND / SEARCH** | find / search / 查找位置 | 5 步 | `#VALUE!`（找不到） |
 | **SUBTOTAL** | subtotal / 忽略隐藏行的统计 | 3 步 | `#VALUE!`（函数代码无效） |
 | **NOW / TODAY** | now / today / 当前时间或日期 | 2 步 | 易失函数——自动刷新 |
+| **SUM / AVERAGE / COUNT / COUNTA / MAX / MIN / SUMPRODUCT** | 求和 / 平均 / 计数 / 聚合 | 2 步 | 数字文本预检及真实可算的聚合修复 |
+| **IF / AND / OR / NOT** | 条件 / 且 / 或 / 非 | 2–4 步 | 裸文本返回值 / 缺右括号 |
+| **ROUND / ROUNDUP / ROUNDDOWN / TEXT** | 舍入 / 格式转换 | 3 步 | 已确认的数字文本参数 / 格式代码引号 |
+| **TRIM / CLEAN / LEN / UPPER / LOWER / PROPER / VALUE** | 清理空格 / 文本长度 / 大小写 | 2 步 | Unicode NBSP / 裸文本 / 数值转换 |
+| **DATE / YEAR / MONTH / DAY** | 日期 / 年 / 月 / 日 | 2–4 步 | 已确认的数字参数转换 |
 
 每个公式都附带语法定义、示例、使用技巧，以及 **自动绝对引用（`$`）** ——
 公式下拉时查找表不会意外漂移。
+
+首页卡片采用编辑整理的常用度排序，依据包括
+[Microsoft 基础公式指南](https://excel.cloud.microsoft/create/en/blog/essential-formulas/)、
+[Exceljet 101 个函数](https://exceljet.net/articles/101-excel-functions)、
+[Spreadsheeto](https://spreadsheeto.com/excel-functions/) 和
+[Ablebits](https://www.ablebits.com/office-addins-blog/useful-excel-functions-examples/)。
+这不是对全球精确调用次数的虚构声明。完整函数名的意图匹配优先于子串匹配，通用 IFERROR 修复仍固定最后。
+
+### 高频新手错误覆盖顺序
+
+| 优先级 | 【现象】 | 【原因】 | 【可给的一键修复】 |
+|--------|----------|----------|--------------------|
+| P0 | 查找失败、条件统计漏算、聚合忽略数字文本、IF/TEXT 裸文本报错、缺右括号 | 匹配方式或区域错误、数字与文本存储不一致、文本未加英文引号、函数括号未闭合 | 已确认的参数位置修复、精确匹配/区域修复、已验证的 SUMPRODUCT/AGGREGATE、定点补引号和括号 |
+| P1 | 数字/文本键值不一致、首尾空格导致查找失败、中文/全角标点导致公式无法识别 | 数据形态不同、隐藏空格、公式语法使用全角字符 | 读取真实值后的 `VALUE` / `&""` / `TRIM` 修复，以及保留字符串内容的标点规范化 |
+| P2 | 新版函数在旧 Excel 报 `#NAME?`、FIND 大小写不符合预期、SUBTOTAL 隐藏行规则错误 | 函数版本兼容性、FIND 与 SEARCH 语义不同、函数代码选择错误 | 已验证的 XLOOKUP→INDEX+MATCH、IFS→嵌套 IF、确认后 FIND→SEARCH、精确替换 SUBTOTAL 第 1 参数 |
+
+真正的一键修复始终排在纯提示之前；不能唯一确定意图时只说明原因，不猜改；通用 IFERROR 始终最后。
 
 ### UI
 
@@ -201,7 +223,14 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.11.1（2026-12-04）
+### 最新 — v1.12.0（2026-12-04）
+
+- **新增 26 个高频引导公式，注册表达 41 个。** 覆盖聚合、IF/AND/OR/NOT、舍入、TEXT、常用文本清理/转换及 DATE/YEAR/MONTH/DAY。别名不区分大小写，完整函数名意图优先于子串匹配；首页采用有资料依据的编辑常用度排序，不虚构全球精确使用统计。
+- **P0 聚合写入前主动检测数字文本。** 读取真实区域并确认所有非空值均为数字或可转换数字文本后，SUM/AVERAGE/COUNT 提供已验证的 SUMPRODUCT 修复，MAX/MIN 使用 AGGREGATE；空白仍排除，全负数区域也已验证。含 NBSP 的聚合区域只明确提示，不提供可能算错的修复按钮。
+- **其余新手修复均可执行且保持保守。** IF 与 TEXT 只修目标位置的裸文本；ROUND/DATE 系列只转换已确认的数字参数；TRIM 和标量数字转换使用 `UNICHAR(160)` 处理真实 Unicode NBSP；只在函数调用括号明确缺失时补右括号。常见 Excel 错误增加双语解释，通用 IFERROR 仍固定最后。
+- 已通过 ruff、**163 项自动化测试**、**16 项真实 Excel 写入/计算检查及 5 项 NBSP 聚合防护检查**，覆盖正数、全负数数字文本区域、IF、TEXT、ROUND、TRIM、缺右括号和文本格式的 `Sheet2!A1` 目标；临时工作簿均已不保存关闭。
+
+### v1.11.1（2026-12-04）
 
 - **所有公式写入前都会探测目标单元格格式。** 若 `NumberFormat` 为文本 `@`，先通过 Excel 自身的本地化设置转成“常规”（中文 Excel 为 `G/通用格式`），再写入公式，避免 `Sheet2!A1` 这类只显示公式原文、不计算的问题；其他数字格式保持不变。
 - **写入后强制重算并验证 `HasFormula`。** 受保护或拒绝公式的目标会返回错误，不再显示虚假的“已写入”；自动修复文本格式时，状态栏会明确提示“已从文本转为常规，公式已写入并计算”。

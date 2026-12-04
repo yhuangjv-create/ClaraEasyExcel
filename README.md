@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.11.1-blue)
+![Version](https://img.shields.io/badge/version-1.12.0-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -59,7 +59,7 @@ stable for a decade — we rely on that.
 
 ## Features
 
-### Formula engine (v1.3.13 — 5 core formulas)
+### Formula engine (v1.12.0 — 41 guided formulas)
 
 Every formula ships with a complete **guide → write → diagnose** pipeline:
 
@@ -80,10 +80,34 @@ Every formula ships with a complete **guide → write → diagnose** pipeline:
 | **FIND / SEARCH** | find / search / position | 5 steps | `#VALUE!` (not found) |
 | **SUBTOTAL** | subtotal / hidden-row summary | 3 steps | `#VALUE!` (invalid function number) |
 | **NOW / TODAY** | now / today / current time or date | 2 steps | volatile — auto-refresh |
+| **SUM / AVERAGE / COUNT / COUNTA / MAX / MIN / SUMPRODUCT** | sum / average / count / aggregate | 2 steps | numeric-text preflight and verified aggregate repairs |
+| **IF / AND / OR / NOT** | if / and / or / not | 2–4 steps | bare-text results / missing closing parentheses |
+| **ROUND / ROUNDUP / ROUNDDOWN / TEXT** | round / text / number format | 3 steps | confirmed numeric-text arguments / format-code quotes |
+| **TRIM / CLEAN / LEN / UPPER / LOWER / PROPER / VALUE** | trim / clean / length / text case | 2 steps | Unicode NBSP / bare text / numeric conversion |
+| **DATE / YEAR / MONTH / DAY** | date / year / month / day | 2–4 steps | confirmed numeric-argument conversion |
 
 Each formula also carries syntax definition, usage examples, usage tips, and
 **auto-absolute (`$`) range anchoring** — copy the formula down a column and the
 lookup table won't shift by accident.
+
+Home cards use an editorial common-use ranking informed by
+[Microsoft's essential-formula guidance](https://excel.cloud.microsoft/create/en/blog/essential-formulas/),
+[Exceljet's 101 functions](https://exceljet.net/articles/101-excel-functions),
+[Spreadsheeto](https://spreadsheeto.com/excel-functions/), and
+[Ablebits](https://www.ablebits.com/office-addins-blog/useful-excel-functions-examples/).
+This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
+and the generic IFERROR repair remains last.
+
+### Beginner error coverage (P0 → P1 → P2)
+
+| Priority | Symptom | Cause | Available one-click repair |
+|----------|---------|-------|----------------------------|
+| P0 | Lookups fail, conditional counts miss values, aggregates ignore numeric text, IF/TEXT bare text errors, missing `)` | Match/range mistakes, number-versus-text storage, missing ASCII quotes, unclosed function calls | Position-specific argument repairs, exact-match/range fixes, verified SUMPRODUCT/AGGREGATE, targeted quote and parenthesis completion |
+| P1 | Number/text keys disagree, edge spaces break lookups, Chinese/full-width punctuation breaks formula syntax | Different value shapes, hidden spaces, full-width formula characters | Live-value-confirmed `VALUE` / `&""` / `TRIM`, plus punctuation normalization that preserves string literals |
+| P2 | New functions return `#NAME?` in old Excel, FIND case behavior surprises users, SUBTOTAL handles hidden rows incorrectly | Version compatibility, FIND versus SEARCH semantics, wrong function number | Verified XLOOKUP→INDEX+MATCH, IFS→nested IF, confirmed FIND→SEARCH, exact SUBTOTAL first-argument replacement |
+
+Actionable repairs always precede informational cards. Ambiguous intent produces guidance rather than a guessed edit;
+generic IFERROR always remains last.
 
 ### UI
 
@@ -205,7 +229,14 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.11.1 (2026-12-04)
+### Latest — v1.12.0 (2026-12-04)
+
+- **Added 26 high-frequency guided formulas, bringing the registry to 41.** New coverage includes aggregates, IF/AND/OR/NOT, rounding, TEXT, common text cleanup/conversion, and DATE/YEAR/MONTH/DAY. Aliases are case-insensitive, exact intent matches outrank substring matches, and home cards use a documented editorial common-use ranking rather than invented global usage statistics.
+- **P0 checks now detect numeric text before aggregate writes.** After reading the live range and confirming every nonblank value is numeric or convertible, SUM/AVERAGE/COUNT use verified SUMPRODUCT repairs and MAX/MIN use AGGREGATE. Blanks stay excluded, including all-negative ranges. NBSP-containing aggregate ranges produce an explicit warning but no unreliable repair button.
+- **Other beginner repairs are executable and conservative.** IF and TEXT quote only the intended bare-text arguments; ROUND/DATE-family functions convert confirmed numeric arguments; TRIM and scalar numeric conversion use `UNICHAR(160)` for real Unicode NBSP; missing function-call closing parentheses are completed only when unambiguous. Standard Excel errors now have bilingual explanations, while the generic IFERROR fallback remains last.
+- Verified with ruff, **163 automated tests**, and **16 real-Excel write/calculation checks plus 5 NBSP aggregate guard checks**, covering positive and all-negative numeric-text ranges, IF, TEXT, ROUND, TRIM, missing parentheses, and a text-formatted `Sheet2!A1` target. Temporary workbooks were closed without saving.
+
+### v1.11.1 (2026-12-04)
 
 - **Every formula write now preflights the target cell.** If `NumberFormat` is Text (`@`), the bridge first applies General using Excel's own localized format name (`G/通用格式` in Chinese Excel), then writes the formula. This prevents cases such as `Sheet2!A1` displaying the formula text instead of calculating; non-text numeric formats are preserved.
 - **Writes are recalculated and verified with `HasFormula`.** Protected or otherwise unwritable targets return an error instead of a false success message. When Text format is repaired, the status bar explicitly reports the conversion and successful calculation.

@@ -6,6 +6,9 @@ from . import (
     concatenate as concatenate,
 )
 from . import (
+    core as core,
+)
+from . import (
     countif as countif,
 )
 from . import (
@@ -44,3 +47,16 @@ from . import (
 from . import (
     xlookup as xlookup,
 )
+from .base import register_alias as register_alias
+
+# Excel function aliases that share a guided card with a sibling function.
+for _alias, _canonical in {
+    "RIGHT": "LEFT",
+    "MID": "LEFT",
+    "SEARCH": "FIND",
+    "INDEX": "INDEX_MATCH",
+    "MATCH": "INDEX_MATCH",
+    "NOW": "NOW_TODAY",
+    "TODAY": "NOW_TODAY",
+}.items():
+    register_alias(_alias, _canonical)
