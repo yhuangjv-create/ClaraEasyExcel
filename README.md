@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.15.0-blue)
+![Version](https://img.shields.io/badge/version-1.15.1-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -105,6 +105,8 @@ and the generic IFERROR repair remains last.
 ### VBA automation (v1.15.0 — six simple-level macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
+
+Search is shared by both modes: a keyword always queries formulas and macro templates together, macro cards carry a `VBA` badge, and clicking a result opens the matching wizard or macro setup page. The mode button only decides what the empty state lists.
 
 | Macro | Parameters | Behaviour |
 |-------|------------|-----------|
@@ -254,7 +256,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.15.0 (2026-12-04)
+### Latest — v1.15.1 (2026-12-04)
+
+- **Unified search across formulas and VBA.** A keyword queries both catalogs from either mode and results are ranked together; macro cards carry a `VBA` badge, and clicking a result opens the matching wizard or macro setup page. The empty state still follows the mode button.
+- **Intent-first ranking.** Exact name/title matches outrank name/title substrings, which outrank description matches; ASCII keywords match whole words, so `sum` no longer pulls in "summary".
+- Verified with Ruff and **193 automated tests** (2 new cross-mode search cases).
+
+### v1.15.0 (2026-12-04)
 
 - **VBA template engine with a home-screen mode switch.** Formulas and VBA automation now share the same flow: parameter form → code preview → static checks → module insertion. Modules use the `Clara_` prefix, and replacing one exports a `.bas` backup first.
 - **Six simple-level macros.** Merge worksheets, split by column, rename sheets, delete blank rows, range find & replace, and export PDF. None use `MsgBox`, `Shell`, external programs, or file deletion, and screen updating, alerts, and events are restored on both success and failure paths.

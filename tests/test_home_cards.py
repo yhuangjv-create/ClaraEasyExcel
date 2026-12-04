@@ -14,7 +14,7 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QLabel, QWidget
 
-from mkr.gui import SidecarWindow
+from mkr.gui import CARD_KIND_ROLE, SidecarWindow
 
 
 class FakeBridge:
@@ -108,4 +108,60 @@ def test_generic_catalog_is_searchable_without_flooding_the_default_home(app):
     ]
     assert names[0] == "TEXT"  # exact name first
     assert "TEXTJOIN" in names and "TEXTSPLIT" in names
+    win.close()
+
+
+def _rows(win: SidecarWindow) -> list[tuple[str, str]]:
+    return [
+        (
+            win.home.list_widget.item(i).data(Qt.ItemDataRole.UserRole),
+            win.home.list_widget.item(i).data(CARD_KIND_ROLE),
+        )
+        for i in range(win.home.list_widget.count())
+    ]
+
+
+def test_search_finds_vba_macros_from_formula_mode(app):
+    """Searching "拆分" in formula mode must surface the split macro."""
+    win = SidecarWindow(FakeBridge())
+    assert win.home._vba_mode is False
+
+    win.home.search.setText("拆分")
+    win.home._on_search()
+    rows = _rows(win)
+    assert ("SPLITBYCOLUMN", "vba") in rows
+
+    opened: list[str] = []
+    win.home.open_vba.connect(opened.append)
+    for i in range(win.home.list_widget.count()):
+        item = win.home.list_widget.item(i)
+        if item.data(CARD_KIND_ROLE) == "vba":
+            win.home._on_card_clicked(item)
+            break
+    assert [name.upper() for name in opened] == ["SPLITBYCOLUMN"]
+    assert win.stack.currentWidget() is win.vba_setup
+    win.close()
+
+
+def test_search_finds_formulas_from_vba_mode(app):
+    """Searching "VLOOKUP" in VBA mode must surface the formula wizard."""
+    win = SidecarWindow(FakeBridge())
+    win.home._set_mode(True)
+    assert win.home._vba_mode is True
+    assert {kind for _, kind in _rows(win)} == {"vba"}
+
+    win.home.search.setText("VLOOKUP")
+    win.home._on_search()
+    rows = _rows(win)
+    assert ("VLOOKUP", "formula") in rows
+
+    opened: list[str] = []
+    win.home.open_wizard.connect(opened.append)
+    for i in range(win.home.list_widget.count()):
+        item = win.home.list_widget.item(i)
+        if item.data(CARD_KIND_ROLE) == "formula":
+            win.home._on_card_clicked(item)
+            break
+    assert opened == ["VLOOKUP"]
+    assert win.stack.currentWidget() is win.wizard
     win.close()

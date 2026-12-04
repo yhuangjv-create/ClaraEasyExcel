@@ -6,6 +6,7 @@ Language button toggles zh/en by mutating Config.lang and calling refresh_texts(
 from __future__ import annotations
 
 import colorsys
+import re
 import sys
 from typing import Any
 
@@ -303,6 +304,26 @@ _rebuild_style()
 # ==========================================================================
 # Home screen — search box + recommended formula cards
 # ==========================================================================
+# Item role recording whether a card opens the formula wizard or a VBA template.
+CARD_KIND_ROLE = int(Qt.ItemDataRole.UserRole) + 1
+
+
+def _text_has(text: str, needle: str) -> bool:
+    """True when `text` contains `needle`; ASCII needles match whole words.
+
+    Without the word boundary "sum" hits "summary sheet" and the merge macro
+    pollutes a SUM search.  Chinese needles have no word boundaries, so they
+    keep plain substring matching.
+    """
+    if not needle:
+        return False
+    haystack = text.lower()
+    if needle.isascii():
+        pattern = rf"(?<![a-z0-9]){re.escape(needle)}(?![a-z0-9])"
+        return re.search(pattern, haystack) is not None
+    return needle in haystack
+
+
 class HomeScreen(QWidget):
     open_wizard = Signal(str)  # formula name
     open_vba = Signal(str)  # VBA template key
@@ -393,86 +414,131 @@ class HomeScreen(QWidget):
         lang = cfg.lang
         self.list_widget.clear()
 
-        if self._vba_mode:
-            self._render_vba_cards(query, lang)
+        # Search always spans formulas *and* VBA templates, regardless of the
+        # mode button: typing "拆分" in formula mode must still surface the
+        # split macro.  The mode only decides what the empty state lists.
+        if query:
+            self._render_search_results(query, lang)
             return
 
-        if query:
-            hits = detect(query)
-            needle = query.strip().upper().lstrip("=")
-            catalog_names = all_formula_names(include_generic=True)
-            exact = [name for name in catalog_names if name.upper() == needle]
-            partial = [name for name in catalog_names if needle in name.upper()]
-            names = list(dict.fromkeys([*exact, *(h.formula for h in hits), *partial]))
-            if not names:
-                item = QListWidgetItem(tr("home_no_match", lang=lang))
-                item.setFlags(Qt.ItemFlag.NoItemFlags)
-                self.list_widget.addItem(item)
-                self.recom_head.setText(tr("home_recommend", lang=lang))
-                return
-            self.recom_head.setText(tr("home_recommend", lang=lang))
-        else:
-            names = all_formula_names()
-            self.recom_head.setText(tr("home_all", lang=lang))
+        if self._vba_mode:
+            self._render_vba_cards(lang)
+            return
 
-        for name in names:
+        self.recom_head.setText(tr("home_all", lang=lang))
+        for name in all_formula_names():
             f = get_formula(name)
             if not f:
                 continue
             card = _build_card(f, lang)
             item = QListWidgetItem()
             item.setData(Qt.ItemDataRole.UserRole, name)
+            item.setData(CARD_KIND_ROLE, "formula")
             self.list_widget.addItem(item)
             self.list_widget.setItemWidget(item, card)
             self._fit_item(item, card)
 
-    def _render_vba_cards(self, query: str, lang: str) -> None:
-        names = all_template_names()
-        if query:
-            needle = query.strip().lower()
+    def _render_search_results(self, query: str, lang: str) -> None:
+        rows = self._search_rows(query)
+        self.recom_head.setText(tr("search_results", lang=lang))
+        if not rows:
+            item = QListWidgetItem(tr("search_no_match", lang=lang))
+            item.setFlags(Qt.ItemFlag.NoItemFlags)
+            self.list_widget.addItem(item)
+            return
 
-            def haystack(name: str) -> str:
-                t = get_template(name)
-                if t is None:
-                    return name.lower()
-                return " ".join(
-                    [
-                        name,
-                        t.zh_title,
-                        t.en_title,
-                        t.zh_desc,
-                        t.en_desc,
-                        *t.zh_tips,
-                        *t.en_tips,
-                    ]
-                ).lower()
+        for kind, name in rows:
+            if kind == "vba":
+                template = get_template(name)
+                if template is None:
+                    continue
+                card = _build_vba_card(template, lang, badge=True)
+            else:
+                f = get_formula(name)
+                if not f:
+                    continue
+                card = _build_card(f, lang)
+            item = QListWidgetItem()
+            item.setData(Qt.ItemDataRole.UserRole, name)
+            item.setData(CARD_KIND_ROLE, kind)
+            self.list_widget.addItem(item)
+            self.list_widget.setItemWidget(item, card)
+            self._fit_item(item, card)
 
-            exact = [
-                name
-                for name in names
-                if needle in {name.lower()}
-                or needle == get_template(name).zh_title.lower()
-                or needle == get_template(name).en_title.lower()
-            ]
-            matches = [name for name in names if needle in haystack(name)]
-            names = list(dict.fromkeys([*exact, *matches]))
-            if not names:
-                item = QListWidgetItem(tr("vba_no_match", lang=lang))
-                item.setFlags(Qt.ItemFlag.NoItemFlags)
-                self.list_widget.addItem(item)
-                self.recom_head.setText(tr("vba_recommend", lang=lang))
-                return
-            self.recom_head.setText(tr("vba_recommend", lang=lang))
-        else:
-            self.recom_head.setText(tr("vba_all", lang=lang))
+    def _search_rows(self, query: str) -> list[tuple[str, str]]:
+        """Formulas and VBA templates ranked together by match strength.
 
-        for name in names:
+        Score 0 = exact name/title, 1 = name/title contains the query,
+        2 = description/tips contain it.  Sorting is stable, so templates and
+        formulas keep their registry order within a score.
+        """
+        needle = query.strip()
+        upper = needle.upper().lstrip("=")
+        lower = needle.lower()
+        formula_names = all_formula_names(include_generic=True)
+        template_names = all_template_names()
+        scored: list[tuple[int, str, str]] = []
+
+        for name in formula_names:
+            if upper and name.upper() == upper:
+                scored.append((0, "formula", name))
+        for name in template_names:
+            template = get_template(name)
+            if template is None:
+                continue
+            titles = {name.lower(), template.zh_title.lower(), template.en_title.lower()}
+            if lower in titles:
+                scored.append((0, "vba", name))
+        for name in template_names:
+            template = get_template(name)
+            if template is None:
+                continue
+            heads = f"{template.zh_title} {template.en_title}"
+            if lower in name.lower() or _text_has(heads, lower):
+                scored.append((1, "vba", name))
+        for hit in detect(needle):
+            scored.append((1, "formula", hit.formula))
+        for name in formula_names:
+            if upper and upper in name.upper():
+                scored.append((1, "formula", name))
+        for name in formula_names:
+            formula = get_formula(name)
+            if formula is None:
+                continue
+            text = f"{formula.zh_name} {formula.en_name}"
+            if _text_has(text, lower):
+                scored.append((2, "formula", name))
+        for name in template_names:
+            template = get_template(name)
+            if template is None:
+                continue
+            text = " ".join(
+                [template.zh_desc, template.en_desc, *template.zh_tips, *template.en_tips]
+            )
+            if _text_has(text, lower):
+                scored.append((2, "vba", name))
+
+        scored.sort(key=lambda row: row[0])
+        rows: list[tuple[str, str]] = []
+        seen: set[tuple[str, str]] = set()
+        for _, kind, name in scored:
+            key = (kind, name)
+            if key in seen:
+                continue
+            seen.add(key)
+            rows.append((kind, name))
+        return rows
+
+    def _render_vba_cards(self, lang: str) -> None:
+        self.recom_head.setText(tr("vba_all", lang=lang))
+        for name in all_template_names():
             template = get_template(name)
             if template is None:
                 continue
             card = _build_vba_card(template, lang)
             item = QListWidgetItem()
             item.setData(Qt.ItemDataRole.UserRole, name)
+            item.setData(CARD_KIND_ROLE, "vba")
             self.list_widget.addItem(item)
             self.list_widget.setItemWidget(item, card)
             self._fit_item(item, card)
@@ -525,7 +591,10 @@ class HomeScreen(QWidget):
         name = item.data(Qt.ItemDataRole.UserRole)
         if not name:
             return
-        if self._vba_mode:
+        kind = item.data(CARD_KIND_ROLE) or (
+            "vba" if self._vba_mode else "formula"
+        )
+        if kind == "vba":
             self.open_vba.emit(name)
         else:
             self.open_wizard.emit(name)
@@ -587,7 +656,7 @@ def _build_card(f: FormulaBase, lang: str) -> QWidget:
     return card
 
 
-def _build_vba_card(t, lang: str) -> QWidget:
+def _build_vba_card(t, lang: str, *, badge: bool = False) -> QWidget:
     card = QWidget()
     card.setObjectName("formulaCard")
     card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -600,7 +669,10 @@ def _build_vba_card(t, lang: str) -> QWidget:
     v.setSpacing(5)
     v.addStretch(1)
 
-    title = QLabel(t.zh_title if lang == "zh" else t.en_title)
+    title_text = t.zh_title if lang == "zh" else t.en_title
+    if badge:
+        title_text = f"VBA · {title_text}"
+    title = QLabel(title_text)
     title.setStyleSheet(
         f"background: transparent; color: {_TEXT}; font-weight: bold; "
         f"font-size: 12px; padding-bottom: 2px;"

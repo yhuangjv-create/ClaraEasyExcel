@@ -31,15 +31,15 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "en": "What do you want? (e.g. lookup, sum condition, count, error guard, concat)",
     },
     "home_placeholder": {
-        "zh": "输入关键词或描述",
-        "en": "Type keyword or describe your need",
+        "zh": "输入关键词或描述（公式 / 宏）",
+        "en": "Type keyword or describe your need (formulas / macros)",
     },
-    "home_recommend": {"zh": "推荐公式", "en": "Recommended formulas"},
     "home_all": {"zh": "全部公式", "en": "All formulas"},
     "home_recent": {"zh": "最近使用", "en": "Recent"},
-    "home_no_match": {
-        "zh": "没匹配到合适的公式，试试：匹配 / 求和 / 计数 / 容错 / 拼接",
-        "en": "No match. Try: lookup, sum, count, error guard, concatenate",
+    "search_results": {"zh": "搜索结果", "en": "Search results"},
+    "search_no_match": {
+        "zh": "没匹配到公式或宏，试试：合并 / 拆分 / 查找 / VLOOKUP / 求和",
+        "en": "No match. Try: merge, split, find, VLOOKUP, sum",
     },
 
     # ---------- Formula card ----------
@@ -104,15 +104,10 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "en": "What should a macro automate? (e.g. merge, split, rename, export PDF)",
     },
     "vba_home_placeholder": {
-        "zh": "搜索 VBA 模板",
-        "en": "Search VBA templates",
+        "zh": "搜索公式或宏模板",
+        "en": "Search formulas or macros",
     },
     "vba_all": {"zh": "全部 VBA 模板", "en": "All VBA templates"},
-    "vba_recommend": {"zh": "推荐宏", "en": "Recommended macros"},
-    "vba_no_match": {
-        "zh": "没匹配到模板，试试：合并 / 拆分 / 重命名 / 删除空行 / 替换 / PDF",
-        "en": "No match. Try: merge, split, rename, blank rows, replace, PDF",
-    },
     "vba_level_simple": {"zh": "简单", "en": "Simple"},
     "vba_level_intermediate": {"zh": "中级", "en": "Intermediate"},
     "vba_level_advanced": {"zh": "高级", "en": "Advanced"},
