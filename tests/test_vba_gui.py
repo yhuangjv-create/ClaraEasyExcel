@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from mkr.gui import SidecarWindow
 from mkr.vba import all_template_names
+from mkr.vba_gui import WrapButton
 
 
 class FakeBridge:
@@ -134,6 +135,29 @@ def test_preview_generates_code_and_inserts_module(app, monkeypatch):
     assert code == win.vba_preview.code
     assert win.vba_preview._result
     win.close()
+
+
+def test_wrap_button_wraps_squeezed_label(app):
+    button = WrapButton()
+    button.setText("插入到 Excel")
+    button.show()
+    button.resize(220, 30)
+    app.processEvents()
+    assert "\n" not in button.wrapped_text()
+    single_line_height = button.height()
+
+    button.resize(64, 30)
+    app.processEvents()
+    assert "\n" in button.wrapped_text()
+    assert button.text() == "插入到 Excel"
+    # The layout must grow the button instead of clipping the wrapped lines.
+    assert button.height() > single_line_height
+
+    button.resize(220, 30)
+    app.processEvents()
+    assert "\n" not in button.wrapped_text()
+    assert button.text() == "插入到 Excel"
+    assert button.height() == single_line_height
 
 
 def test_direct_run_offers_undo(app, monkeypatch):

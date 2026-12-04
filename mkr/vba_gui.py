@@ -5,8 +5,8 @@ palette lives in mkr.gui, imported lazily to avoid a circular import.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
-from PySide6.QtGui import QFont
+from PySide6.QtCore import QSize, Signal
+from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
@@ -29,6 +29,101 @@ def _ui():
     from mkr import gui as gui_module
 
     return gui_module
+
+
+class WrapButton(QPushButton):
+    """Push button whose label wraps instead of being clipped when squeezed.
+
+    The preferred width always comes from the full label, so a wrapped button
+    never collapses into a narrow column; only when the layout forces it below
+    that width does the text break into lines (and the button grow taller).
+    """
+
+    _PADDING_X = 24
+    _PADDING_Y = 8
+    _MIN_WIDTH = 56
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._label = ""
+        self._wrap_width = -1
+
+    def setText(self, text: str) -> None:
+        self._label = text
+        self._wrap_width = -1
+        self._sync_wrap(force=True)
+        self.updateGeometry()
+
+    def text(self) -> str:
+        return self._label
+
+    def wrapped_text(self) -> str:
+        return super().text()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._sync_wrap()
+
+    def sizeHint(self) -> QSize:
+        metrics = QFontMetrics(self.font())
+        width = metrics.horizontalAdvance(self._label) + self._PADDING_X
+        return QSize(max(width, 1), self._height_for(metrics, self.width() or width))
+
+    def minimumSizeHint(self) -> QSize:
+        metrics = QFontMetrics(self.font())
+        return QSize(self._MIN_WIDTH, metrics.height() + self._PADDING_Y)
+
+    def hasHeightForWidth(self) -> bool:
+        return True
+
+    def heightForWidth(self, width: int) -> int:
+        return self._height_for(QFontMetrics(self.font()), width)
+
+    def _sync_wrap(self, force: bool = False) -> None:
+        width = self.width()
+        if not self._label or width <= 0:
+            return
+        if not force and width == self._wrap_width:
+            return
+        self._wrap_width = width
+        metrics = QFontMetrics(self.font())
+        wrapped = self._wrap(self._label, metrics, max(width - self._PADDING_X, 1))
+        if super().text() != wrapped:
+            super().setText(wrapped)
+            self.updateGeometry()
+        # QPushButton has a Fixed vertical size policy, so the layout ignores
+        # heightForWidth and would clip the wrapped lines. Pin the height to
+        # the wrapped line count so every line stays visible.
+        height = metrics.height() * (wrapped.count("\n") + 1) + self._PADDING_Y
+        if self.minimumHeight() != height or self.maximumHeight() != height:
+            self.setFixedHeight(height)
+
+    def _height_for(self, metrics: QFontMetrics, width: int) -> int:
+        wrapped = self._wrap(
+            self._label, metrics, max(int(width) - self._PADDING_X, 1)
+        )
+        return metrics.height() * (wrapped.count("\n") + 1) + self._PADDING_Y
+
+    @staticmethod
+    def _wrap(text: str, metrics: QFontMetrics, width: int) -> str:
+        """Greedy wrap at character boundaries, preferring the last space."""
+        lines: list[str] = []
+        current = ""
+        for char in text:
+            candidate = current + char
+            if current and metrics.horizontalAdvance(candidate) > width:
+                split = current.rfind(" ")
+                if split > 0:
+                    lines.append(current[:split])
+                    current = current[split + 1:] + char
+                else:
+                    lines.append(current)
+                    current = char
+            else:
+                current = candidate
+        if current:
+            lines.append(current)
+        return "\n".join(lines)
 
 
 class VbaSetupScreen(QWidget):
@@ -294,29 +389,29 @@ class VbaPreviewScreen(QWidget):
         v.addWidget(self.result_label)
 
         bottom = QHBoxLayout()
-        self.btn_home = QPushButton()
+        self.btn_home = WrapButton()
         self.btn_home.setStyleSheet(style.BTN_GHOST)
         self.btn_home.clicked.connect(self.go_home.emit)
         bottom.addWidget(self.btn_home)
         bottom.addStretch(1)
-        self.btn_copy = QPushButton()
+        self.btn_copy = WrapButton()
         self.btn_copy.setStyleSheet(style.BTN_GHOST)
         self.btn_copy.clicked.connect(self.copy_requested.emit)
         bottom.addWidget(self.btn_copy)
-        self.btn_back = QPushButton()
+        self.btn_back = WrapButton()
         self.btn_back.setStyleSheet(style.BTN_GHOST)
         self.btn_back.clicked.connect(self.back_requested.emit)
         bottom.addWidget(self.btn_back)
-        self.btn_run = QPushButton()
+        self.btn_run = WrapButton()
         self.btn_run.setStyleSheet(style.BTN_GHOST)
         self.btn_run.clicked.connect(self.run_requested.emit)
         bottom.addWidget(self.btn_run)
-        self.btn_undo = QPushButton()
+        self.btn_undo = WrapButton()
         self.btn_undo.setStyleSheet(style.BTN_GHOST)
         self.btn_undo.clicked.connect(self.undo_requested.emit)
         self.btn_undo.setVisible(False)
         bottom.addWidget(self.btn_undo)
-        self.btn_insert = QPushButton()
+        self.btn_insert = WrapButton()
         self.btn_insert.setStyleSheet(style.BTN)
         self.btn_insert.clicked.connect(self.insert_requested.emit)
         bottom.addWidget(self.btn_insert)

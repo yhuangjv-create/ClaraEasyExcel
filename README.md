@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.15.5-blue)
+![Version](https://img.shields.io/badge/version-1.15.6-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -258,7 +258,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.15.5 (2026-12-04)
+### Latest — v1.15.6 (2026-12-04)
+
+- **Bottom buttons wrap instead of clipping.** When the window is narrowed, the VBA preview's bottom buttons (Home / Copy code / Back / Run now / Undo / Insert into Excel) now break their labels onto multiple lines and grow taller, so the text stays fully readable instead of being squeezed into an unreadable strip.
+- **Preferred width is unchanged on wide windows**, so the normal single-line layout looks exactly as before; wrapping only kicks in when the row is actually squeezed.
+- Ruff and **196 tests** pass (1 new wrapping-layout case).
+
+### v1.15.5 (2026-12-04)
 
 - **“Trial run (copy)” is now “Run now”, with an “Undo run” button.** Running saves the workbook and snapshots the saved file first, then inserts and executes the macro in the live workbook; **Undo run** closes the workbook, restores the snapshot and reopens it. Failed runs keep the undo point, so a half-applied change can still be reverted.
 - **Safety details.** Undo asks for confirmation (unsaved post-run edits are discarded); if Excel was closed, the file is restored on disk with a prompt to reopen. Undo snapshots live in the system temp folder and are deleted after a successful undo.
