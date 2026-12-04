@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.15.4-blue)
+![Version](https://img.shields.io/badge/version-1.15.5-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -123,7 +123,7 @@ Safety: no `MsgBox`, `Shell`, external programs, or file deletion in any templat
 
 Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → Trust Center → Macro Settings → Trust access to the VBA project object model**. When that setting is off, insertion is disabled while **Copy code** remains available; the tool never edits the registry or lowers macro security.
 
-**Trial run (copy)** duplicates the saved workbook, promotes it to `.xlsm` when needed, inserts and runs the macro in a private Excel instance, then closes and deletes the copy. The open workbook is untouched; unsaved workbooks cannot be trial-run.
+**Run now** saves the workbook, snapshots the saved file as an undo point, then inserts and runs the macro directly in the live workbook. An **Undo run** button appears beside it; it closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run.
 
 ### Beginner error coverage (P0 → P1 → P2)
 
@@ -258,7 +258,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.15.4 (2026-12-04)
+### Latest — v1.15.5 (2026-12-04)
+
+- **“Trial run (copy)” is now “Run now”, with an “Undo run” button.** Running saves the workbook and snapshots the saved file first, then inserts and executes the macro in the live workbook; **Undo run** closes the workbook, restores the snapshot and reopens it. Failed runs keep the undo point, so a half-applied change can still be reverted.
+- **Safety details.** Undo asks for confirmation (unsaved post-run edits are discarded); if Excel was closed, the file is restored on disk with a prompt to reopen. Undo snapshots live in the system temp folder and are deleted after a successful undo.
+- **Verified on real Excel** with a sample containing one blank row: run shrank 6 rows to 5 and inserted the module; undo restored 6 rows and removed the module, leaving the user's workbook untouched. Ruff and **195 tests** pass.
+
+### v1.15.4 (2026-12-04)
 
 - **Fixed the “cannot run macro” failure in Trial Run (copy).** In an automation instance, Excel 16 wrongly reports a freshly inserted standard module as unavailable when `Application.Run("Clara_...")` is called without the module prefix; invoking `Clara_XXX.Clara_XXX` resolves reliably, so the trial works again.
 - **Verified on real Excel.** Trial-running “Delete blank rows” on a copy of the real workbook now succeeds and leaves the original untouched; a 6-row sample with one blank row correctly shrinks to 5 rows. Ruff and **195 tests** pass (1 new regression test for the macro call name).

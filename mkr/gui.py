@@ -1743,6 +1743,7 @@ class SidecarWindow(QWidget):
     def __init__(self, bridge: ExcelComBridge) -> None:
         super().__init__()
         self.bridge = bridge
+        self._vba_undo: tuple[str, str] | None = None
         self._drag_pos = None
         self._resize_edge = ""  # active resize zone, e.g. "r", "tl"
         self._resize_start_geom = None
@@ -1897,7 +1898,8 @@ class SidecarWindow(QWidget):
         self.vba_preview.go_home.connect(self._go_home)
         self.vba_preview.back_requested.connect(self._back_to_vba_setup)
         self.vba_preview.insert_requested.connect(self._insert_vba)
-        self.vba_preview.trial_requested.connect(self._trial_vba)
+        self.vba_preview.run_requested.connect(self._run_vba_direct)
+        self.vba_preview.undo_requested.connect(self._undo_vba)
         self.vba_preview.copy_requested.connect(self._copy_vba)
         self.vba_preview.trust_requested.connect(self._open_vba_trust)
         self.vba_preview.save_as_requested.connect(self._save_as_macro)
@@ -2046,6 +2048,7 @@ class SidecarWindow(QWidget):
         issues = check_code(code)
         status = self.bridge.vba_status() if self.bridge.is_connected() else None
         self.vba_preview.set_content(template, code, issues, status)
+        self.vba_preview.set_undo_available(self._vba_undo is not None)
         self.stack.setCurrentWidget(self.vba_preview)
 
     def _back_to_vba_setup(self) -> None:
@@ -2060,7 +2063,12 @@ class SidecarWindow(QWidget):
             "save_workbook_first": "vba_saved_required",
             "excel_not_connected": "vba_no_excel",
             "insert_failed": "vba_insert_failed",
-            "trial_failed": "vba_trial_failed",
+            "run_failed": "vba_run_failed",
+            "save_failed": "vba_run_failed",
+            "backup_failed": "vba_run_failed",
+            "backup_missing": "vba_undo_failed",
+            "undo_failed": "vba_undo_failed",
+            "reopen_failed": "vba_undo_failed",
         }
         key = mapping.get(error)
         text = tr(key, lang=lang) if key else (error or "Unknown")
@@ -2106,7 +2114,7 @@ class SidecarWindow(QWidget):
             self.vba_preview.show_message(text, warn=True)
             QMessageBox.warning(self, "Error", text)
 
-    def _trial_vba(self) -> None:
+    def _run_vba_direct(self) -> None:
         cfg = Config.get()
         lang = cfg.lang
         if not self.bridge.is_connected():
@@ -2115,23 +2123,76 @@ class SidecarWindow(QWidget):
         if self.vba_preview.has_blockers:
             QMessageBox.warning(self, "Error", tr("vba_blocked", lang=lang))
             return
-        self.status.setText(tr("vba_trial_running", lang=lang))
-        self.vba_preview.show_message(tr("vba_trial_running", lang=lang))
+        answer = QMessageBox.question(
+            self,
+            tr("vba_run", lang=lang),
+            tr(
+                "vba_run_confirm",
+                lang=lang,
+                module=self.vba_preview.module_name,
+            ),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self.status.setText(tr("vba_run_running", lang=lang))
+        self.vba_preview.show_message(tr("vba_run_running", lang=lang))
         QApplication.processEvents()
-        result = self.bridge.trial_run_vba_module(
+        result = self.bridge.run_vba_module_live(
             self.vba_preview.module_name, self.vba_preview.code
         )
+        data = result.get("data") or {}
         if result.get("ok"):
-            seconds = (result.get("data") or {}).get("elapsed", "")
-            text = tr("vba_trial_ok", lang=lang, sec=seconds)
+            self._vba_undo = (
+                (data["backup"], data["original"])
+                if data.get("backup") and data.get("original")
+                else None
+            )
+            self.vba_preview.set_undo_available(self._vba_undo is not None)
+            text = tr("vba_run_ok", lang=lang, sec=data.get("elapsed", ""))
             self.vba_preview.show_message(text)
             self.status.setText(text)
         else:
+            # A failed run may still have modified the workbook; keep the
+            # backup reachable so the user can revert.
+            if data.get("backup") and data.get("original"):
+                self._vba_undo = (data["backup"], data["original"])
+                self.vba_preview.set_undo_available(True)
             text = self._vba_error_text(result, lang)
             self.vba_preview.show_message(
-                f"{tr('vba_trial_failed', lang=lang)}\n{text}", warn=True
+                f"{tr('vba_run_failed', lang=lang)}\n{text}", warn=True
             )
-            self.status.setText(tr("vba_trial_failed", lang=lang))
+            self.status.setText(tr("vba_run_failed", lang=lang))
+
+    def _undo_vba(self) -> None:
+        lang = Config.get().lang
+        if not self._vba_undo:
+            return
+        answer = QMessageBox.question(
+            self,
+            tr("vba_undo", lang=lang),
+            tr("vba_undo_confirm", lang=lang),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        backup, original = self._vba_undo
+        result = self.bridge.undo_vba_run(backup, original)
+        if result.get("ok"):
+            self._vba_undo = None
+            self.vba_preview.set_undo_available(False)
+            data = result.get("data") or {}
+            key = "vba_undo_ok" if data.get("reopened") else "vba_undo_reopen"
+            text = tr(key, lang=lang)
+            self.vba_preview.show_message(text)
+            self.status.setText(text)
+            status = self.bridge.vba_status() if self.bridge.is_connected() else None
+            self.vba_preview.set_status(status)
+        else:
+            text = self._vba_error_text(result, lang)
+            self.vba_preview.show_message(
+                f"{tr('vba_undo_failed', lang=lang)}\n{text}", warn=True
+            )
 
     def _copy_vba(self) -> None:
         cfg = Config.get()

@@ -187,7 +187,8 @@ class VbaSetupScreen(QWidget):
 
 class VbaPreviewScreen(QWidget):
     insert_requested = Signal()
-    trial_requested = Signal()
+    run_requested = Signal()
+    undo_requested = Signal()
     copy_requested = Signal()
     back_requested = Signal()
     go_home = Signal()
@@ -306,10 +307,15 @@ class VbaPreviewScreen(QWidget):
         self.btn_back.setStyleSheet(style.BTN_GHOST)
         self.btn_back.clicked.connect(self.back_requested.emit)
         bottom.addWidget(self.btn_back)
-        self.btn_trial = QPushButton()
-        self.btn_trial.setStyleSheet(style.BTN_GHOST)
-        self.btn_trial.clicked.connect(self.trial_requested.emit)
-        bottom.addWidget(self.btn_trial)
+        self.btn_run = QPushButton()
+        self.btn_run.setStyleSheet(style.BTN_GHOST)
+        self.btn_run.clicked.connect(self.run_requested.emit)
+        bottom.addWidget(self.btn_run)
+        self.btn_undo = QPushButton()
+        self.btn_undo.setStyleSheet(style.BTN_GHOST)
+        self.btn_undo.clicked.connect(self.undo_requested.emit)
+        self.btn_undo.setVisible(False)
+        bottom.addWidget(self.btn_undo)
         self.btn_insert = QPushButton()
         self.btn_insert.setStyleSheet(style.BTN)
         self.btn_insert.clicked.connect(self.insert_requested.emit)
@@ -348,13 +354,18 @@ class VbaPreviewScreen(QWidget):
         self._status = status
         self._render_status(Config.get().lang)
 
+    def set_undo_available(self, available: bool) -> None:
+        """Show the undo button only while a direct run can still be reverted."""
+        self.btn_undo.setVisible(available)
+
     # ---------- rendering ----------
     def refresh_texts(self) -> None:
         lang = Config.get().lang
         self.btn_home.setText(tr("vba_home", lang=lang))
         self.btn_copy.setText(tr("vba_copy", lang=lang))
         self.btn_back.setText(tr("vba_back_edit", lang=lang))
-        self.btn_trial.setText(tr("vba_trial", lang=lang))
+        self.btn_run.setText(tr("vba_run", lang=lang))
+        self.btn_undo.setText(tr("vba_undo", lang=lang))
         self.btn_insert.setText(tr("vba_insert", lang=lang))
         self._code_head.setText(tr("vba_code", lang=lang))
         self.btn_trust.setText(tr("vba_trust_open", lang=lang))
@@ -420,7 +431,7 @@ class VbaPreviewScreen(QWidget):
         self.btn_save_as.setVisible(need_macro)
         self.btn_recheck.setVisible(vbom_off or need_macro)
         enabled = False
-        trial_enabled = False
+        run_enabled = False
         if self._status is None:
             text = tr("vba_status_none", lang=lang)
         elif not self._status.get("ok"):
@@ -439,13 +450,13 @@ class VbaPreviewScreen(QWidget):
                     text += f" · {data['workbook']}"
                 if not blocking:
                     enabled = True
-                    trial_enabled = bool(data.get("saved"))
+                    run_enabled = bool(data.get("saved"))
                 else:
                     text += f" — {tr('vba_blocked', lang=lang)}"
         self.status_label.setText(text)
         self.btn_insert.setEnabled(enabled)
-        self.btn_trial.setEnabled(trial_enabled)
-        self.btn_trial.setToolTip(tr("vba_trial_note", lang=lang))
+        self.btn_run.setEnabled(run_enabled)
+        self.btn_run.setToolTip(tr("vba_run_note", lang=lang))
 
     def _render_checks(self, lang: str) -> None:
         if not self._issues:
@@ -483,7 +494,8 @@ class VbaPreviewScreen(QWidget):
             self.btn_home,
             self.btn_copy,
             self.btn_back,
-            self.btn_trial,
+            self.btn_run,
+            self.btn_undo,
         ):
             button.setStyleSheet(style.BTN_GHOST)
         self.btn_insert.setStyleSheet(style.BTN)

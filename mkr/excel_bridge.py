@@ -1068,12 +1068,12 @@ class ExcelComBridge:
 
         return self._with_protection(_work)
 
-    def trial_run_vba_module(self, module_name: str, code: str) -> dict:
-        """Insert and run the macro in an isolated copy of the saved workbook.
+    def run_vba_module_live(self, module_name: str, code: str) -> dict:
+        """Insert and run the macro directly in the user's live workbook.
 
-        The user's open workbook is never touched.  The copy is promoted to
-        .xlsm when needed, macros are enabled only for this private Excel
-        instance, and the temporary folder is always removed.
+        The saved file is copied first as an undo point, the workbook is saved
+        so the undo copy matches it exactly, and only then is the macro run.
+        ``undo_vba_run`` restores that copy and reopens the workbook.
         """
         if win32com is None or pythoncom is None:
             return {"ok": False, "error": "pywin32 not installed"}
@@ -1084,52 +1084,110 @@ class ExcelComBridge:
         if not self.is_connected():
             return {"ok": False, "error": "excel_not_connected"}
 
-        info = self._with_protection(lambda: _trial_source_info(self._excel))
-        if not info.get("ok"):
-            return info
-        source = info["data"]["full_name"]
-        if not source or not os.path.isfile(source):
-            return {"ok": False, "error": "save_workbook_first"}
+        def _work() -> dict:
+            workbook = self._excel.ActiveWorkbook
+            if workbook is None:
+                return {"ok": False, "error": "no_workbook"}
+            try:
+                file_format = int(workbook.FileFormat)
+            except Exception:
+                file_format = 0
+            if file_format not in _VBA_MACRO_FORMATS:
+                return {"ok": False, "error": "macro_workbook_required"}
+            try:
+                _ = workbook.VBProject.Name
+            except Exception as exc:
+                return {"ok": False, "error": "vbom_disabled", "detail": str(exc)}
+            full_name = str(workbook.FullName or "")
+            if not full_name or not os.path.isfile(full_name):
+                return {"ok": False, "error": "save_workbook_first"}
+            if not workbook.Saved:
+                try:
+                    workbook.Save()
+                except Exception as exc:
+                    return {"ok": False, "error": "save_failed", "detail": str(exc)}
 
-        temp_dir = tempfile.mkdtemp(prefix="clara_vba_trial_")
-        app = None
-        workbook = None
-        try:
-            copy_path = os.path.join(temp_dir, os.path.basename(source))
-            shutil.copy2(source, copy_path)
-            app = win32com.client.DispatchEx("Excel.Application")
-            app.Visible = False
-            app.DisplayAlerts = False
-            app.EnableEvents = False
-            app.AskToUpdateLinks = False
-            app.AutomationSecurity = 1  # msoAutomationSecurityLow, private instance only
-            workbook = app.Workbooks.Open(copy_path)
-            if int(workbook.FileFormat) not in _VBA_MACRO_FORMATS:
-                macro_path = os.path.splitext(copy_path)[0] + ".xlsm"
-                workbook.SaveAs(macro_path, FileFormat=52)
-                workbook.Close(SaveChanges=False)
-                workbook = app.Workbooks.Open(macro_path)
-            _vba_insert_raw(workbook, module_name, code)
-            started = time.time()
-            app.Run(_macro_run_name(module_name))
-            elapsed = round(time.time() - started, 2)
-            workbook.Close(SaveChanges=False)
-            workbook = None
-            return {"ok": True, "data": {"elapsed": elapsed, "module": module_name}}
-        except Exception as exc:
-            return {"ok": False, "error": "trial_failed", "detail": str(exc)}
-        finally:
-            if workbook is not None:
-                try:
-                    workbook.Close(SaveChanges=False)
-                except Exception:
-                    pass
-            if app is not None:
-                try:
-                    app.Quit()
-                except Exception:
-                    pass
-            shutil.rmtree(temp_dir, ignore_errors=True)
+            backup = _live_backup_path(full_name)
+            try:
+                shutil.copy2(full_name, backup)
+            except OSError as exc:
+                return {"ok": False, "error": "backup_failed", "detail": str(exc)}
+
+            try:
+                _vba_insert_raw(workbook, module_name, code)
+                started = time.time()
+                self._excel.Run(_macro_run_name(module_name))
+                elapsed = round(time.time() - started, 2)
+            except Exception as exc:
+                return {
+                    "ok": False,
+                    "error": "run_failed",
+                    "detail": str(exc),
+                    "data": {"backup": backup, "original": full_name},
+                }
+            return {
+                "ok": True,
+                "data": {
+                    "module": module_name,
+                    "elapsed": elapsed,
+                    "backup": backup,
+                    "original": full_name,
+                    "workbook": str(workbook.Name),
+                },
+            }
+
+        return self._with_protection(_work)
+
+    def undo_vba_run(self, backup_path: str, original_path: str) -> dict:
+        """Restore the pre-run file copy, then reopen the workbook.
+
+        Works without Excel too: if the app was closed, the file is simply
+        restored on disk and the UI tells the user to reopen it.
+        """
+        if win32com is None or pythoncom is None:
+            return {"ok": False, "error": "pywin32 not installed"}
+        if not backup_path or not os.path.isfile(backup_path):
+            return {"ok": False, "error": "backup_missing"}
+        if not original_path:
+            return {"ok": False, "error": "backup_missing"}
+
+        def _restore() -> None:
+            shutil.copy2(backup_path, original_path)
+            try:
+                os.remove(backup_path)
+            except OSError:
+                pass
+
+        if not self.is_connected():
+            try:
+                _restore()
+            except OSError as exc:
+                return {"ok": False, "error": "undo_failed", "detail": str(exc)}
+            return {
+                "ok": True,
+                "data": {"workbook": os.path.basename(original_path), "reopened": False},
+            }
+
+        def _work() -> dict:
+            try:
+                for workbook in self._excel.Workbooks:
+                    if os.path.normcase(str(workbook.FullName or "")) == os.path.normcase(
+                        original_path
+                    ):
+                        workbook.Close(SaveChanges=False)
+                        break
+                _restore()
+                self._excel.Workbooks.Open(original_path)
+            except OSError as exc:
+                return {"ok": False, "error": "undo_failed", "detail": str(exc)}
+            except Exception as exc:
+                return {"ok": False, "error": "reopen_failed", "detail": str(exc)}
+            return {
+                "ok": True,
+                "data": {"workbook": os.path.basename(original_path), "reopened": True},
+            }
+
+        return self._with_protection(_work)
 
 
 # ---------- module-level helpers ----------
@@ -1138,20 +1196,13 @@ _VBA_MACRO_FORMATS = (50, 52, 56)
 _VBA_MODULE_NAME = re.compile(r"^Clara_[A-Za-z0-9_]{1,40}$")
 
 
-def _trial_source_info(excel) -> dict:
-    """Full path of the workbook the trial copy must come from."""
-    workbook = excel.ActiveWorkbook
-    if workbook is None:
-        return {"ok": False, "error": "no_workbook"}
-    try:
-        _ = workbook.VBProject.Name
-    except Exception as exc:
-        return {"ok": False, "error": "vbom_disabled", "detail": str(exc)}
-    try:
-        full_name = str(workbook.FullName or "")
-    except Exception:
-        full_name = ""
-    return {"ok": True, "data": {"full_name": full_name}}
+def _live_backup_path(full_name: str) -> str:
+    """Timestamped undo copy of a workbook, kept outside the workbook folder."""
+    folder = os.path.join(tempfile.gettempdir(), "ClaraEasyExcel", "undo")
+    os.makedirs(folder, exist_ok=True)
+    stem, ext = os.path.splitext(os.path.basename(full_name))
+    stamp = time.strftime("%Y%m%d_%H%M%S") + f"_{int(time.time() * 1000) % 1000:03d}"
+    return os.path.join(folder, f"{stamp}_{stem}{ext or '.xlsm'}")
 
 
 def _vba_export_component(component, module_name: str) -> str:

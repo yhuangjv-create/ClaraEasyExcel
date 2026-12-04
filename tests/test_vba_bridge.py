@@ -12,7 +12,10 @@ def test_invalid_module_names_are_rejected_before_com():
     assert no_prefix["error"] == "invalid_module_name"
     assert bridge.insert_vba_module("Clara_Test", "")["error"] == "empty_code"
     assert bridge.run_vba_macro("MergeSheets")["error"] == "invalid_module_name"
-    assert bridge.trial_run_vba_module("Bad", "Option Explicit")["error"] == "invalid_module_name"
+    assert bridge.run_vba_module_live("Bad", "Option Explicit")["error"] == "invalid_module_name"
+    assert bridge.run_vba_module_live("Clara_Test", "")["error"] == "empty_code"
+    assert bridge.undo_vba_run("", "")["error"] == "backup_missing"
+    assert bridge.undo_vba_run(r"C:\tmp\missing_undo.xlsm", r"C:\tmp\Book.xlsm")["error"] == "backup_missing"
 
 
 def test_run_vba_macro_uses_module_qualified_name(monkeypatch):

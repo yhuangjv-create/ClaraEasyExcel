@@ -1,4 +1,4 @@
-"""GUI flow for VBA mode: home cards → setup → preview → insert / trial."""
+"""GUI flow for VBA mode: home cards → setup → preview → insert / run / undo."""
 
 import os
 
@@ -15,7 +15,8 @@ from mkr.vba import all_template_names
 class FakeBridge:
     def __init__(self) -> None:
         self.insert_calls: list[tuple[str, str]] = []
-        self.trial_calls: list[tuple[str, str]] = []
+        self.run_calls: list[tuple[str, str]] = []
+        self.undo_calls: list[tuple[str, str]] = []
         self.trust_calls = 0
         self.trust_result = {"ok": True, "data": "dialog_open"}
         self.save_as_calls = 0
@@ -51,9 +52,21 @@ class FakeBridge:
         self.insert_calls.append((module_name, code))
         return {"ok": True, "data": {"module": module_name, "action": "created", "backup": None}}
 
-    def trial_run_vba_module(self, module_name: str, code: str) -> dict:
-        self.trial_calls.append((module_name, code))
-        return {"ok": True, "data": {"elapsed": 0.1, "module": module_name}}
+    def run_vba_module_live(self, module_name: str, code: str) -> dict:
+        self.run_calls.append((module_name, code))
+        return {
+            "ok": True,
+            "data": {
+                "elapsed": 0.1,
+                "module": module_name,
+                "backup": r"C:\tmp\undo\Book1.xlsm",
+                "original": r"C:\tmp\Book1.xlsm",
+            },
+        }
+
+    def undo_vba_run(self, backup_path: str, original_path: str) -> dict:
+        self.undo_calls.append((backup_path, original_path))
+        return {"ok": True, "data": {"workbook": "Book1.xlsm", "reopened": True}}
 
     def open_vba_trust_center(self) -> dict:
         self.trust_calls += 1
@@ -123,16 +136,28 @@ def test_preview_generates_code_and_inserts_module(app, monkeypatch):
     win.close()
 
 
-def test_trial_run_uses_the_saved_copy(app):
+def test_direct_run_offers_undo(app, monkeypatch):
+    monkeypatch.setattr(
+        "mkr.gui.QMessageBox.question",
+        lambda *args, **kwargs: QMessageBox.StandardButton.Yes,
+    )
     win = _new_window(app)
     win._open_vba("ExportPdf")
     win._show_vba_preview()
-    win._trial_vba()
+    win._run_vba_direct()
     app.processEvents()
 
-    assert win.bridge.trial_calls
-    assert win.bridge.trial_calls[0][0] == "Clara_ExportPdf"
-    assert win.vba_preview._result
+    assert win.bridge.run_calls
+    assert win.bridge.run_calls[0][0] == "Clara_ExportPdf"
+    assert win.vba_preview.btn_undo.isVisible()
+    assert win._vba_undo == (r"C:\tmp\undo\Book1.xlsm", r"C:\tmp\Book1.xlsm")
+
+    win.vba_preview.btn_undo.click()
+    app.processEvents()
+
+    assert win.bridge.undo_calls == [(r"C:\tmp\undo\Book1.xlsm", r"C:\tmp\Book1.xlsm")]
+    assert win._vba_undo is None
+    assert not win.vba_preview.btn_undo.isVisible()
     win.close()
 
 

@@ -120,7 +120,8 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     "vba_back_edit": {"zh": "← 返回修改", "en": "← Edit"},
     "vba_home": {"zh": "首页", "en": "Home"},
     "vba_insert": {"zh": "插入到 Excel", "en": "Insert into Excel"},
-    "vba_trial": {"zh": "试运行（副本）", "en": "Trial run (copy)"},
+    "vba_run": {"zh": "直接运行", "en": "Run now"},
+    "vba_undo": {"zh": "撤销运行", "en": "Undo run"},
     "vba_copy": {"zh": "复制代码", "en": "Copy code"},
     "vba_module": {"zh": "模块名", "en": "Module"},
     "vba_code": {"zh": "生成的代码", "en": "Generated code"},
@@ -200,8 +201,8 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "en": "Could not open the Save As window; use File → Save As and pick .xlsm.",
     },
     "vba_saved_required": {
-        "zh": "请先保存工作簿，再使用副本试运行。",
-        "en": "Save the workbook before using the copy-based trial run.",
+        "zh": "请先保存工作簿，再直接运行。",
+        "en": "Save the workbook before running the macro.",
     },
     "vba_no_excel": {"zh": "请先打开 Excel 文件", "en": "Open an Excel workbook first"},
     "vba_blocked": {
@@ -215,16 +216,39 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     "vba_inserted": {"zh": "已插入模块", "en": "Module inserted"},
     "vba_replaced": {"zh": "已替换模块（旧版本已备份）", "en": "Module replaced (old version backed up)"},
     "vba_insert_failed": {"zh": "插入失败", "en": "Insertion failed"},
-    "vba_trial_running": {
-        "zh": "正在临时副本上试运行，请稍候…",
-        "en": "Running on a temporary copy, please wait…",
+    "vba_run_confirm": {
+        "zh": "将先保存当前工作簿并创建备份，然后直接在真实工作簿中写入并运行 {module}。"
+              "如果结果不符合预期，可点「撤销运行」恢复。继续吗？",
+        "en": "The workbook will be saved and backed up, then {module} will be inserted "
+              "and run in the live workbook. If the result is wrong, press Undo run. Continue?",
     },
-    "vba_trial_ok": {"zh": "副本试运行通过（用时 {sec} 秒）", "en": "Trial run passed ({sec}s)"},
-    "vba_trial_failed": {"zh": "副本试运行失败", "en": "Trial run failed"},
-    "vba_trial_note": {
-        "zh": "试运行使用磁盘上已保存的副本，不会改动当前工作簿。",
-        "en": "The trial uses the saved copy on disk and never touches the open workbook.",
+    "vba_run_running": {
+        "zh": "正在当前工作簿中运行，请稍候…",
+        "en": "Running in the live workbook, please wait…",
     },
+    "vba_run_ok": {
+        "zh": "运行完成（用时 {sec} 秒）；如结果不对，请点「撤销运行」。",
+        "en": "Run finished ({sec}s); press Undo run if the result is wrong.",
+    },
+    "vba_run_failed": {"zh": "运行失败", "en": "Run failed"},
+    "vba_run_note": {
+        "zh": "直接在当前工作簿运行；运行前自动保存并备份，可撤销。",
+        "en": "Runs in the live workbook; it is saved and backed up first and can be undone.",
+    },
+    "vba_undo_confirm": {
+        "zh": "将关闭当前工作簿并恢复运行前的备份，运行后未保存的修改会丢失。继续吗？",
+        "en": "The workbook will be closed and restored from the pre-run backup; "
+              "unsaved changes made after the run will be lost. Continue?",
+    },
+    "vba_undo_ok": {
+        "zh": "已撤销，工作簿已恢复到运行前状态。",
+        "en": "Undone — the workbook is back to its pre-run state.",
+    },
+    "vba_undo_reopen": {
+        "zh": "已恢复文件，请重新打开工作簿。",
+        "en": "File restored — please reopen the workbook.",
+    },
+    "vba_undo_failed": {"zh": "撤销失败", "en": "Undo failed"},
 
     # ---------- Generic ----------
     "ok": {"zh": "好的", "en": "OK"},
