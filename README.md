@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.10.0-blue)
+![Version](https://img.shields.io/badge/version-1.11.0-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -205,7 +205,14 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.10.0 (2026-12-04)
+### Latest — v1.11.0 (2026-12-04)
+
+- **P2 adds semantics-preserving compatibility fixes for older Excel.** Simple single-column exact XLOOKUP converts to INDEX+MATCH. An explicit not-found value is preserved with `ISNA`, handling only `#N/A`; blank placeholders, non-exact matches, custom search directions, and multi-column returns are never guessed. IFS expands to nested IF, with `NA()` preserving the original `#N/A` when there is no `TRUE` catch-all.
+- **FIND/SEARCH and LEFT/RIGHT/MID now repair arguments by position.** Bare search/extraction text is quoted, start positions below 1 become 1, and quoted numeric position arguments are normalized. FIND changes to SEARCH only after live cell values confirm a case-insensitive match. Negative lengths produce an explicit warning, never a guessed character count.
+- **SUBTOTAL's `+100` fix now replaces exactly the first argument.** Invalid function numbers are flagged before writing, but the aggregation is never guessed. Real fixes remain ahead of the generic IFERROR wrapper, which stays last.
+- Verified with ruff, **103 automated tests**, and **15 P2 checks calculated in a real isolated Excel workbook** (closed without saving).
+
+### v1.10.0 (2026-12-04)
 
 - **P1 extends live value-shape repairs across the lookup family.** XLOOKUP and INDEX+MATCH now proactively repair number/text mismatches (`&""` / `VALUE`) and stray lookup-value spaces (`TRIM`) after confirming an exact-match miss. Nested argument-path rebuilding changes MATCH's lookup value without touching INDEX's return range.
 - **Shared Chinese/full-width punctuation normalization fixes commas, brackets, colons, comparison operators, and quotes outside string literals.** Literal punctuation is preserved. IFERROR fallback text is quoted proactively, and scalar-only CONCAT formulas can be converted to CONCATENATE for older Excel; ranged CONCAT is never converted unsafely.

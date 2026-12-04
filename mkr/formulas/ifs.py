@@ -137,6 +137,27 @@ class Ifs(FormulaBase):
                 )
             )
 
+        compatibility = _nested_if_compatibility(formula)
+        if compatibility is not None:
+            cards.append(
+                Suggestion(
+                    zh_title="旧版 Excel 可改用嵌套 IF",
+                    en_title="Use nested IF for older Excel versions",
+                    zh_detail=(
+                        "条件和返回值会按原顺序保留，仍是第一个 TRUE 条件生效。"
+                        '没有 TRUE 兜底时，末尾用 NA() 保留原来的 #N/A，而不是伪造“其他”。'
+                    ),
+                    en_detail=(
+                        "Conditions and results keep their original order and first-TRUE-wins "
+                        "behavior. Without a TRUE catch-all, NA() preserves the original #N/A."
+                    ),
+                    zh_fix=compatibility,
+                    en_fix=compatibility,
+                    zh_plan="逐对展开为嵌套 IF；所有条件不成立且无兜底时返回 NA()。",
+                    en_plan="Expand each pair into nested IF; unmatched cases without a fallback return NA().",
+                )
+            )
+
         if not str(kwargs.get("default", "")).strip():
             body = formula.strip()
             fix = f'{body[:-1]}, TRUE, "其他")' if body.endswith(")") else None
@@ -162,12 +183,29 @@ class Ifs(FormulaBase):
 
     def diagnose(self, formula: str, error: str | None, *, bridge=None, **args) -> list[Suggestion]:
         if error == "#NAME?":
+            fix = _nested_if_compatibility(formula)
             return [
                 Suggestion(
                     zh_title="当前 Excel 版本不支持 IFS",
                     en_title="IFS not supported in this Excel version",
-                    zh_detail="需要 Excel 2016 或更高版本。旧版本请改用嵌套 IF。",
-                    en_detail="Needs Excel 2016+. Use nested IF on older Excel.",
+                    zh_detail="需要 Excel 2016 或更高版本。可直接换成等价的嵌套 IF。",
+                    en_detail="Needs Excel 2016+. Use the equivalent nested IF formula.",
+                    zh_fix=fix,
+                    en_fix=fix,
+                    zh_plan="保持条件和结果顺序；无兜底时以 NA() 保留 #N/A。",
+                    en_plan="Keep condition/result order; NA() preserves #N/A without a fallback.",
                 ),
             ]
         return super().diagnose(formula, error)
+
+
+def _nested_if_compatibility(formula: str) -> str | None:
+    """Convert complete IFS condition/value pairs without changing their semantics."""
+    parts = probe.split_args(formula)
+    if len(parts) < 2 or len(parts) % 2 or len(parts) > 128 or any(not p for p in parts):
+        return None
+    nested = "NA()"
+    for index in range(len(parts) - 2, -1, -2):
+        nested = f"IF({parts[index]}, {parts[index + 1]}, {nested})"
+    leading = "=" if formula.strip().startswith("=") else ""
+    return leading + nested

@@ -217,6 +217,33 @@ class XLookup(FormulaBase):
                     )
                 )
 
+            compatibility = _index_match_compatibility(formula)
+            if compatibility is not None:
+                cards.append(
+                    Suggestion(
+                        zh_title="旧版 Excel 可改用 INDEX+MATCH",
+                        en_title="Use INDEX+MATCH for older Excel versions",
+                        zh_detail=(
+                            "这是单列、精确匹配且未指定搜索方向的 XLOOKUP，可安全改写为 "
+                            "INDEX+MATCH；未找到返回值也会原样保留。"
+                        ),
+                        en_detail=(
+                            "This single-column exact lookup has no custom search direction, "
+                            "so INDEX+MATCH is equivalent and preserves the not-found result."
+                        ),
+                        zh_fix=compatibility,
+                        en_fix=compatibility,
+                        zh_plan=(
+                            "用 MATCH 找位置、INDEX 取返回值；有未找到值时用 ISNA 只处理 "
+                            "#N/A，不掩盖其他错误。"
+                        ),
+                        en_plan=(
+                            "MATCH locates the row and INDEX returns its value. An explicit "
+                            "fallback uses ISNA so only #N/A is replaced."
+                        ),
+                    )
+                )
+
             wildcard = "2" in mm or "通配" in mm or "WILD" in mm.upper()
             quoted_lookup = (
                 len(lookup) >= 2 and lookup.startswith('"') and lookup.endswith('"')
@@ -348,15 +375,71 @@ class XLookup(FormulaBase):
                 ),
             ]
         if error == "#NAME?":
+            fix = _index_match_compatibility(formula)
             return [
                 Suggestion(
                     zh_title="当前 Excel 版本不支持 XLOOKUP",
                     en_title="XLOOKUP not supported in this Excel version",
-                    zh_detail="需要 Office 2021 或 Microsoft 365。旧版本请改用 INDEX+MATCH 组合。",
-                    en_detail="Needs Excel 2021 or 365. Use INDEX+MATCH on older Excel.",
+                    zh_detail=(
+                        "需要 Office 2021 或 Microsoft 365。简单精确查找可直接改用 "
+                        "INDEX+MATCH，并保留未找到返回值。"
+                    ),
+                    en_detail=(
+                        "Needs Excel 2021 or 365. Eligible exact lookups can use "
+                        "INDEX+MATCH while preserving the not-found result."
+                    ),
+                    zh_fix=fix,
+                    en_fix=fix,
+                    zh_plan="改用 MATCH 定位、INDEX 返回结果；有回退值时仅接管 #N/A。",
+                    en_plan="Use MATCH and INDEX; an explicit fallback handles only #N/A.",
                 ),
             ]
         return super().diagnose(formula, error)
+
+
+def _index_match_compatibility(formula: str) -> str | None:
+    """Rewrite only simple vertical exact lookups, retaining an explicit fallback.
+
+    An empty fourth argument is deliberately excluded: Excel distinguishes that
+    placeholder from an omitted argument, so guessing would change its result.
+    """
+    parts = probe.split_args(formula)
+    if not 3 <= len(parts) <= 5 or any(not part for part in parts[:3]):
+        return None
+    match_mode = parts[4] if len(parts) == 5 else ""
+    if match_mode not in ("", "0"):
+        return None
+    if len(parts) >= 4 and not parts[3]:
+        return None
+
+    lookup_info = probe.parse_ref(parts[1])
+    return_info = probe.parse_ref(parts[2])
+    if not lookup_info["start_col"] or not return_info["start_col"]:
+        return None
+    if lookup_info["start_col"] != lookup_info["end_col"]:
+        return None
+    if return_info["start_col"] != return_info["end_col"]:
+        return None
+    finite_lookup = (
+        lookup_info["start_row"] is not None and lookup_info["end_row"] is not None
+    )
+    finite_return = (
+        return_info["start_row"] is not None and return_info["end_row"] is not None
+    )
+    if finite_lookup != finite_return:
+        return None
+    if finite_lookup and finite_return:
+        lookup_rows = lookup_info["end_row"] - lookup_info["start_row"]
+        return_rows = return_info["end_row"] - return_info["start_row"]
+        if lookup_rows != return_rows:
+            return None
+
+    leading = "=" if formula.strip().startswith("=") else ""
+    match = f"MATCH({parts[0]}, {parts[1]}, 0)"
+    index = f"INDEX({parts[2]}, {match})"
+    if len(parts) >= 4:
+        return f"{leading}IF(ISNA({match}), {parts[3]}, {index})"
+    return leading + index
 
 
 def _assemble(lookup: str, lc: str, rc: str, nf: str, mm: str) -> str:

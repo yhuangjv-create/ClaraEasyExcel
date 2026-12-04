@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from mkr.formulas import probe
 from mkr.formulas.base import (
     ArgStep,
     FormulaBase,
@@ -120,31 +121,51 @@ class Subtotal(FormulaBase):
 
     def suggest(self, formula: str, *, bridge=None, **kwargs) -> list[Suggestion]:
         tips = super().suggest(formula, bridge=bridge, **kwargs)
-        raw = str(kwargs.get("fn_num", "")).strip()
-        m = re.match(r"(\d+)", raw)
-        if m:
-            num = int(m.group(1))
-            if 1 <= num <= 11:
-                fix = formula.replace(f"SUBTOTAL({num},", f"SUBTOTAL({num + 100},", 1)
-                tips.append(
-                    Suggestion(
-                        zh_title=f"改用 {num + 100} 可同时跳过手动隐藏行",
-                        en_title=f"Use {num + 100} to also skip manually hidden rows",
-                        zh_detail=(
-                            f"当前 {num} 只忽略筛选隐藏的行。若表格里有手动隐藏的行，"
-                            f"统计会把它算进去；{num + 100} 会一起跳过。"
-                        ),
-                        en_detail=(
-                            f"{num} only ignores filter-hidden rows. {num + 100} also "
-                            "skips rows you hid by hand."
-                        ),
-                        zh_fix=fix,
-                        en_fix=fix,
-                        zh_plan=f"把函数代码 {num} 换成 {num + 100}，区域不变。",
-                        en_plan=f"Change function number {num} to {num + 100}; keep the range.",
-                    )
+        cards: list[Suggestion] = []
+        parts = probe.split_args(formula)
+        raw = parts[0] if parts else str(kwargs.get("fn_num", "")).strip()
+        match = re.fullmatch(r"[+-]?\d+", raw)
+        if match is None:
+            return cards + tips
+        num = int(raw)
+        if 1 <= num <= 11:
+            fix = probe.replace_arg(formula, 0, str(num + 100))
+            cards.append(
+                Suggestion(
+                    zh_title=f"改用 {num + 100} 可同时跳过手动隐藏行",
+                    en_title=f"Use {num + 100} to also skip manually hidden rows",
+                    zh_detail=(
+                        f"当前 {num} 只忽略筛选隐藏的行。若表格里有手动隐藏的行，"
+                        f"统计会把它算进去；{num + 100} 会一起跳过。"
+                    ),
+                    en_detail=(
+                        f"{num} only ignores filter-hidden rows. {num + 100} also "
+                        "skips rows you hid by hand."
+                    ),
+                    zh_fix=fix,
+                    en_fix=fix,
+                    zh_plan=f"只把第 1 参数 {num} 换成 {num + 100}，统计区域不变。",
+                    en_plan=f"Change only function number {num} to {num + 100}; keep ranges unchanged.",
                 )
-        return tips
+            )
+        elif not (101 <= num <= 111):
+            cards.append(
+                Suggestion(
+                    zh_title=f"函数代码 {num} 无效",
+                    en_title=f"Function number {num} is invalid",
+                    zh_detail=(
+                        "有效代码只有 1–11 或 101–111。不同代码代表不同统计方式，"
+                        "请先选择 AVERAGE、COUNT、SUM 等目标；工具不会替你猜。"
+                    ),
+                    en_detail=(
+                        "Valid codes are 1–11 or 101–111. Choose the intended "
+                        "aggregation explicitly; it is never guessed."
+                    ),
+                    zh_plan="从参数面板选择需要的统计方式，再生成带正确代码的公式。",
+                    en_plan="Choose the intended aggregation in the wizard and regenerate the formula.",
+                )
+            )
+        return cards + tips
 
     def diagnose(self, formula: str, error: str | None, *, bridge=None, **args) -> list[Suggestion]:
         if error == "#VALUE!":

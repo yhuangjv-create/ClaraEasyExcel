@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.10.0-blue)
+![版本](https://img.shields.io/badge/version-1.11.0-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -201,7 +201,14 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.10.0（2026-12-04）
+### 最新 — v1.11.0（2026-12-04）
+
+- **P2 增加保留语义的旧版 Excel 兼容修复。** 简单单列精确 XLOOKUP 可转换为 INDEX+MATCH；显式未找到值通过 `ISNA` 保留，只接管 `#N/A`，空白占位、非精确匹配、自定义搜索方向和多列返回均不猜改。IFS 可展开为嵌套 IF，无 `TRUE` 兜底时以 `NA()` 保留原来的 `#N/A`。
+- **FIND/SEARCH 与 LEFT/RIGHT/MID 按实际参数位置修复。** 裸查找/截取文本主动补引号，起始位置小于 1 时改为 1，数字文本位置参数去除多余引号；只有读取真实单元格并确认忽略大小写后能够命中，才把 FIND 改为 SEARCH。负字符数只提示用户明确填写，不生成猜测性修复。
+- **SUBTOTAL 的 `+100` 修复改为精确替换第 1 参数。** 非法函数代码会在写入前提示有效范围，但绝不猜测统计方式。真正修复仍排在通用 IFERROR 前，IFERROR 固定最后。
+- 已通过 ruff、**103 项自动化测试**，并在**真实 Excel 临时工作簿中实际计算 15 项 P2 检查**，结果全部正确；验证工作簿已不保存关闭。
+
+### v1.10.0（2026-12-04）
 
 - **P1 将真实数据形态修复扩展到整个查找函数家族。** XLOOKUP 与 INDEX+MATCH 在确认精确匹配未命中后，均可主动修复数字/文本不一致（`&""` / `VALUE`）和查找值首尾空格（`TRIM`）。通过嵌套参数路径重建，只修改 MATCH 的查找值，不会误动 INDEX 的返回区域。
 - **共享中文/全角标点规范化可修复字符串外的逗号、括号、冒号、比较符和引号，同时保留字符串内部标点。** IFERROR 的裸文本回退值会在写入前补引号；仅含单元格或单值的 CONCAT 可一键转换为兼容旧版 Excel 的 CONCATENATE，包含区域的 CONCAT 不会进行不可靠转换。

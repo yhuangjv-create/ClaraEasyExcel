@@ -120,10 +120,19 @@ def test_sumif_points_range_at_the_column_with_the_text(bridge):
 
 
 # --------------------------------------------------------------------- FIND
-def test_find_offers_search_fix():
-    tips = Find().suggest('FIND("@", A2)')
-    fixes = [t.zh_fix for t in tips if t.zh_fix]
-    assert 'SEARCH("@", A2)' in fixes
+class TextBridge:
+    values = {"A2": "abc", "B2": "ABC"}
+
+    def read_cell_value(self, address: str):
+        return self.values.get(address)
+
+
+def test_find_offers_search_only_after_live_case_mismatch_is_confirmed():
+    without_data = Find().suggest('FIND("abc", B2)')
+    with_data = Find().suggest('FIND("abc", B2)', bridge=TextBridge())
+
+    assert not any((t.zh_fix or "").startswith("SEARCH(") for t in without_data)
+    assert 'SEARCH("abc", B2)' in [t.zh_fix for t in with_data]
 
 
 # --------------------------------------------------------------------- LEFT
@@ -319,3 +328,105 @@ def test_concat_scalar_compatibility_fix_and_range_guard():
     assert fix == 'CONCATENATE(A2, "-", B2)'
     range_card = next(t for t in ranged if t.zh_title.startswith("包含区域"))
     assert range_card.zh_fix is None
+
+
+# --------------------------------------------------------------------- P2
+def test_xlookup_simple_exact_lookup_converts_to_index_match():
+    tips = XLookup().suggest("XLOOKUP(A2,D:D,F:F)")
+
+    fix = next(t.zh_fix for t in tips if t.zh_title.startswith("旧版 Excel"))
+    assert fix == "INDEX(F:F, MATCH(A2, D:D, 0))"
+
+
+def test_xlookup_compatibility_preserves_explicit_not_found_value():
+    body = 'XLOOKUP(A2,D:D,F:F,"未找到",0)'
+    tips = XLookup().suggest(body)
+
+    fix = next(t.zh_fix for t in tips if t.zh_title.startswith("旧版 Excel"))
+    assert fix == (
+        'IF(ISNA(MATCH(A2, D:D, 0)), "未找到", '
+        'INDEX(F:F, MATCH(A2, D:D, 0)))'
+    )
+    diagnosed = XLookup().diagnose(body, "#NAME?")
+    assert diagnosed[0].zh_fix == fix
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "XLOOKUP(A2,D:D,F:F,,0)",
+        "XLOOKUP(A2,D:D,F:F,\"\",1)",
+        "XLOOKUP(A2,D:D,F:F,,0,2)",
+        "XLOOKUP(A2,D:E,F:F)",
+    ],
+)
+def test_xlookup_compatibility_skips_ambiguous_or_non_simple_lookups(body):
+    tips = XLookup().suggest(body)
+
+    assert not any(t.zh_title.startswith("旧版 Excel") for t in tips)
+
+
+def test_ifs_nested_if_preserves_na_and_catch_all_semantics():
+    without_default = Ifs().suggest(
+        'IFS(A2>=90,"优",A2>=60,"及格")', default=""
+    )
+    with_default = Ifs().suggest(
+        'IFS(A2>=90,"优",A2>=60,"及格",TRUE,"其他")', default='"其他"'
+    )
+
+    fix = next(t.zh_fix for t in without_default if t.zh_title.startswith("旧版 Excel"))
+    assert fix == 'IF(A2>=90, "优", IF(A2>=60, "及格", NA()))'
+    fallback_fix = next(
+        t.zh_fix for t in with_default if t.zh_title.startswith("旧版 Excel")
+    )
+    assert fallback_fix == (
+        'IF(A2>=90, "优", IF(A2>=60, "及格", IF(TRUE, "其他", NA())))'
+    )
+    assert Ifs().diagnose('IFS(A2>=90,"优")', "#NAME?")[0].zh_fix == (
+        'IF(A2>=90, "优", NA())'
+    )
+
+
+def test_find_quotes_bare_text_and_repairs_start_by_argument_position():
+    tips = Find().suggest("FIND(@,A2,0)")
+
+    quote_fix = next(t.zh_fix for t in tips if t.zh_title.startswith("要找的裸文本"))
+    start_fix = next(t.zh_fix for t in tips if t.zh_title.startswith("起始位置"))
+    assert quote_fix == 'FIND("@", A2, 0)'
+    assert start_fix == "FIND(@, A2, 1)"
+    assert tips[-1].zh_title == "建议套一层 IFERROR 容错"
+
+
+def test_mid_repairs_unspaced_or_quoted_start_and_quotes_bare_text():
+    start_tips = Left().suggest("MID(A2,0,2)", fn="MID")
+    quoted_start_tips = Left().suggest('MID(A2,"0",2)')
+    text_tips = Left().suggest("LEFT(hello,3)")
+
+    start_fix = next(t.zh_fix for t in start_tips if t.zh_title.startswith("MID 的起始"))
+    quoted_start_fix = next(
+        t.zh_fix for t in quoted_start_tips if t.zh_title.startswith("MID 的起始")
+    )
+    text_fix = next(t.zh_fix for t in text_tips if t.zh_title.startswith("要截取的裸文本"))
+    assert start_fix == "MID(A2, 1, 2)"
+    assert quoted_start_fix == "MID(A2, 1, 2)"
+    assert text_fix == 'LEFT("hello", 3)'
+
+
+def test_substring_numeric_text_normalizes_but_negative_length_is_not_guessed():
+    numeric_tips = Left().suggest('LEFT("hello","3")')
+    negative_tips = Left().suggest("MID(A2,1,-2)")
+
+    numeric_fix = next(t.zh_fix for t in numeric_tips if t.zh_title.startswith("数字文本"))
+    negative = next(t for t in negative_tips if t.zh_title.startswith("字符数 -2"))
+    assert numeric_fix == 'LEFT("hello", 3)'
+    assert negative.zh_fix is None
+
+
+def test_subtotal_argument_replacement_and_invalid_code_guard():
+    tips = Subtotal().suggest("SUBTOTAL(9 , A:A)")
+    invalid = Subtotal().suggest("SUBTOTAL(12,A:A)")
+
+    fix = next(t.zh_fix for t in tips if t.zh_title.startswith("改用 109"))
+    invalid_card = next(t for t in invalid if t.zh_title == "函数代码 12 无效")
+    assert fix == "SUBTOTAL(109, A:A)"
+    assert invalid_card.zh_fix is None

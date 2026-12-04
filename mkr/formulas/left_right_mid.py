@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from mkr.formulas import probe
 from mkr.formulas.base import (
     ArgStep,
     FormulaBase,
@@ -100,24 +101,93 @@ class Left(FormulaBase):
 
     def suggest(self, formula: str, *, bridge=None, **kwargs) -> list[Suggestion]:
         tips = super().suggest(formula, bridge=bridge, **kwargs)
-        fn_raw = str(kwargs.get("fn", "")).upper()
-        start = str(kwargs.get("start", "")).strip()
-        if "MID" in fn_raw and re.fullmatch(r"-?\d+", start):
-            if int(start) < 1:
-                fix = formula.replace(f", {start},", ", 1,", 1)
-                tips.append(
+        cards: list[Suggestion] = []
+        match = re.match(r"^\s*=?\s*(LEFT|RIGHT|MID)\s*\(", formula, re.IGNORECASE)
+        parts = probe.split_args(formula)
+        if match is None:
+            return cards + tips
+        fn = match.group(1).upper()
+        expected = 3 if fn == "MID" else 2
+        if len(parts) != expected:
+            return cards + tips
+
+        quoted = probe.quote_text_value(parts[0])
+        if quoted is not None:
+            fix = probe.replace_arg(formula, 0, quoted)
+            cards.append(
+                Suggestion(
+                    zh_title="要截取的裸文本需要加双引号",
+                    en_title="Quote the bare text to extract",
+                    zh_detail=f"文本 {parts[0]} 应写成 {quoted}，否则可能被 Excel 当作名称。",
+                    en_detail=f"Text {parts[0]} must be {quoted}, not a bare name.",
+                    zh_fix=fix,
+                    en_fix=fix,
+                    zh_plan=f"只把第 1 参数改为 {quoted}，位置参数不变。",
+                    en_plan=f"Change only the first argument to {quoted}.",
+                )
+            )
+
+        numeric_indexes = (1, 2) if fn == "MID" else (1,)
+        length_index = 2 if fn == "MID" else 1
+        for index in numeric_indexes:
+            quoted_number = re.fullmatch(r'"([+-]?\d+(?:\.\d+)?)"', parts[index])
+            if quoted_number is None:
+                continue
+            number = quoted_number.group(1)
+            if fn == "MID" and index == 1 and float(number) < 1:
+                continue  # The start-position fix below writes 1 directly.
+            if index == length_index and float(number) < 0:
+                continue  # Removing quotes cannot repair a negative length.
+            fix = probe.replace_arg(formula, index, number)
+            cards.append(
+                Suggestion(
+                    zh_title=f"数字文本 {parts[index]} 改为数值参数",
+                    en_title=f"Convert numeric text {parts[index]} to a number",
+                    zh_detail="位置和字符数应是数值；去掉多余引号可避免依赖文本转数字。",
+                    en_detail="Position and length are numeric; remove quotes instead of relying on coercion.",
+                    zh_fix=fix,
+                    en_fix=fix,
+                    zh_plan=f"只把第 {index + 1} 参数从 {parts[index]} 改成 {number}。",
+                    en_plan=f"Change only argument {index + 1} from {parts[index]} to {number}.",
+                )
+            )
+
+        start_number = parts[1][1:-1] if re.fullmatch(
+            r'"[+-]?\d+(?:\.\d+)?"', parts[1]
+        ) else parts[1]
+        if fn == "MID" and re.fullmatch(r"[+-]?\d+(?:\.\d+)?", start_number):
+            if float(start_number) < 1:
+                fix = probe.replace_arg(formula, 1, "1")
+                cards.append(
                     Suggestion(
-                        zh_title=f"MID 的起始位置 {start} 无效，改为 1",
-                        en_title=f"MID start {start} is invalid — use 1",
+                        zh_title=f"MID 的起始位置 {parts[1]} 无效，改为 1",
+                        en_title=f"MID start {parts[1]} is invalid — use 1",
                         zh_detail="起始位置小于 1 会返回 #VALUE!。从第一个字符开始请填 1。",
-                        en_detail="A start position below 1 returns #VALUE!. Use 1 to start at the first character.",
+                        en_detail="A start below 1 returns #VALUE!. Use 1 for the first character.",
                         zh_fix=fix,
                         en_fix=fix,
-                        zh_plan="把起始位置改成 1，字符数不变。",
-                        en_plan="Change the start position to 1; keep the length.",
+                        zh_plan="只把第 2 参数改成 1，文本和字符数不变。",
+                        en_plan="Change only the second argument to 1.",
                     )
                 )
-        return tips
+
+        raw_length = parts[length_index]
+        length_number = raw_length[1:-1] if re.fullmatch(
+            r'"[+-]?\d+(?:\.\d+)?"', raw_length
+        ) else raw_length
+        if re.fullmatch(r"[+-]?\d+(?:\.\d+)?", length_number) and float(length_number) < 0:
+            cards.append(
+                Suggestion(
+                    zh_title=f"字符数 {raw_length} 为负数，需要明确要取多少字符",
+                    en_title=f"Negative length {raw_length} needs an explicit character count",
+                    zh_detail="负字符数会返回 #VALUE!。请填写 0 或正整数；工具不猜测应截取多少字符。",
+                    en_detail=(
+                        "A negative length returns #VALUE!. Enter zero or a positive "
+                        "integer; no count is guessed."
+                    ),
+                )
+            )
+        return cards + tips
 
     def diagnose(self, formula: str, error: str | None, *, bridge=None, **args) -> list[Suggestion]:
         if error == "#VALUE!":

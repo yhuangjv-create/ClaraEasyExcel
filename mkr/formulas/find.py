@@ -1,6 +1,9 @@
 """FIND / SEARCH — locate one text inside another."""
 from __future__ import annotations
 
+import re
+
+from mkr.formulas import probe
 from mkr.formulas.base import (
     ArgStep,
     FormulaBase,
@@ -91,21 +94,82 @@ class Find(FormulaBase):
 
     def suggest(self, formula: str, *, bridge=None, **kwargs) -> list[Suggestion]:
         tips = super().suggest(formula, bridge=bridge, **kwargs)
-        if formula.upper().startswith("FIND("):
-            fix = "SEARCH(" + formula[len("FIND(") :]
-            tips.append(
+        cards: list[Suggestion] = []
+        match = re.match(r"^(\s*=?\s*)(FIND|SEARCH)\s*\(", formula, re.IGNORECASE)
+        parts = probe.split_args(formula)
+        if match is None or len(parts) not in (2, 3):
+            return cards + tips
+
+        quoted = probe.quote_text_value(parts[0])
+        if quoted is not None:
+            fix = probe.replace_arg(formula, 0, quoted)
+            cards.append(
                 Suggestion(
-                    zh_title="FIND 区分大小写，可改用 SEARCH",
-                    en_title="FIND is case-sensitive — try SEARCH",
-                    zh_detail="FIND 要求大小写完全一致；只要想忽略大小写，换成 SEARCH 即可。",
-                    en_detail="FIND requires an exact case match. SEARCH ignores case.",
+                    zh_title="要找的裸文本需要加双引号",
+                    en_title="Quote the bare text to find",
+                    zh_detail=f"查找文本 {parts[0]} 应写成 {quoted}，否则可能被 Excel 当作名称。",
+                    en_detail=f"Find text {parts[0]} must be {quoted}, not a bare name.",
                     zh_fix=fix,
                     en_fix=fix,
-                    zh_plan="把 FIND 换成 SEARCH，参数完全不变，只改变大小写敏感行为。",
-                    en_plan="Swap FIND for SEARCH; all other arguments stay the same.",
+                    zh_plan=f"只把第 1 参数改为 {quoted}，目标文本和起始位置不变。",
+                    en_plan=f"Change only the first argument to {quoted}.",
                 )
             )
-        return tips
+
+        start = 1
+        if len(parts) == 3 and re.fullmatch(r"[+-]?\d+(?:\.\d+)?", parts[2]):
+            start_value = float(parts[2])
+            if start_value < 1:
+                fix = probe.replace_arg(formula, 2, "1")
+                cards.append(
+                    Suggestion(
+                        zh_title=f"起始位置 {parts[2]} 无效，改为 1",
+                        en_title=f"Start position {parts[2]} is invalid — use 1",
+                        zh_detail="FIND/SEARCH 从 1 起算；起始位置小于 1 会返回 #VALUE!。",
+                        en_detail="FIND/SEARCH are 1-based; a start below 1 returns #VALUE!.",
+                        zh_fix=fix,
+                        en_fix=fix,
+                        zh_plan="只把第 3 参数改成 1，从第一个字符开始查找。",
+                        en_plan="Change only the third argument to 1.",
+                    )
+                )
+            else:
+                start = int(start_value)
+        if match.group(2).upper() != "FIND" or bridge is None:
+            return cards + tips
+
+        find_value = probe.resolve_value(bridge, parts[0])
+        within_value = probe.resolve_value(bridge, parts[1])
+        if not isinstance(find_value, str) or not isinstance(within_value, str):
+            return cards + tips
+        offset = max(start, 1) - 1
+        exact_pos = within_value.find(find_value, offset)
+        folded_pos = within_value.casefold().find(find_value.casefold(), offset)
+        if exact_pos < 0 <= folded_pos:
+            fix = re.sub(
+                r"^(\s*=?\s*)FIND\s*\(",
+                r"\1SEARCH(",
+                formula,
+                count=1,
+                flags=re.IGNORECASE,
+            )
+            cards.append(
+                Suggestion(
+                    zh_title="实际文本仅大小写不同，FIND 改为 SEARCH 即可命中",
+                    en_title="Only letter case differs — SEARCH will find it",
+                    zh_detail=(
+                        f"已读取实际单元格：FIND 找不到，但忽略大小写后位于第 {folded_pos + 1} 个字符。"
+                    ),
+                    en_detail=(
+                        f"Live values confirm FIND misses; ignoring case matches at position {folded_pos + 1}."
+                    ),
+                    zh_fix=fix,
+                    en_fix=fix,
+                    zh_plan="只把 FIND 换成 SEARCH，所有参数保持不变。",
+                    en_plan="Swap FIND for SEARCH; leave every argument unchanged.",
+                )
+            )
+        return cards + tips
 
     def diagnose(self, formula: str, error: str | None, *, bridge=None, **args) -> list[Suggestion]:
         if error == "#VALUE!":
