@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.14.0-blue)
+![Version](https://img.shields.io/badge/version-1.15.0-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -16,7 +16,7 @@ English · [中文](./README_CN.md) · [Changelog](#changelog)
 ---
 
 ClaraEasyExcel is a small **float-sidecar window** that sits next to Microsoft Excel and helps
-novice Excel users write common internal formulas and (planned) VBA macros. It offers:
+novice Excel users write common internal formulas and everyday VBA macros. It offers:
 
 - **Intent detection** — type "lookup" or "匹配" and ClaraEasyExcel recommends VLOOKUP
 - **Step-by-step wizards** — no need to memorize parameter order or quotes
@@ -102,6 +102,25 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
+### VBA automation (v1.15.0 — six simple-level macros)
+
+The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
+
+| Macro | Parameters | Behaviour |
+|-------|------------|-----------|
+| Merge all worksheets | Summary name, header handling, name prefix | Visible sheets only, pasted as values |
+| Split by a column | Source sheet, column, header | Cleans illegal sheet-name characters and de-duplicates |
+| Rename worksheets | Prefix, separator, start number | Visible sheets only; skips names already in use |
+| Delete blank rows | Worksheet, key column | Whole-row blank unless a key column is chosen |
+| Find & replace in a range | Sheet, range, find/replace, case, whole cell | Touches only the selected range |
+| Export PDF | One per sheet or one workbook, output folder | Defaults to a `PDF` folder beside the workbook |
+
+Safety: no `MsgBox`, `Shell`, external programs, or file deletion in any template. Screen updating, alerts, and events are restored on both the success and failure paths. Before insertion the code is checked for `Option Explicit`, balanced blocks, dangerous APIs, unrestored Excel state, and hard-coded paths. Replacing an existing module exports a `.bas` backup first.
+
+Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → Trust Center → Macro Settings → Trust access to the VBA project object model**. When that setting is off, insertion is disabled while **Copy code** remains available; the tool never edits the registry or lowers macro security.
+
+**Trial run (copy)** duplicates the saved workbook, promotes it to `.xlsm` when needed, inserts and runs the macro in a private Excel instance, then closes and deletes the copy. The open workbook is untouched; unsaved workbooks cannot be trial-run.
+
 ### Beginner error coverage (P0 → P1 → P2)
 
 | Priority | Symptom | Cause | Available one-click repair |
@@ -116,7 +135,7 @@ generic IFERROR always remains last.
 ### UI
 
 - **Frameless floating window** — draggable, always-on-top, minimize / close
-- **Home screen** — keyword search → ranked formula cards
+- **Home screen** — keyword search → ranked formula cards, with a Formulas / VBA switch
 - **Wizard screen** — step-by-step parameter input with live hints, warnings, and a
   "pick from Excel" button: switch to any worksheet, then click or drag-select
   once and it is filled in automatically (sheet-qualified, e.g. `Sheet2!B:D`)
@@ -168,6 +187,8 @@ Supporting modules:
 |--------|------|
 | `mkr/i18n.py` | All zh / en strings — single `tr(key, lang)` |
 | `mkr/config.py` | Persistent config — language, window geometry, recent formulas, auto-connect flag. Portable when frozen (`<exe>/config.json`), falls back to `%APPDATA%\ClaraEasyExcel` |
+| `mkr/vba/` | VBA template registry, code generation, and static validation; every template emits a `Clara_*` standard module |
+| `mkr/vba_gui.py` | VBA setup and code-preview screens, sharing the existing theme and window stack |
 
 ---
 
@@ -219,7 +240,7 @@ pytest -v
 
 ## Roadmap
 
-- **v1.1.0** — Add XLOOKUP, INDEX+MATCH, IFS, SUMIFS, COUNTIFS, IF, LEFT/RIGHT/MID, FIND, SUBTOTAL; VBA macro template engine with a 10-macro starter pack
+- **v1.16–1.17** — Intermediate VBA: cross-workbook summaries, split into separate workbooks, batch jobs with progress and logs; then advanced UserForm / event / UDF templates
 - **v2.0.0** — Swap keyword-based intent → LLM-driven intent; support nested formula generation and natural-language VBA; optional Ollama local backend
 
 ---
@@ -233,7 +254,15 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.14.0 (2026-12-04)
+### Latest — v1.15.0 (2026-12-04)
+
+- **VBA template engine with a home-screen mode switch.** Formulas and VBA automation now share the same flow: parameter form → code preview → static checks → module insertion. Modules use the `Clara_` prefix, and replacing one exports a `.bas` backup first.
+- **Six simple-level macros.** Merge worksheets, split by column, rename sheets, delete blank rows, range find & replace, and export PDF. None use `MsgBox`, `Shell`, external programs, or file deletion, and screen updating, alerts, and events are restored on both success and failure paths.
+- **Pre-insertion checks.** `Option Explicit`, Sub/If/For/With/Do/Select pairing, dangerous APIs, unrestored Excel state, and hard-coded paths are checked; blocking findings disable insertion with a clear reason.
+- **Copy-based trial run.** A saved workbook is duplicated into a temp folder, promoted to `.xlsm` when needed, run in a private Excel instance, then closed and deleted. The open workbook is never touched. When VBOM trust is off or the file cannot store macros, insertion is disabled while code copying remains available.
+- Verified with Ruff and **191 automated tests**, including 16 new VBA cases (template generation/static checks, bridge guards, GUI flows), plus 3 real-Excel checks confirming state detection and graceful degradation when VBOM trust is off. On this build machine the Trust Center setting "Trust access to the VBA project object model" is off, so real macro execution must be confirmed through the UI's **Trial run (copy)** after enabling that setting.
+
+### v1.14.0 (2026-12-04)
 
 - **P1 now repairs unquoted symbol-only CONCAT separators before writing.** CONCAT and CONCATENATE quote arguments such as `-` and `|` as literal text. Plain words that may be defined names, references, ranges, quoted values, and expressions are left unchanged. The scalar-only old-Excel compatibility conversion remains available as a separate card.
 - **P1 NBSP cleanup now covers CLEAN and VALUE as well as TRIM.** After reading the live cell, CLEAN explicitly removes Unicode 160 without altering ordinary spaces or source data. VALUE is offered only when the cleaned text is strictly numeric, then uses `TRIM(SUBSTITUTE(..., UNICHAR(160), " "))`; nonnumeric NBSP text receives no guessed conversion.

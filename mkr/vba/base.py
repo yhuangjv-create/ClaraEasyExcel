@@ -1,0 +1,104 @@
+"""VBA template base class + registry.
+
+Each template implements:
+  1. Bilingual metadata (title, description, tips)
+  2. args()     — the fields shown in the setup form
+  3. build()    — the complete module source (without Attribute VB_Name)
+  4. validate() — argument checks that must pass before code generation
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+
+@dataclass
+class VbaArg:
+    """One field in the VBA setup form."""
+
+    key: str
+    zh_label: str
+    en_label: str
+    zh_hint: str = ""
+    en_hint: str = ""
+    default: str = ""
+    kind: str = "text"  # "text" | "choice"
+    # (value, zh label, en label)
+    choices: list[tuple[str, str, str]] = field(default_factory=list)
+    required: bool = False
+
+
+@dataclass
+class VbaIssue:
+    """A static-check finding."""
+
+    severity: str  # "error" | "warning"
+    zh_message: str
+    en_message: str
+    line: int | None = None
+
+
+class VbaTemplate:
+    """Base class for one reviewed VBA procedure."""
+
+    name: str = ""
+    level: str = "simple"  # simple | intermediate | advanced
+    popularity: int = 500
+    zh_title: str = ""
+    en_title: str = ""
+    zh_desc: str = ""
+    en_desc: str = ""
+    zh_tips: list[str] = []
+    en_tips: list[str] = []
+
+    @property
+    def module_name(self) -> str:
+        return f"Clara_{self.name}"
+
+    def args(self) -> list[VbaArg]:
+        raise NotImplementedError
+
+    def build(self, **kwargs) -> str:
+        """Return the complete standard-module source."""
+        raise NotImplementedError
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        """Return human-readable argument errors (bilingual, one per line)."""
+        return []
+
+
+_LEVEL_RANK = {"simple": 0, "intermediate": 1, "advanced": 2}
+_REGISTRY: dict[str, VbaTemplate] = {}
+
+
+def register(name: str):
+    """Class decorator — register a VbaTemplate under `name`."""
+
+    def _decorator(cls: type) -> type:
+        if not issubclass(cls, VbaTemplate):
+            raise TypeError("register() expects a VbaTemplate subclass")
+        instance = cls()
+        _REGISTRY[name.upper()] = instance
+        return cls
+
+    return _decorator
+
+
+def get_template(name: str) -> VbaTemplate | None:
+    return _REGISTRY.get(str(name).strip().upper())
+
+
+def all_template_names() -> list[str]:
+    """Template keys in beginner-task frequency order, then name."""
+    return sorted(
+        _REGISTRY,
+        key=lambda key: (
+            _LEVEL_RANK.get(_REGISTRY[key].level, 9),
+            _REGISTRY[key].popularity,
+            key,
+        ),
+    )
+
+
+def template_instance(name: str) -> VbaTemplate | None:
+    """Alias kept explicit for callers that want the object, not the key."""
+    return get_template(name)

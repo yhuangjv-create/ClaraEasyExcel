@@ -1,0 +1,112 @@
+"""VBA template registry, argument validation, and static checks."""
+
+from mkr.vba import all_template_names, check_code, get_template
+
+EXPECTED_ORDER = [
+    "MERGESHEETS",
+    "SPLITBYCOLUMN",
+    "RENAMESHEETS",
+    "DELETEBLANKROWS",
+    "REPLACEINRANGE",
+    "EXPORTPDF",
+]
+
+
+def test_templates_are_ordered_by_beginner_frequency():
+    assert all_template_names() == EXPECTED_ORDER
+
+
+def test_every_template_builds_clean_compilable_code():
+    for name in all_template_names():
+        template = get_template(name)
+        assert template is not None
+        code = template.build()
+        assert code.startswith("Option Explicit")
+        assert f"Public Sub {template.module_name}()" in code
+        assert "MsgBox" not in code
+        assert "Attribute VB_Name" not in code  # set through VBComponents.Name
+        issues = check_code(code)
+        assert [i for i in issues if i.severity == "error"] == []
+        assert issues == []
+
+
+def test_merge_branch_uses_literal_header_and_prefix_choices():
+    template = get_template("MergeSheets")
+    kept = template.build(target="总表", keep_header="yes", prefix="月")
+    skipped = template.build(target="总表", keep_header="no", prefix="")
+
+    assert 'targetName = "总表"' in kept
+    assert 'keepHeader = True' in kept
+    assert 'prefixText = "月"' in kept
+    assert 'keepHeader = False' in skipped
+    assert 'prefixText = ""' in skipped
+
+
+def test_split_column_and_rename_args_are_validated():
+    split = get_template("SplitByColumn")
+    rename = get_template("RenameSheets")
+
+    assert split.validate({"column": "A", "sheet": "", "keep_header": "yes"}) == []
+    assert split.validate({"column": "1", "sheet": "", "keep_header": "yes"})
+    assert rename.validate({"prefix": "报表", "start": "1"}) == []
+    assert rename.validate({"prefix": "", "start": "0"})
+
+
+def test_replace_escapes_quotes_and_rejects_bad_range():
+    template = get_template("ReplaceInRange")
+    code = template.build(
+        sheet="",
+        range="A1:B9",
+        find='a"b',
+        replace="X",
+        match_case="yes",
+        whole_cell="no",
+    )
+    assert 'findText = "a""b"' in code
+    assert 'matchCase = True' in code
+    assert template.validate({"find": "x", "range": "A1:B9"}) == []
+    assert template.validate({"find": "x", "range": "A1:"})
+    assert template.validate({"find": "", "range": ""})
+
+
+def test_pdf_template_requires_a_saved_workbook_in_code():
+    code = get_template("ExportPdf").build(separate="yes", folder="")
+    assert "Save the workbook before exporting" in code
+    assert r'outDir = wb.Path & "\PDF"' in code
+
+
+def test_validator_blocks_dialogs_and_unrestored_state():
+    issues = check_code(
+        "Option Explicit\n"
+        "Public Sub Bad()\n"
+        "    Application.ScreenUpdating = False\n"
+        "    MsgBox \"hi\"\n"
+        "End Sub\n"
+    )
+    messages = [(i.severity, i.zh_message) for i in issues]
+    assert any(severity == "error" and "MsgBox" in text for severity, text in messages)
+    assert any("屏幕刷新" in text for _, text in messages)
+
+
+def test_validator_blocks_unbalanced_blocks():
+    issues = check_code(
+        "Option Explicit\n"
+        "Public Sub Broken()\n"
+        "    If True Then\n"
+        "End Sub\n"
+    )
+    assert any(i.severity == "error" for i in issues)
+
+
+def test_validator_accepts_single_block_and_inline_if():
+    issues = check_code(
+        "Option Explicit\n"
+        "Public Sub Fine()\n"
+        "    Dim i As Long\n"
+        "    If i = 0 Then i = 1\n"
+        "    If i > 0 Then\n"
+        "        i = i + 1\n"
+        "    End If\n"
+        "End Sub\n"
+    )
+    assert issues == []

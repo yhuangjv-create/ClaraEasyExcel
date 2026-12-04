@@ -1,0 +1,915 @@
+"""Reviewed simple-level VBA templates (v1.15.0).
+
+Ordering follows the beginner-task frequency seen in community discussions:
+merge sheets → split by column → rename sheets → delete blank rows →
+find & replace → export PDF.  Each template is a closed, readable procedure:
+no MsgBox, no external programs, no file deletion, and state is always
+restored before an error is re-raised.
+"""
+from __future__ import annotations
+
+import re
+
+from mkr.vba.base import VbaArg, VbaTemplate, register
+from mkr.vba.render import module_code, vba_literal
+
+_BAD_SHEET_CHARS = set('\\/?*[]:')
+
+
+def _bad_sheet_name(name: str) -> bool:
+    return (
+        not name
+        or len(name) > 28
+        or bool(_BAD_SHEET_CHARS.intersection(name))
+        or name.strip() != name
+    )
+
+
+def _column_error(value: str) -> str | None:
+    if not re.fullmatch(r"[A-Za-z]{1,3}", value.strip()):
+        return "列请填字母，如 A / AB / Provide a column letter such as A or AB"
+    return None
+
+
+def _yes(values: dict[str, str], key: str, default: str = "yes") -> bool:
+    return str(values.get(key, default)).strip().lower() == "yes"
+
+
+@register("MergeSheets")
+class MergeSheets(VbaTemplate):
+    name = "MergeSheets"
+    level = "simple"
+    popularity = 10
+    zh_title = "合并工作簿里的所有工作表"
+    en_title = "Merge every worksheet into one summary sheet"
+    zh_desc = (
+        "把当前工作簿里所有可见工作表的数据汇总到一张新表；"
+        "可选择是否保留首行表头，以及只合并名字以指定前缀开头的工作表。"
+    )
+    en_desc = (
+        "Copies data from every visible worksheet into one summary sheet. "
+        "You can keep the first header row and optionally limit sheets by a name prefix."
+    )
+    zh_tips = [
+        "汇总表会以数据值粘贴，不复制原表格式。",
+        "目标表已存在时会先清空内容再写入。",
+    ]
+    en_tips = [
+        "Values are pasted; original formatting is not copied.",
+        "If the summary sheet exists, its contents are cleared first.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "target",
+                "汇总表名称",
+                "Summary sheet name",
+                default="汇总",
+                required=True,
+            ),
+            VbaArg(
+                "keep_header",
+                "表头处理",
+                "Header handling",
+                kind="choice",
+                default="yes",
+                choices=[
+                    ("yes", "保留每张表的首行表头", "Keep the first header row"),
+                    ("no", "全部当作数据", "Treat every row as data"),
+                ],
+            ),
+            VbaArg(
+                "prefix",
+                "只合并指定前缀的工作表",
+                "Only merge sheets starting with",
+                zh_hint="留空表示合并全部工作表",
+                en_hint="Leave blank to merge every worksheet",
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        target = str(values.get("target", "")).strip()
+        if _bad_sheet_name(target):
+            return ["汇总表名称不能为空、不能含 \\ / ? * [ ] :，且不超过 28 个字符 / "
+                    "Use a non-empty name without \\ / ? * [ ] : and no more than 28 characters"]
+        return []
+
+    def build(self, **kwargs) -> str:
+        target = str(kwargs.get("target", "")).strip() or "汇总"
+        keep = _yes(kwargs, "keep_header")
+        prefix = str(kwargs.get("prefix", "")).strip()
+        body = rf'''Public Sub Clara_MergeSheets()
+    Dim wb As Workbook
+    Dim ws As Worksheet
+    Dim dst As Worksheet
+    Dim src As Range
+    Dim dataRows As Long
+    Dim dstRow As Long
+    Dim headerFlag As Long
+    Dim keepHeader As Boolean
+    Dim targetName As String
+    Dim prefixText As String
+    Dim isFirst As Boolean
+
+    keepHeader = {keep}
+    If keepHeader Then headerFlag = 1 Else headerFlag = 0
+    targetName = {vba_literal(target)}
+    prefixText = {vba_literal(prefix)}
+
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+    Application.CutCopyMode = False
+
+    Set wb = ThisWorkbook
+    Set dst = Nothing
+    On Error Resume Next
+    Set dst = wb.Worksheets(targetName)
+    On Error GoTo Failed
+    If dst Is Nothing Then
+        Set dst = wb.Worksheets.Add(After:=wb.Worksheets(wb.Worksheets.Count))
+        dst.Name = targetName
+    End If
+    dst.Cells.UnMerge
+    dst.Cells.Clear
+    dstRow = 1
+    isFirst = True
+
+    For Each ws In wb.Worksheets
+        If ws.Name <> targetName Then
+            If ws.Visible = xlSheetVisible Then
+                If Len(prefixText) = 0 Or Left$(ws.Name, Len(prefixText)) = prefixText Then
+                    Set src = ws.UsedRange
+                    dataRows = src.Rows.Count
+                    If keepHeader Then
+                        If isFirst Then
+                            src.Rows(1).Copy Destination:=dst.Cells(dstRow, 1)
+                            dstRow = dstRow + 1
+                        End If
+                        dataRows = dataRows - headerFlag
+                    End If
+                    If dataRows > 0 Then
+                        src.Offset(headerFlag, 0).Resize(dataRows, src.Columns.Count).Copy
+                        dst.Cells(dstRow, 1).PasteSpecial Paste:=xlPasteValues
+                        dstRow = dstRow + dataRows
+                    End If
+                    isFirst = False
+                End If
+            End If
+        End If
+    Next ws
+
+    Application.CutCopyMode = False
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Exit Sub
+
+Failed:
+    Dim message As String
+    message = Err.Description
+    Application.CutCopyMode = False
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Err.Raise vbObjectError + 513, "Clara_MergeSheets", message
+End Sub'''
+        return module_code(
+            subtitle_zh=f"把所有工作表汇总到「{target}」",
+            subtitle_en=f"Merge all worksheets into {target}",
+            procedure="Clara_MergeSheets",
+            body=body,
+        )
+
+
+@register("SplitByColumn")
+class SplitByColumn(VbaTemplate):
+    name = "SplitByColumn"
+    level = "simple"
+    popularity = 20
+    zh_title = "按一列拆分成多个工作表"
+    en_title = "Split one sheet into worksheets by a column"
+    zh_desc = (
+        "读取指定工作表的数据，按某一列的不同取值分到多个新工作表。"
+        "工作表名会自动清理 Excel 不允许的字符，并避免重名。"
+    )
+    en_desc = (
+        "Reads one sheet and copies each group of rows into its own new worksheet. "
+        "Sheet names are cleaned of illegal characters and de-duplicated."
+    )
+    zh_tips = [
+        "数据量大时会创建较多工作表，请先确认拆分列的取值数量。",
+        "重复执行会追加新工作表；需要重跑时请先删除旧的分表。",
+    ]
+    en_tips = [
+        "Many distinct values create many sheets — check the split column first.",
+        "Re-running adds new sheets; delete old output sheets before a clean rerun.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "sheet",
+                "源工作表名称",
+                "Source worksheet",
+                zh_hint="留空表示当前活动工作表",
+                en_hint="Leave blank to use the active worksheet",
+            ),
+            VbaArg(
+                "column",
+                "拆分依据列",
+                "Split by column",
+                default="A",
+                required=True,
+                zh_hint="填列字母，如 A、B、AB",
+                en_hint="Use a column letter such as A, B, or AB",
+            ),
+            VbaArg(
+                "keep_header",
+                "表头处理",
+                "Header handling",
+                kind="choice",
+                default="yes",
+                choices=[
+                    ("yes", "每个新表都复制首行表头", "Copy the first header row into each sheet"),
+                    ("no", "不复制表头", "Do not copy a header row"),
+                ],
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        column = str(values.get("column", "")).strip()
+        column_error = _column_error(column)
+        if column_error:
+            errors.append(column_error)
+        sheet = str(values.get("sheet", "")).strip()
+        if sheet and not re.fullmatch(r"[^\\/?*\[\]:]{1,31}", sheet):
+            errors.append("工作表名称不合法 / Invalid worksheet name")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        sheet = str(kwargs.get("sheet", "")).strip()
+        column = str(kwargs.get("column", "")).strip().upper() or "A"
+        keep = _yes(kwargs, "keep_header")
+        body = rf'''Public Sub Clara_SplitByColumn()
+    Dim wb As Workbook
+    Dim src As Worksheet
+    Dim dst As Worksheet
+    Dim data As Variant
+    Dim dict As Object
+    Dim key As Variant
+    Dim keyText As String
+    Dim keyCol As Long
+    Dim firstRow As Long
+    Dim i As Long
+    Dim c As Long
+    Dim rowList As Collection
+    Dim rowIndex As Variant
+    Dim outData As Variant
+    Dim outRow As Long
+    Dim r As Long
+    Dim keepHeader As Boolean
+    Dim sourceName As String
+    Dim colLetter As String
+    Dim baseName As String
+    Dim sheetName As String
+    Dim dup As Long
+
+    sourceName = {vba_literal(sheet)}
+    colLetter = {vba_literal(column)}
+    keepHeader = {keep}
+
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+
+    Set wb = ThisWorkbook
+    If Len(sourceName) = 0 Then
+        Set src = wb.ActiveSheet
+    Else
+        Set src = wb.Worksheets(sourceName)
+    End If
+    If src.UsedRange.Cells.Count < 2 Then
+        Err.Raise vbObjectError + 520, "Clara_SplitByColumn", "No data on " & src.Name
+    End If
+    data = src.UsedRange.Value2
+    If Not IsArray(data) Then
+        Err.Raise vbObjectError + 521, "Clara_SplitByColumn", "No data rows on " & src.Name
+    End If
+    keyCol = src.Worksheet.Range(colLetter & "1").Column - src.UsedRange.Column + 1
+    If keyCol < 1 Or keyCol > UBound(data, 2) Then
+        Err.Raise vbObjectError + 522, "Clara_SplitByColumn", "Column " & colLetter & " is outside the used range"
+    End If
+
+    Set dict = CreateObject("Scripting.Dictionary")
+    firstRow = 2
+    If Not keepHeader Then firstRow = 1
+    If UBound(data, 1) < firstRow Then
+        Err.Raise vbObjectError + 523, "Clara_SplitByColumn", "No data rows after the header"
+    End If
+    For i = firstRow To UBound(data, 1)
+        keyText = Trim$(CStr(data(i, keyCol)))
+        If Len(keyText) = 0 Then keyText = "(空白)"
+        If Not dict.Exists(keyText) Then
+            Set rowList = New Collection
+            dict.Add keyText, rowList
+        End If
+        dict(keyText).Add i
+    Next i
+
+    For Each key In dict.Keys
+        baseName = Clara_SafeSheetName(CStr(key))
+        sheetName = baseName
+        dup = 1
+        Do While Clara_SheetExists(wb, sheetName)
+            dup = dup + 1
+            sheetName = Left$(baseName, 27) & "_" & CStr(dup)
+        Loop
+        Set dst = wb.Worksheets.Add(After:=wb.Worksheets(wb.Worksheets.Count))
+        dst.Name = sheetName
+        outRow = 1
+        If keepHeader Then
+            For c = 1 To UBound(data, 2)
+                dst.Cells(1, c).Value = data(1, c)
+            Next c
+            outRow = 2
+        End If
+        Set rowList = dict(key)
+        ReDim outData(1 To rowList.Count, 1 To UBound(data, 2))
+        r = 1
+        For Each rowIndex In rowList
+            For c = 1 To UBound(data, 2)
+                outData(r, c) = data(CLng(rowIndex), c)
+            Next c
+            r = r + 1
+        Next rowIndex
+        dst.Range(dst.Cells(outRow, 1), dst.Cells(outRow + rowList.Count - 1, UBound(data, 2))).Value = outData
+    Next key
+
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Exit Sub
+
+Failed:
+    Dim message As String
+    message = Err.Description
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Err.Raise vbObjectError + 524, "Clara_SplitByColumn", message
+End Sub
+
+Private Function Clara_SheetExists(ByVal wb As Workbook, ByVal name As String) As Boolean
+    Dim ws As Worksheet
+    On Error Resume Next
+    Set ws = wb.Worksheets(name)
+    On Error GoTo 0
+    Clara_SheetExists = Not ws Is Nothing
+End Function
+
+Private Function Clara_SafeSheetName(ByVal value As String) As String
+    Dim bad As Variant
+    Dim i As Long
+    bad = Array("\", "/", "?", "*", "[", "]", ":")
+    For i = LBound(bad) To UBound(bad)
+        value = Replace(value, CStr(bad(i)), "_")
+    Next i
+    value = Trim$(value)
+    If Len(value) = 0 Then value = "Sheet"
+    If Len(value) > 28 Then value = Left$(value, 28)
+    Clara_SafeSheetName = value
+End Function'''
+        return module_code(
+            subtitle_zh=f"按 {column} 列拆分工作表",
+            subtitle_en=f"Split a worksheet by column {column}",
+            procedure="Clara_SplitByColumn",
+            body=body,
+        )
+
+
+@register("RenameSheets")
+class RenameSheets(VbaTemplate):
+    name = "RenameSheets"
+    level = "simple"
+    popularity = 30
+    zh_title = "批量重命名工作表"
+    en_title = "Rename worksheets in bulk"
+    zh_desc = "按「前缀 + 分隔符 + 序号」的规则，依次重命名当前工作簿里的可见工作表。"
+    en_desc = (
+        "Renames every visible worksheet using prefix + separator + sequence number, "
+        "and skips names that are already taken."
+    )
+    zh_tips = [
+        "只处理可见工作表，隐藏表保持原名。",
+        "已存在同名工作表时会自动跳到下一个可用序号。",
+    ]
+    en_tips = [
+        "Only visible worksheets are renamed.",
+        "Existing names are skipped by advancing to the next free number.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg("prefix", "名称前缀", "Name prefix", default="报表", required=True),
+            VbaArg("separator", "前缀与序号之间的分隔符", "Separator", default="_"),
+            VbaArg("start", "起始序号", "Start number", default="1", required=True),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        prefix = str(values.get("prefix", "")).strip()
+        if not prefix:
+            errors.append("请填写名称前缀 / Provide a name prefix")
+        elif len(prefix) > 20:
+            errors.append("前缀不超过 20 个字符 / Keep the prefix within 20 characters")
+        start = str(values.get("start", "")).strip()
+        if not re.fullmatch(r"\d{1,4}", start) or int(start) < 1:
+            errors.append("起始序号必须是 1–9999 的整数 / Start number must be an integer from 1 to 9999")
+        separator = str(values.get("separator", ""))
+        sample = f"{prefix}{separator}1"
+        if _BAD_SHEET_CHARS.intersection(sample) or sample.strip() != sample or len(sample) > 31:
+            errors.append(
+                "生成的工作表名不合法（不能含 \\ / ? * [ ] :，不能首尾空格，且不超过 31 字符）/ "
+                "The generated sheet name is invalid"
+            )
+        return errors
+
+    def build(self, **kwargs) -> str:
+        prefix = str(kwargs.get("prefix", "")).strip() or "报表"
+        separator = str(kwargs.get("separator", ""))
+        start = int(str(kwargs.get("start", "1")).strip() or "1")
+        body = rf'''Public Sub Clara_RenameSheets()
+    Dim wb As Workbook
+    Dim ws As Worksheet
+    Dim number As Long
+    Dim newName As String
+    Dim prefixText As String
+    Dim separatorText As String
+
+    prefixText = {vba_literal(prefix)}
+    separatorText = {vba_literal(separator)}
+    number = {start}
+
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+
+    Set wb = ThisWorkbook
+    For Each ws In wb.Worksheets
+        If ws.Visible = xlSheetVisible Then
+            newName = prefixText & separatorText & CStr(number)
+            Do While Clara_SheetExists(wb, newName) And newName <> ws.Name
+                number = number + 1
+                newName = prefixText & separatorText & CStr(number)
+            Loop
+            If newName <> ws.Name Then ws.Name = newName
+            number = number + 1
+        End If
+    Next ws
+
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Exit Sub
+
+Failed:
+    Dim message As String
+    message = Err.Description
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Err.Raise vbObjectError + 530, "Clara_RenameSheets", message
+End Sub
+
+Private Function Clara_SheetExists(ByVal wb As Workbook, ByVal name As String) As Boolean
+    Dim ws As Worksheet
+    On Error Resume Next
+    Set ws = wb.Worksheets(name)
+    On Error GoTo 0
+    Clara_SheetExists = Not ws Is Nothing
+End Function'''
+        return module_code(
+            subtitle_zh=f"按「{prefix}{separator}序号」重命名可见工作表",
+            subtitle_en=f"Rename visible sheets as {prefix}{separator}number",
+            procedure="Clara_RenameSheets",
+            body=body,
+        )
+
+
+@register("DeleteBlankRows")
+class DeleteBlankRows(VbaTemplate):
+    name = "DeleteBlankRows"
+    level = "simple"
+    popularity = 40
+    zh_title = "删除空白行"
+    en_title = "Delete blank rows"
+    zh_desc = (
+        "删除指定工作表中的空白行。留空关键列时只要整行都为空就删除；"
+        "填写关键列时只判断该列是否为空。"
+    )
+    en_desc = (
+        "Deletes blank rows. With no key column, a row must be blank across its whole used range; "
+        "with a key column, only that column is checked."
+    )
+    zh_tips = [
+        "只处理数据区域，不影响区域外的内容。",
+        "删除后无法用宏撤销，执行前请保存工作簿。",
+    ]
+    en_tips = [
+        "Only the used range is inspected.",
+        "Row deletion cannot be undone by the macro — save first.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "sheet",
+                "工作表名称",
+                "Worksheet",
+                zh_hint="留空表示当前活动工作表",
+                en_hint="Leave blank to use the active worksheet",
+            ),
+            VbaArg(
+                "key_column",
+                "判空关键列",
+                "Key column",
+                zh_hint="留空表示整行都为空才删除；填写如 A",
+                en_hint="Leave blank to require the whole row to be blank; otherwise e.g. A",
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        column = str(values.get("key_column", "")).strip()
+        if column:
+            error = _column_error(column)
+            if error:
+                errors.append(error)
+        sheet = str(values.get("sheet", "")).strip()
+        if sheet and _bad_sheet_name(sheet):
+            errors.append("工作表名称不合法 / Invalid worksheet name")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        sheet = str(kwargs.get("sheet", "")).strip()
+        key_column = str(kwargs.get("key_column", "")).strip().upper()
+        body = rf'''Public Sub Clara_DeleteBlankRows()
+    Dim wb As Workbook
+    Dim ws As Worksheet
+    Dim lastRow As Long
+    Dim lastCol As Long
+    Dim keyCol As Long
+    Dim r As Long
+    Dim c As Long
+    Dim blankRow As Boolean
+    Dim delRange As Range
+    Dim sheetName As String
+    Dim keyLetter As String
+
+    sheetName = {vba_literal(sheet)}
+    keyLetter = {vba_literal(key_column)}
+
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+
+    Set wb = ThisWorkbook
+    If Len(sheetName) = 0 Then
+        Set ws = wb.ActiveSheet
+    Else
+        Set ws = wb.Worksheets(sheetName)
+    End If
+    If ws.UsedRange.Cells.Count < 1 Then GoTo Done
+    lastRow = ws.UsedRange.Row + ws.UsedRange.Rows.Count - 1
+    lastCol = ws.UsedRange.Column + ws.UsedRange.Columns.Count - 1
+    If Len(keyLetter) > 0 Then
+        keyCol = ws.Range(keyLetter & "1").Column
+    Else
+        keyCol = 0
+    End If
+
+    For r = lastRow To 1 Step -1
+        blankRow = True
+        If keyCol > 0 Then
+            If IsError(ws.Cells(r, keyCol).Value) Then
+                blankRow = False
+            ElseIf Len(Trim$(CStr(ws.Cells(r, keyCol).Value))) > 0 Then
+                blankRow = False
+            End If
+        Else
+            For c = 1 To lastCol
+                If IsError(ws.Cells(r, c).Value) Then
+                    blankRow = False
+                    Exit For
+                ElseIf Len(Trim$(CStr(ws.Cells(r, c).Value))) > 0 Then
+                    blankRow = False
+                    Exit For
+                End If
+            Next c
+        End If
+        If blankRow Then
+            If delRange Is Nothing Then
+                Set delRange = ws.Rows(r)
+            Else
+                Set delRange = Union(delRange, ws.Rows(r))
+            End If
+        End If
+    Next r
+    If Not delRange Is Nothing Then delRange.EntireRow.Delete
+
+Done:
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Exit Sub
+
+Failed:
+    Dim message As String
+    message = Err.Description
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Err.Raise vbObjectError + 540, "Clara_DeleteBlankRows", message
+End Sub'''
+        return module_code(
+            subtitle_zh="删除空白行",
+            subtitle_en="Delete blank rows",
+            procedure="Clara_DeleteBlankRows",
+            body=body,
+        )
+
+
+@register("ReplaceInRange")
+class ReplaceInRange(VbaTemplate):
+    name = "ReplaceInRange"
+    level = "simple"
+    popularity = 50
+    zh_title = "在指定区域批量查找替换"
+    en_title = "Find and replace inside a range"
+    zh_desc = (
+        "只在一个工作表或一个区域内做查找替换，不会改动其他工作表。"
+        "可控制是否区分大小写、是否要求整格相同。"
+    )
+    en_desc = (
+        "Replaces text only inside the chosen sheet or range. "
+        "Case sensitivity and whole-cell matching are optional."
+    )
+    zh_tips = [
+        "查找内容不为空；替换内容可以为空，表示删除找到的文字。",
+        "Excel 的替换会把 * 和 ? 当作通配符，需要字面匹配时请避开这两个字符。",
+    ]
+    en_tips = [
+        "The find text must not be empty; the replacement may be empty to delete matches.",
+        "Excel treats * and ? as wildcards — avoid them when a literal match is needed.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "sheet",
+                "工作表名称",
+                "Worksheet",
+                zh_hint="留空表示当前活动工作表",
+                en_hint="Leave blank to use the active worksheet",
+            ),
+            VbaArg(
+                "range",
+                "限定区域",
+                "Range",
+                zh_hint="如 A1:D200；留空表示整张已用区域",
+                en_hint="e.g. A1:D200; leave blank for the whole used range",
+            ),
+            VbaArg("find", "查找内容", "Find", required=True),
+            VbaArg("replace", "替换为", "Replace with"),
+            VbaArg(
+                "match_case",
+                "区分大小写",
+                "Match case",
+                kind="choice",
+                default="no",
+                choices=[("yes", "区分大小写", "Case sensitive"), ("no", "不区分", "Ignore case")],
+            ),
+            VbaArg(
+                "whole_cell",
+                "匹配方式",
+                "Matching",
+                kind="choice",
+                default="no",
+                choices=[
+                    ("no", "包含即可替换", "Replace partial matches"),
+                    ("yes", "整格完全相同才替换", "Replace whole-cell matches only"),
+                ],
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        find = str(values.get("find", ""))
+        if not find:
+            errors.append("查找内容不能为空 / Find text must not be empty")
+        address = str(values.get("range", "")).strip()
+        if address and not re.fullmatch(r"[A-Za-z$]{1,3}\d+(?::[A-Za-z$]{1,3}\d+)?", address):
+            errors.append("区域请写成 A1 或 A1:D200 / Use A1 or A1:D200")
+        sheet = str(values.get("sheet", "")).strip()
+        if sheet and _bad_sheet_name(sheet):
+            errors.append("工作表名称不合法 / Invalid worksheet name")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        sheet = str(kwargs.get("sheet", "")).strip()
+        address = str(kwargs.get("range", "")).strip().upper()
+        find = str(kwargs.get("find", ""))
+        replace = str(kwargs.get("replace", ""))
+        match_case = _yes(kwargs, "match_case", "no")
+        whole_cell = _yes(kwargs, "whole_cell", "no")
+        body = rf'''Public Sub Clara_ReplaceInRange()
+    Dim wb As Workbook
+    Dim ws As Worksheet
+    Dim target As Range
+    Dim sheetName As String
+    Dim address As String
+    Dim findText As String
+    Dim replaceText As String
+    Dim matchCase As Boolean
+    Dim wholeCell As Boolean
+
+    sheetName = {vba_literal(sheet)}
+    address = {vba_literal(address)}
+    findText = {vba_literal(find)}
+    replaceText = {vba_literal(replace)}
+    matchCase = {match_case}
+    wholeCell = {whole_cell}
+
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+
+    Set wb = ThisWorkbook
+    If Len(sheetName) = 0 Then
+        Set ws = wb.ActiveSheet
+    Else
+        Set ws = wb.Worksheets(sheetName)
+    End If
+    If Len(findText) = 0 Then
+        Err.Raise vbObjectError + 550, "Clara_ReplaceInRange", "Find text must not be empty"
+    End If
+    If Len(address) = 0 Then
+        Set target = ws.UsedRange
+    Else
+        Set target = ws.Range(address)
+    End If
+
+    If wholeCell Then
+        target.Replace What:=findText, Replacement:=replaceText, LookAt:=xlWhole, _
+            MatchCase:=matchCase, SearchOrder:=xlByRows
+    Else
+        target.Replace What:=findText, Replacement:=replaceText, LookAt:=xlPart, _
+            MatchCase:=matchCase, SearchOrder:=xlByRows
+    End If
+
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Exit Sub
+
+Failed:
+    Dim message As String
+    message = Err.Description
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Err.Raise vbObjectError + 551, "Clara_ReplaceInRange", message
+End Sub'''
+        return module_code(
+            subtitle_zh=f"在 {address or '已用区域'} 中替换文本",
+            subtitle_en=f"Replace text in {address or 'the used range'}",
+            procedure="Clara_ReplaceInRange",
+            body=body,
+        )
+
+
+@register("ExportPdf")
+class ExportPdf(VbaTemplate):
+    name = "ExportPdf"
+    level = "simple"
+    popularity = 60
+    zh_title = "导出当前工作簿为 PDF"
+    en_title = "Export the workbook as PDF"
+    zh_desc = (
+        "按工作表逐个导出 PDF，或整本导出为一个 PDF。"
+        "默认输出到工作簿同目录的 PDF 文件夹；隐藏工作表不会导出。"
+    )
+    en_desc = (
+        "Exports one PDF per visible worksheet, or the whole workbook as a single PDF. "
+        "Files go to a PDF folder beside the workbook."
+    )
+    zh_tips = [
+        "工作簿必须先保存，否则没有可用的导出目录。",
+        "PDF 的外观取决于页面设置和打印区域。",
+    ]
+    en_tips = [
+        "The workbook must be saved first so an output folder exists.",
+        "Page setup and print areas decide what each PDF page looks like.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "separate",
+                "导出方式",
+                "Export mode",
+                kind="choice",
+                default="yes",
+                choices=[
+                    ("yes", "每张工作表一个 PDF", "One PDF per worksheet"),
+                    ("no", "整个工作簿一个 PDF", "One PDF for the whole workbook"),
+                ],
+            ),
+            VbaArg(
+                "folder",
+                "输出文件夹",
+                "Output folder",
+                zh_hint="留空表示工作簿目录下的 PDF 文件夹",
+                en_hint="Leave blank for a PDF folder beside the workbook",
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        folder = str(values.get("folder", "")).strip()
+        if folder and any(ch in folder for ch in '<>"|?*'):
+            return ["输出路径含非法字符 / The output path contains invalid characters"]
+        return []
+
+    def build(self, **kwargs) -> str:
+        separate = _yes(kwargs, "separate")
+        folder = str(kwargs.get("folder", "")).strip()
+        body = rf'''Public Sub Clara_ExportPdf()
+    Dim wb As Workbook
+    Dim ws As Worksheet
+    Dim outDir As String
+    Dim baseName As String
+    Dim onePerSheet As Boolean
+    Dim dotAt As Long
+
+    onePerSheet = {separate}
+    outDir = {vba_literal(folder)}
+
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+
+    Set wb = ThisWorkbook
+    If Len(wb.Path) = 0 Then
+        Err.Raise vbObjectError + 560, "Clara_ExportPdf", "Save the workbook before exporting"
+    End If
+    If Len(outDir) = 0 Then outDir = wb.Path & "\PDF"
+    If Right$(outDir, 1) = "\" Then outDir = Left$(outDir, Len(outDir) - 1)
+    If Dir(outDir, vbDirectory) = "" Then MkDir outDir
+
+    baseName = wb.Name
+    dotAt = InStrRev(baseName, ".")
+    If dotAt > 0 Then baseName = Left$(baseName, dotAt - 1)
+    baseName = Clara_SafeFileName(baseName)
+
+    If onePerSheet Then
+        For Each ws In wb.Worksheets
+            If ws.Visible = xlSheetVisible Then
+                ws.ExportAsFixedFormat Type:=xlTypePDF, _
+                    Filename:=outDir & "\" & baseName & "_" & Clara_SafeFileName(ws.Name) & ".pdf", _
+                    Quality:=xlQualityStandard
+            End If
+        Next ws
+    Else
+        wb.ExportAsFixedFormat Type:=xlTypePDF, _
+            Filename:=outDir & "\" & baseName & ".pdf", _
+            Quality:=xlQualityStandard
+    End If
+
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Exit Sub
+
+Failed:
+    Dim message As String
+    message = Err.Description
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Err.Raise vbObjectError + 561, "Clara_ExportPdf", message
+End Sub
+
+Private Function Clara_SafeFileName(ByVal value As String) As String
+    Dim bad As Variant
+    Dim i As Long
+    bad = Array("\", "/", ":", "*", "?", """", "<", ">", "|")
+    For i = LBound(bad) To UBound(bad)
+        value = Replace(value, CStr(bad(i)), "_")
+    Next i
+    value = Trim$(value)
+    If Len(value) = 0 Then value = "Sheet"
+    Clara_SafeFileName = value
+End Function'''
+        return module_code(
+            subtitle_zh="把工作簿导出为 PDF",
+            subtitle_en="Export the workbook to PDF",
+            procedure="Clara_ExportPdf",
+            body=body,
+        )

@@ -1,0 +1,23 @@
+"""Bridge guards that must reject bad input without touching Excel."""
+
+from mkr.excel_bridge import ExcelComBridge
+
+
+def test_invalid_module_names_are_rejected_before_com():
+    bridge = ExcelComBridge()
+
+    bad_name = bridge.insert_vba_module("Bad Name", "Option Explicit")
+    no_prefix = bridge.insert_vba_module("Other_Module", "Option Explicit")
+    assert bad_name["error"] == "invalid_module_name"
+    assert no_prefix["error"] == "invalid_module_name"
+    assert bridge.insert_vba_module("Clara_Test", "")["error"] == "empty_code"
+    assert bridge.run_vba_macro("MergeSheets")["error"] == "invalid_module_name"
+    assert bridge.trial_run_vba_module("Bad", "Option Explicit")["error"] == "invalid_module_name"
+
+
+def test_vba_status_reports_disconnected_instead_of_spawning():
+    bridge = ExcelComBridge()
+
+    result = bridge.vba_status()
+
+    assert result["ok"] is False

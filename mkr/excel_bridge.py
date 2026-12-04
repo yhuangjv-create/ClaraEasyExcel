@@ -32,6 +32,10 @@ CoInitialize / CoUninitialize:
 from __future__ import annotations
 
 import ctypes
+import os
+import re
+import shutil
+import tempfile
 import time
 from typing import Any
 
@@ -825,8 +829,206 @@ class ExcelComBridge:
 
         return self._with_protection(_work)
 
+    # ---------- VBA project ----------
+    def vba_status(self) -> dict:
+        """Check the live workbook before offering VBA insertion.
+
+        Returns `vbom_disabled` when the Trust Center setting is off, and
+        `macro_workbook_required` when the file cannot store a module.
+        """
+
+        def _work() -> dict:
+            wb = self._excel.ActiveWorkbook
+            if wb is None:
+                return {"ok": False, "error": "no_workbook"}
+            try:
+                _ = wb.VBProject.Name
+            except Exception as exc:
+                return {"ok": False, "error": "vbom_disabled", "detail": str(exc)}
+            try:
+                file_format = int(wb.FileFormat)
+            except Exception:
+                file_format = 0
+            try:
+                path = str(wb.Path or "")
+            except Exception:
+                path = ""
+            return {
+                "ok": True,
+                "data": {
+                    "workbook": str(wb.Name),
+                    "path": path,
+                    "file_format": file_format,
+                    "saved": bool(path),
+                    "macro_enabled": file_format in _VBA_MACRO_FORMATS,
+                },
+            }
+
+        return self._with_protection(_work)
+
+    def insert_vba_module(self, module_name: str, code: str) -> dict:
+        """Create or replace one Clara_ module, exporting the old text first."""
+        if not _VBA_MODULE_NAME.fullmatch(str(module_name or "")):
+            return {"ok": False, "error": "invalid_module_name"}
+        if not str(code or "").strip():
+            return {"ok": False, "error": "empty_code"}
+
+        def _work() -> dict:
+            wb = self._excel.ActiveWorkbook
+            if wb is None:
+                return {"ok": False, "error": "no_workbook"}
+            try:
+                file_format = int(wb.FileFormat)
+            except Exception:
+                file_format = 0
+            if file_format not in _VBA_MACRO_FORMATS:
+                return {"ok": False, "error": "macro_workbook_required"}
+            try:
+                action, backup = _vba_insert_raw(wb, module_name, code)
+            except Exception as exc:
+                return {"ok": False, "error": "insert_failed", "detail": str(exc)}
+            return {
+                "ok": True,
+                "data": {
+                    "module": module_name,
+                    "action": action,
+                    "backup": backup,
+                },
+            }
+
+        return self._with_protection(_work)
+
+    def run_vba_macro(self, module_name: str) -> dict:
+        """Run a macro only after the UI has asked the user for confirmation."""
+        if not _VBA_MODULE_NAME.fullmatch(str(module_name or "")):
+            return {"ok": False, "error": "invalid_module_name"}
+
+        def _work() -> dict:
+            self._excel.Run(module_name)
+            return {"ok": True, "data": module_name}
+
+        return self._with_protection(_work)
+
+    def trial_run_vba_module(self, module_name: str, code: str) -> dict:
+        """Insert and run the macro in an isolated copy of the saved workbook.
+
+        The user's open workbook is never touched.  The copy is promoted to
+        .xlsm when needed, macros are enabled only for this private Excel
+        instance, and the temporary folder is always removed.
+        """
+        if win32com is None or pythoncom is None:
+            return {"ok": False, "error": "pywin32 not installed"}
+        if not _VBA_MODULE_NAME.fullmatch(str(module_name or "")):
+            return {"ok": False, "error": "invalid_module_name"}
+        if not str(code or "").strip():
+            return {"ok": False, "error": "empty_code"}
+        if not self.is_connected():
+            return {"ok": False, "error": "excel_not_connected"}
+
+        info = self._with_protection(lambda: _trial_source_info(self._excel))
+        if not info.get("ok"):
+            return info
+        source = info["data"]["full_name"]
+        if not source or not os.path.isfile(source):
+            return {"ok": False, "error": "save_workbook_first"}
+
+        temp_dir = tempfile.mkdtemp(prefix="clara_vba_trial_")
+        app = None
+        workbook = None
+        try:
+            copy_path = os.path.join(temp_dir, os.path.basename(source))
+            shutil.copy2(source, copy_path)
+            app = win32com.client.DispatchEx("Excel.Application")
+            app.Visible = False
+            app.DisplayAlerts = False
+            app.EnableEvents = False
+            app.AskToUpdateLinks = False
+            app.AutomationSecurity = 1  # msoAutomationSecurityLow, private instance only
+            workbook = app.Workbooks.Open(copy_path)
+            if int(workbook.FileFormat) not in _VBA_MACRO_FORMATS:
+                macro_path = os.path.splitext(copy_path)[0] + ".xlsm"
+                workbook.SaveAs(macro_path, FileFormat=52)
+                workbook.Close(SaveChanges=False)
+                workbook = app.Workbooks.Open(macro_path)
+            _vba_insert_raw(workbook, module_name, code)
+            started = time.time()
+            app.Run(module_name)
+            elapsed = round(time.time() - started, 2)
+            workbook.Close(SaveChanges=False)
+            workbook = None
+            return {"ok": True, "data": {"elapsed": elapsed, "module": module_name}}
+        except Exception as exc:
+            return {"ok": False, "error": "trial_failed", "detail": str(exc)}
+        finally:
+            if workbook is not None:
+                try:
+                    workbook.Close(SaveChanges=False)
+                except Exception:
+                    pass
+            if app is not None:
+                try:
+                    app.Quit()
+                except Exception:
+                    pass
+            shutil.rmtree(temp_dir, ignore_errors=True)
+
 
 # ---------- module-level helpers ----------
+# xlExcel12 (.xlsb), xlOpenXMLWorkbookMacroEnabled (.xlsm), xlExcel8 (.xls)
+_VBA_MACRO_FORMATS = (50, 52, 56)
+_VBA_MODULE_NAME = re.compile(r"^Clara_[A-Za-z0-9_]{1,40}$")
+
+
+def _trial_source_info(excel) -> dict:
+    """Full path of the workbook the trial copy must come from."""
+    workbook = excel.ActiveWorkbook
+    if workbook is None:
+        return {"ok": False, "error": "no_workbook"}
+    try:
+        _ = workbook.VBProject.Name
+    except Exception as exc:
+        return {"ok": False, "error": "vbom_disabled", "detail": str(exc)}
+    try:
+        full_name = str(workbook.FullName or "")
+    except Exception:
+        full_name = ""
+    return {"ok": True, "data": {"full_name": full_name}}
+
+
+def _vba_export_component(component, module_name: str) -> str:
+    """Export a module to a timestamped .bas backup before replacing it."""
+    folder = os.path.join(tempfile.gettempdir(), "ClaraEasyExcel", "vba_backup")
+    os.makedirs(folder, exist_ok=True)
+    stamp = time.strftime("%Y%m%d_%H%M%S")
+    path = os.path.join(folder, f"{stamp}_{module_name}.bas")
+    component.Export(path)
+    return path
+
+
+def _vba_insert_raw(workbook, module_name: str, code: str) -> tuple[str, str | None]:
+    """Insert or replace a standard module.  Returns (action, backup path)."""
+    project = workbook.VBProject
+    existing = None
+    for component in project.VBComponents:
+        if str(component.Name) == module_name:
+            existing = component
+            break
+
+    if existing is not None:
+        backup = _vba_export_component(existing, module_name)
+        module = existing.CodeModule
+        line_count = int(module.CountOfLines)
+        if line_count > 0:
+            module.DeleteLines(1, line_count)
+        module.AddFromString(code)
+        return "replaced", backup
+
+    component = project.VBComponents.Add(1)  # vbext_ct_StdModule
+    component.Name = module_name
+    component.CodeModule.AddFromString(code)
+    return "created", None
+
+
 def _set_general_number_format(cell) -> None:
     """Apply General in the Excel UI language (Chinese rejects "General").
 

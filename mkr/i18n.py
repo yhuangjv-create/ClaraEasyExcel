@@ -96,6 +96,84 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     "diag_conn_ok": {"zh": "Excel 已连接", "en": "Excel connected"},
     "diag_conn_fail": {"zh": "Excel 未运行 — 请先打开 Excel 文件", "en": "Excel not running — please open Excel first"},
 
+    # ---------- VBA ----------
+    "mode_formula": {"zh": "公式", "en": "Formulas"},
+    "mode_vba": {"zh": "VBA 自动化", "en": "VBA automation"},
+    "vba_home_prompt": {
+        "zh": "想用宏自动完成什么？（例如：合并、拆分、重命名、导出 PDF）",
+        "en": "What should a macro automate? (e.g. merge, split, rename, export PDF)",
+    },
+    "vba_home_placeholder": {
+        "zh": "搜索 VBA 模板",
+        "en": "Search VBA templates",
+    },
+    "vba_all": {"zh": "全部 VBA 模板", "en": "All VBA templates"},
+    "vba_recommend": {"zh": "推荐宏", "en": "Recommended macros"},
+    "vba_no_match": {
+        "zh": "没匹配到模板，试试：合并 / 拆分 / 重命名 / 删除空行 / 替换 / PDF",
+        "en": "No match. Try: merge, split, rename, blank rows, replace, PDF",
+    },
+    "vba_level_simple": {"zh": "简单", "en": "Simple"},
+    "vba_level_intermediate": {"zh": "中级", "en": "Intermediate"},
+    "vba_level_advanced": {"zh": "高级", "en": "Advanced"},
+    "vba_setup_hint": {
+        "zh": "填好后生成代码，先看静态检查结果，再决定是否插入。",
+        "en": "Generate the code, review the static checks, then decide whether to insert.",
+    },
+    "vba_generate": {"zh": "生成代码 →", "en": "Generate code →"},
+    "vba_cancel": {"zh": "取消", "en": "Cancel"},
+    "vba_back_edit": {"zh": "← 返回修改", "en": "← Edit"},
+    "vba_home": {"zh": "首页", "en": "Home"},
+    "vba_insert": {"zh": "插入到 Excel", "en": "Insert into Excel"},
+    "vba_trial": {"zh": "试运行（副本）", "en": "Trial run (copy)"},
+    "vba_copy": {"zh": "复制代码", "en": "Copy code"},
+    "vba_module": {"zh": "模块名", "en": "Module"},
+    "vba_code": {"zh": "生成的代码", "en": "Generated code"},
+    "vba_tips": {"zh": "使用提示", "en": "Tips"},
+    "vba_check_errors": {"zh": "阻止项", "en": "Blockers"},
+    "vba_check_warnings": {"zh": "提示", "en": "Warnings"},
+    "vba_checks_ok": {"zh": "✓ 静态检查通过", "en": "✓ Static checks passed"},
+    "vba_status_ready": {
+        "zh": "Excel 已连接，可插入模块",
+        "en": "Excel connected — ready to insert",
+    },
+    "vba_status_none": {"zh": "Excel 未连接", "en": "Excel is not connected"},
+    "vba_vbom_off": {
+        "zh": "未开启“信任对 VBA 工程对象模型的访问”。请到 文件 → 选项 → 信任中心 → 宏设置 中勾选后重试。",
+        "en": "Trust access to the VBA project object model is off. "
+              "Enable it in File → Options → Trust Center → Macro Settings.",
+    },
+    "vba_xlsm_required": {
+        "zh": "当前工作簿不能保存宏，请先另存为 .xlsm。",
+        "en": "This workbook cannot store macros — save it as .xlsm first.",
+    },
+    "vba_saved_required": {
+        "zh": "请先保存工作簿，再使用副本试运行。",
+        "en": "Save the workbook before using the copy-based trial run.",
+    },
+    "vba_no_excel": {"zh": "请先打开 Excel 文件", "en": "Open an Excel workbook first"},
+    "vba_blocked": {
+        "zh": "静态检查未通过，已阻止插入。",
+        "en": "Static checks failed; insertion is blocked.",
+    },
+    "vba_insert_confirm": {
+        "zh": "将把模块 {module} 写入当前工作簿；同名模块会先导出备份。继续吗？",
+        "en": "Module {module} will be written into the workbook; an existing module is backed up first. Continue?",
+    },
+    "vba_inserted": {"zh": "已插入模块", "en": "Module inserted"},
+    "vba_replaced": {"zh": "已替换模块（旧版本已备份）", "en": "Module replaced (old version backed up)"},
+    "vba_insert_failed": {"zh": "插入失败", "en": "Insertion failed"},
+    "vba_trial_running": {
+        "zh": "正在临时副本上试运行，请稍候…",
+        "en": "Running on a temporary copy, please wait…",
+    },
+    "vba_trial_ok": {"zh": "副本试运行通过（用时 {sec} 秒）", "en": "Trial run passed ({sec}s)"},
+    "vba_trial_failed": {"zh": "副本试运行失败", "en": "Trial run failed"},
+    "vba_trial_note": {
+        "zh": "试运行使用磁盘上已保存的副本，不会改动当前工作簿。",
+        "en": "The trial uses the saved copy on disk and never touches the open workbook.",
+    },
+
     # ---------- Generic ----------
     "ok": {"zh": "好的", "en": "OK"},
     "copied": {"zh": "已复制到剪贴板 ✓", "en": "Copied to clipboard ✓"},

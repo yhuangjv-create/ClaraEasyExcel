@@ -42,6 +42,8 @@ from mkr.formulas import probe
 from mkr.formulas.base import ArgStep, FormulaBase, all_formula_names, get_formula
 from mkr.i18n import tr
 from mkr.intent import detect
+from mkr.vba import all_template_names, check_code, get_template
+from mkr.vba_gui import VbaPreviewScreen, VbaSetupScreen
 
 # ---------- theme palette ------------------------------------------------
 # One base colour drives the whole theme: every surface / text colour is
@@ -303,9 +305,11 @@ _rebuild_style()
 # ==========================================================================
 class HomeScreen(QWidget):
     open_wizard = Signal(str)  # formula name
+    open_vba = Signal(str)  # VBA template key
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
+        self._vba_mode = False
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -321,6 +325,19 @@ class HomeScreen(QWidget):
         self.search.setStyleSheet(Style.INPUT)
         self.search.returnPressed.connect(self._on_search)
         v.addWidget(self.search)
+
+        mode_row = QHBoxLayout()
+        mode_row.setSpacing(4)
+        self.btn_mode_formula = QPushButton()
+        self.btn_mode_formula.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_mode_formula.clicked.connect(lambda: self._set_mode(False))
+        mode_row.addWidget(self.btn_mode_formula)
+        self.btn_mode_vba = QPushButton()
+        self.btn_mode_vba.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_mode_vba.clicked.connect(lambda: self._set_mode(True))
+        mode_row.addWidget(self.btn_mode_vba)
+        mode_row.addStretch(1)
+        v.addLayout(mode_row)
 
         self.recom_head = QLabel()
         self.recom_head.setStyleSheet(Style.LABEL)
@@ -340,9 +357,31 @@ class HomeScreen(QWidget):
     def refresh_texts(self) -> None:
         cfg = Config.get()
         lang = cfg.lang
-        self.prompt_label.setText(tr("home_prompt", lang=lang))
-        self.search.setPlaceholderText(tr("home_placeholder", lang=lang))
+        self.prompt_label.setText(
+            tr("vba_home_prompt" if self._vba_mode else "home_prompt", lang=lang)
+        )
+        self.search.setPlaceholderText(
+            tr("vba_home_placeholder" if self._vba_mode else "home_placeholder", lang=lang)
+        )
+        self.btn_mode_formula.setText(tr("mode_formula", lang=lang))
+        self.btn_mode_vba.setText(tr("mode_vba", lang=lang))
+        self._sync_mode_buttons()
         self._render_cards("")  # re-render all cards with current lang
+
+    def _set_mode(self, vba: bool) -> None:
+        if self._vba_mode == vba:
+            return
+        self._vba_mode = vba
+        self.search.clear()
+        self.refresh_texts()
+
+    def _sync_mode_buttons(self) -> None:
+        self.btn_mode_formula.setStyleSheet(
+            Style.BTN if not self._vba_mode else Style.BTN_GHOST
+        )
+        self.btn_mode_vba.setStyleSheet(
+            Style.BTN if self._vba_mode else Style.BTN_GHOST
+        )
 
     # ---------- search & card rendering ----------
     def _on_search(self) -> None:
@@ -353,6 +392,10 @@ class HomeScreen(QWidget):
         cfg = Config.get()
         lang = cfg.lang
         self.list_widget.clear()
+
+        if self._vba_mode:
+            self._render_vba_cards(query, lang)
+            return
 
         if query:
             hits = detect(query)
@@ -377,6 +420,57 @@ class HomeScreen(QWidget):
             if not f:
                 continue
             card = _build_card(f, lang)
+            item = QListWidgetItem()
+            item.setData(Qt.ItemDataRole.UserRole, name)
+            self.list_widget.addItem(item)
+            self.list_widget.setItemWidget(item, card)
+            self._fit_item(item, card)
+
+    def _render_vba_cards(self, query: str, lang: str) -> None:
+        names = all_template_names()
+        if query:
+            needle = query.strip().lower()
+
+            def haystack(name: str) -> str:
+                t = get_template(name)
+                if t is None:
+                    return name.lower()
+                return " ".join(
+                    [
+                        name,
+                        t.zh_title,
+                        t.en_title,
+                        t.zh_desc,
+                        t.en_desc,
+                        *t.zh_tips,
+                        *t.en_tips,
+                    ]
+                ).lower()
+
+            exact = [
+                name
+                for name in names
+                if needle in {name.lower()}
+                or needle == get_template(name).zh_title.lower()
+                or needle == get_template(name).en_title.lower()
+            ]
+            matches = [name for name in names if needle in haystack(name)]
+            names = list(dict.fromkeys([*exact, *matches]))
+            if not names:
+                item = QListWidgetItem(tr("vba_no_match", lang=lang))
+                item.setFlags(Qt.ItemFlag.NoItemFlags)
+                self.list_widget.addItem(item)
+                self.recom_head.setText(tr("vba_recommend", lang=lang))
+                return
+            self.recom_head.setText(tr("vba_recommend", lang=lang))
+        else:
+            self.recom_head.setText(tr("vba_all", lang=lang))
+
+        for name in names:
+            template = get_template(name)
+            if template is None:
+                continue
+            card = _build_vba_card(template, lang)
             item = QListWidgetItem()
             item.setData(Qt.ItemDataRole.UserRole, name)
             self.list_widget.addItem(item)
@@ -429,7 +523,11 @@ class HomeScreen(QWidget):
 
     def _on_card_clicked(self, item: QListWidgetItem) -> None:
         name = item.data(Qt.ItemDataRole.UserRole)
-        if name:
+        if not name:
+            return
+        if self._vba_mode:
+            self.open_vba.emit(name)
+        else:
             self.open_wizard.emit(name)
 
     def apply_style(self) -> None:
@@ -438,6 +536,7 @@ class HomeScreen(QWidget):
         self.search.setStyleSheet(Style.INPUT)
         self.recom_head.setStyleSheet(Style.LABEL)
         self.list_widget.setStyleSheet(Style.LIST)
+        self._sync_mode_buttons()
 
 
 def _build_card(f: FormulaBase, lang: str) -> QWidget:
@@ -484,6 +583,39 @@ def _build_card(f: FormulaBase, lang: str) -> QWidget:
     example.setWordWrap(True)
     example.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
     v.addWidget(example)
+    v.addStretch(1)
+    return card
+
+
+def _build_vba_card(t, lang: str) -> QWidget:
+    card = QWidget()
+    card.setObjectName("formulaCard")
+    card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+    card.setStyleSheet(
+        f"QWidget#formulaCard {{ background: {_BG_CARD}; border-radius: 8px; }}"
+        f"QWidget#formulaCard:hover {{ background: {_ACCENT}; }}"
+    )
+    v = QVBoxLayout(card)
+    v.setContentsMargins(8, 5, 8, 5)
+    v.setSpacing(5)
+    v.addStretch(1)
+
+    title = QLabel(t.zh_title if lang == "zh" else t.en_title)
+    title.setStyleSheet(
+        f"background: transparent; color: {_TEXT}; font-weight: bold; "
+        f"font-size: 12px; padding-bottom: 2px;"
+    )
+    title.setWordWrap(True)
+    title.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+    v.addWidget(title)
+
+    level = tr(f"vba_level_{t.level}", lang=lang)
+    desc_text = t.zh_desc if lang == "zh" else t.en_desc
+    desc = QLabel(f"{level} · {desc_text}")
+    desc.setStyleSheet(f"background: transparent; color: {_TEXT_DIM}; font-size: 11px;")
+    desc.setWordWrap(True)
+    desc.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+    v.addWidget(desc)
     v.addStretch(1)
     return card
 
@@ -1667,19 +1799,34 @@ class SidecarWindow(QWidget):
         self.home = HomeScreen()
         self.wizard = WizardScreen()
         self.preview = PreviewScreen()
-        self.stack.addWidget(self.home)
-        self.stack.addWidget(self.wizard)
-        self.stack.addWidget(self.preview)
+        self.vba_setup = VbaSetupScreen()
+        self.vba_preview = VbaPreviewScreen()
+        for screen in (
+            self.home,
+            self.wizard,
+            self.preview,
+            self.vba_setup,
+            self.vba_preview,
+        ):
+            self.stack.addWidget(screen)
         self.stack.setCurrentWidget(self.home)
 
     def _connect_signals(self) -> None:
         self.home.open_wizard.connect(self._open_wizard)
+        self.home.open_vba.connect(self._open_vba)
         self.wizard.next_ready.connect(self._show_preview)
         self.wizard.cancelled.connect(self._go_home)
         self.preview.go_home.connect(self._go_home)
         self.preview.back_requested.connect(self._back_to_wizard)
         self.preview.write_requested.connect(self._write_to_excel)
         self.preview.copy_requested.connect(self._copy_formula)
+        self.vba_setup.generated.connect(self._show_vba_preview)
+        self.vba_setup.cancelled.connect(self._go_home)
+        self.vba_preview.go_home.connect(self._go_home)
+        self.vba_preview.back_requested.connect(self._back_to_vba_setup)
+        self.vba_preview.insert_requested.connect(self._insert_vba)
+        self.vba_preview.trial_requested.connect(self._trial_vba)
+        self.vba_preview.copy_requested.connect(self._copy_vba)
 
     def _refresh_static_texts(self) -> None:
         cfg = Config.get()
@@ -1692,6 +1839,8 @@ class SidecarWindow(QWidget):
         self.home.refresh_texts()
         self.wizard.refresh_texts()
         self.preview.refresh_texts()
+        self.vba_setup.refresh_texts()
+        self.vba_preview.refresh_texts()
 
     # ---------- geometry ----------
     def _apply_geometry(self) -> None:
@@ -1751,6 +1900,8 @@ class SidecarWindow(QWidget):
         self.home.apply_style()
         self.wizard.apply_style()
         self.preview.apply_style()
+        self.vba_setup.apply_style()
+        self.vba_preview.apply_style()
         self.status.setStyleSheet(Style.STATUS)
         self._refresh_static_texts()  # rebuilds the formula cards in new colours
 
@@ -1806,6 +1957,108 @@ class SidecarWindow(QWidget):
         self.home.search.clear()
         self.home._render_cards("")
         self.stack.setCurrentWidget(self.home)
+
+    # ---------- VBA flow ----------
+    def _open_vba(self, name: str) -> None:
+        self.vba_setup.start(name)
+        self.stack.setCurrentWidget(self.vba_setup)
+
+    def _show_vba_preview(self) -> None:
+        template = self.vba_setup.template
+        if template is None:
+            return
+        code = template.build(**self.vba_setup.values())
+        issues = check_code(code)
+        status = self.bridge.vba_status() if self.bridge.is_connected() else None
+        self.vba_preview.set_content(template, code, issues, status)
+        self.stack.setCurrentWidget(self.vba_preview)
+
+    def _back_to_vba_setup(self) -> None:
+        self.stack.setCurrentWidget(self.vba_setup)
+
+    def _vba_error_text(self, result: dict, lang: str) -> str:
+        error = str(result.get("error", ""))
+        detail = str(result.get("detail") or "")
+        mapping = {
+            "vbom_disabled": "vba_vbom_off",
+            "macro_workbook_required": "vba_xlsm_required",
+            "save_workbook_first": "vba_saved_required",
+            "excel_not_connected": "vba_no_excel",
+            "insert_failed": "vba_insert_failed",
+            "trial_failed": "vba_trial_failed",
+        }
+        key = mapping.get(error)
+        text = tr(key, lang=lang) if key else (error or "Unknown")
+        return f"{text}\n{detail}" if detail else text
+
+    def _insert_vba(self) -> None:
+        cfg = Config.get()
+        lang = cfg.lang
+        if not self.bridge.is_connected():
+            QMessageBox.warning(self, "Error", tr("vba_no_excel", lang=lang))
+            return
+        if self.vba_preview.has_blockers:
+            QMessageBox.warning(self, "Error", tr("vba_blocked", lang=lang))
+            return
+        answer = QMessageBox.question(
+            self,
+            tr("vba_insert", lang=lang),
+            tr(
+                "vba_insert_confirm",
+                lang=lang,
+                module=self.vba_preview.module_name,
+            ),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        result = self.bridge.insert_vba_module(
+            self.vba_preview.module_name, self.vba_preview.code
+        )
+        if result.get("ok"):
+            data = result.get("data") or {}
+            key = "vba_replaced" if data.get("action") == "replaced" else "vba_inserted"
+            message = f"{tr(key, lang=lang)} · {data.get('module', '')}"
+            if data.get("backup"):
+                message += f"\n{data['backup']}"
+            self.vba_preview.show_message(message)
+            self.status.setText(f"{tr(key, lang=lang)} · {data.get('module', '')}")
+        else:
+            text = self._vba_error_text(result, lang)
+            self.vba_preview.show_message(text, warn=True)
+            QMessageBox.warning(self, "Error", text)
+
+    def _trial_vba(self) -> None:
+        cfg = Config.get()
+        lang = cfg.lang
+        if not self.bridge.is_connected():
+            QMessageBox.warning(self, "Error", tr("vba_no_excel", lang=lang))
+            return
+        if self.vba_preview.has_blockers:
+            QMessageBox.warning(self, "Error", tr("vba_blocked", lang=lang))
+            return
+        self.status.setText(tr("vba_trial_running", lang=lang))
+        self.vba_preview.show_message(tr("vba_trial_running", lang=lang))
+        QApplication.processEvents()
+        result = self.bridge.trial_run_vba_module(
+            self.vba_preview.module_name, self.vba_preview.code
+        )
+        if result.get("ok"):
+            seconds = (result.get("data") or {}).get("elapsed", "")
+            text = tr("vba_trial_ok", lang=lang, sec=seconds)
+            self.vba_preview.show_message(text)
+            self.status.setText(text)
+        else:
+            text = self._vba_error_text(result, lang)
+            self.vba_preview.show_message(
+                f"{tr('vba_trial_failed', lang=lang)}\n{text}", warn=True
+            )
+            self.status.setText(tr("vba_trial_failed", lang=lang))
+
+    def _copy_vba(self) -> None:
+        cfg = Config.get()
+        QApplication.clipboard().setText(self.vba_preview.code)
+        self.status.setText(tr("copied", lang=cfg.lang))
 
     # ---------- excel write ----------
     def _write_to_excel(self) -> None:

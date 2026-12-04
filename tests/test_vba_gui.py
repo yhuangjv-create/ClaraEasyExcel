@@ -1,0 +1,157 @@
+"""GUI flow for VBA mode: home cards → setup → preview → insert / trial."""
+
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QMessageBox
+
+from mkr.gui import SidecarWindow
+from mkr.vba import all_template_names
+
+
+class FakeBridge:
+    def __init__(self) -> None:
+        self.insert_calls: list[tuple[str, str]] = []
+        self.trial_calls: list[tuple[str, str]] = []
+        self.connected = True
+        self.status = {
+            "ok": True,
+            "data": {
+                "workbook": "Book1.xlsm",
+                "path": r"C:\tmp",
+                "file_format": 52,
+                "saved": True,
+                "macro_enabled": True,
+            },
+        }
+
+    def is_connected(self) -> bool:
+        return self.connected
+
+    def refresh_binding(self) -> bool:
+        return self.connected
+
+    def workbook_name(self) -> str:
+        return "Book1.xlsm" if self.connected else ""
+
+    def workbook_path(self) -> str:
+        return r"C:\tmp" if self.connected else ""
+
+    def vba_status(self) -> dict:
+        return self.status
+
+    def insert_vba_module(self, module_name: str, code: str) -> dict:
+        self.insert_calls.append((module_name, code))
+        return {"ok": True, "data": {"module": module_name, "action": "created", "backup": None}}
+
+    def trial_run_vba_module(self, module_name: str, code: str) -> dict:
+        self.trial_calls.append((module_name, code))
+        return {"ok": True, "data": {"elapsed": 0.1, "module": module_name}}
+
+
+@pytest.fixture(scope="module")
+def app():
+    instance = QApplication.instance()
+    return instance or QApplication([])
+
+
+def _new_window(app):
+    win = SidecarWindow(FakeBridge())
+    win.resize(340, 460)
+    win.show()
+    for _ in range(4):
+        app.processEvents()
+    return win
+
+
+def test_vba_mode_lists_templates_and_opens_setup(app):
+    win = _new_window(app)
+    win.home._set_mode(True)
+    app.processEvents()
+
+    assert win.home._vba_mode
+    names = [
+        win.home.list_widget.item(i).data(Qt.ItemDataRole.UserRole)
+        for i in range(win.home.list_widget.count())
+    ]
+    assert names == all_template_names()
+
+    win._open_vba("MergeSheets")
+    app.processEvents()
+    assert win.stack.currentWidget() is win.vba_setup
+    assert "合并" in win.vba_setup.title.text()
+    win.close()
+
+
+def test_preview_generates_code_and_inserts_module(app, monkeypatch):
+    win = _new_window(app)
+    win._open_vba("MergeSheets")
+    win.vba_setup._fields["target"].setText("汇总")
+    win._show_vba_preview()
+    app.processEvents()
+
+    assert win.stack.currentWidget() is win.vba_preview
+    assert "Public Sub Clara_MergeSheets()" in win.vba_preview.code
+    assert win.vba_preview.btn_insert.isEnabled()
+
+    monkeypatch.setattr(
+        "mkr.gui.QMessageBox.question",
+        lambda *args, **kwargs: QMessageBox.StandardButton.Yes,
+    )
+    win._insert_vba()
+    app.processEvents()
+
+    module_name, code = win.bridge.insert_calls[0]
+    assert module_name == "Clara_MergeSheets"
+    assert code == win.vba_preview.code
+    assert win.vba_preview._result
+    win.close()
+
+
+def test_trial_run_uses_the_saved_copy(app):
+    win = _new_window(app)
+    win._open_vba("ExportPdf")
+    win._show_vba_preview()
+    win._trial_vba()
+    app.processEvents()
+
+    assert win.bridge.trial_calls
+    assert win.bridge.trial_calls[0][0] == "Clara_ExportPdf"
+    assert win.vba_preview._result
+    win.close()
+
+
+def test_vbom_disabled_disables_insert(app):
+    win = _new_window(app)
+    win.bridge.status = {"ok": False, "error": "vbom_disabled"}
+    win._open_vba("RenameSheets")
+    win._show_vba_preview()
+    app.processEvents()
+
+    text = win.vba_preview.status_label.text()
+    assert not win.vba_preview.btn_insert.isEnabled()
+    assert "信任" in text or "Trust access" in text
+    win.close()
+
+
+def test_xlsx_workbook_requires_macro_format(app):
+    win = _new_window(app)
+    win.bridge.status = {
+        "ok": True,
+        "data": {
+            "workbook": "Book1.xlsx",
+            "path": r"C:\tmp",
+            "file_format": 51,
+            "saved": True,
+            "macro_enabled": False,
+        },
+    }
+    win._open_vba("DeleteBlankRows")
+    win._show_vba_preview()
+
+    assert not win.vba_preview.btn_insert.isEnabled()
+    assert ".xlsm" in win.vba_preview.status_label.text()
+    win.close()
