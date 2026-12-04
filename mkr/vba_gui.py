@@ -192,6 +192,7 @@ class VbaPreviewScreen(QWidget):
     back_requested = Signal()
     go_home = Signal()
     trust_requested = Signal()
+    save_as_requested = Signal()
     recheck_requested = Signal()
 
     def __init__(self, parent=None) -> None:
@@ -239,13 +240,36 @@ class VbaPreviewScreen(QWidget):
         self.btn_trust.clicked.connect(self.trust_requested.emit)
         self.btn_trust.setVisible(False)
         trust_row.addWidget(self.btn_trust)
+        trust_row.addStretch(1)
+        v.addLayout(trust_row)
+
+        # Shown when the workbook is .xlsx: the tool opens Excel's own Save As
+        # dialog so the user only has to pick the folder and confirm.
+        self.save_as_hint = QLabel()
+        self.save_as_hint.setStyleSheet(style.LABEL_TIP)
+        self.save_as_hint.setWordWrap(True)
+        self.save_as_hint.setVisible(False)
+        v.addWidget(self.save_as_hint)
+
+        save_as_row = QHBoxLayout()
+        save_as_row.setSpacing(4)
+        self.btn_save_as = QPushButton()
+        self.btn_save_as.setStyleSheet(style.BTN)
+        self.btn_save_as.clicked.connect(self.save_as_requested.emit)
+        self.btn_save_as.setVisible(False)
+        save_as_row.addWidget(self.btn_save_as)
+        save_as_row.addStretch(1)
+        v.addLayout(save_as_row)
+
+        recheck_row = QHBoxLayout()
+        recheck_row.setSpacing(4)
         self.btn_recheck = QPushButton()
         self.btn_recheck.setStyleSheet(style.BTN_GHOST)
         self.btn_recheck.clicked.connect(self.recheck_requested.emit)
         self.btn_recheck.setVisible(False)
-        trust_row.addWidget(self.btn_recheck)
-        trust_row.addStretch(1)
-        v.addLayout(trust_row)
+        recheck_row.addWidget(self.btn_recheck)
+        recheck_row.addStretch(1)
+        v.addLayout(recheck_row)
 
         code_head = QLabel()
         code_head.setStyleSheet(style.LABEL)
@@ -334,9 +358,15 @@ class VbaPreviewScreen(QWidget):
         self.btn_insert.setText(tr("vba_insert", lang=lang))
         self._code_head.setText(tr("vba_code", lang=lang))
         self.btn_trust.setText(tr("vba_trust_open", lang=lang))
+        self.btn_save_as.setText(tr("vba_save_as", lang=lang))
         self.btn_recheck.setText(tr("vba_trust_recheck", lang=lang))
         self.trust_hint.setText(
             tr("vba_trust_steps", lang=lang) + "\n" + tr("vba_trust_manual", lang=lang)
+        )
+        self.save_as_hint.setText(
+            tr("vba_save_as_steps", lang=lang)
+            + "\n"
+            + tr("vba_save_as_manual", lang=lang)
         )
         if self.template is None:
             return
@@ -377,9 +407,18 @@ class VbaPreviewScreen(QWidget):
             and not self._status.get("ok")
             and self._status.get("error") == "vbom_disabled"
         )
+        # .xlsx cannot store a module; offer the guided Save As flow.
+        need_macro = False
+        if self._status is not None:
+            if self._status.get("ok"):
+                need_macro = not (self._status.get("data") or {}).get("macro_enabled")
+            elif self._status.get("error") == "macro_workbook_required":
+                need_macro = True
         self.trust_hint.setVisible(vbom_off)
         self.btn_trust.setVisible(vbom_off)
-        self.btn_recheck.setVisible(vbom_off)
+        self.save_as_hint.setVisible(need_macro)
+        self.btn_save_as.setVisible(need_macro)
+        self.btn_recheck.setVisible(vbom_off or need_macro)
         enabled = False
         trial_enabled = False
         if self._status is None:
@@ -433,10 +472,12 @@ class VbaPreviewScreen(QWidget):
         self.module_label.setStyleSheet(style.LABEL)
         self.status_label.setStyleSheet(style.LABEL_TIP)
         self.trust_hint.setStyleSheet(style.LABEL_TIP)
+        self.save_as_hint.setStyleSheet(style.LABEL_TIP)
         self.checks.setStyleSheet(style.LABEL_TIP)
         self.result_label.setStyleSheet(style.LABEL_WARN)
         self._tips.setStyleSheet(style.LABEL_TIP)
         self.btn_trust.setStyleSheet(style.BTN)
+        self.btn_save_as.setStyleSheet(style.BTN)
         self.btn_recheck.setStyleSheet(style.BTN_GHOST)
         for button in (
             self.btn_home,

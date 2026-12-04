@@ -1900,6 +1900,7 @@ class SidecarWindow(QWidget):
         self.vba_preview.trial_requested.connect(self._trial_vba)
         self.vba_preview.copy_requested.connect(self._copy_vba)
         self.vba_preview.trust_requested.connect(self._open_vba_trust)
+        self.vba_preview.save_as_requested.connect(self._save_as_macro)
         self.vba_preview.recheck_requested.connect(self._recheck_vba_status)
 
     def _refresh_static_texts(self) -> None:
@@ -2149,6 +2150,18 @@ class SidecarWindow(QWidget):
         else:
             self.vba_preview.show_message(tr("vba_trust_failed", lang=lang), warn=True)
 
+    def _save_as_macro(self) -> None:
+        cfg = Config.get()
+        lang = cfg.lang
+        if not self.bridge.is_connected():
+            self.vba_preview.show_message(tr("vba_no_excel", lang=lang), warn=True)
+            return
+        result = self.bridge.prompt_save_as_macro()
+        if result.get("ok"):
+            self.vba_preview.show_message(tr("vba_save_as_opened", lang=lang))
+        else:
+            self.vba_preview.show_message(tr("vba_save_as_failed", lang=lang), warn=True)
+
     def _recheck_vba_status(self) -> None:
         cfg = Config.get()
         lang = cfg.lang
@@ -2166,8 +2179,8 @@ class SidecarWindow(QWidget):
         elif not data.get("macro_enabled"):
             self.vba_preview.show_message(tr("vba_xlsm_required", lang=lang), warn=True)
         else:
-            self.vba_preview.show_message(tr("vba_trust_enabled", lang=lang))
-            self.status.setText(tr("vba_trust_enabled", lang=lang))
+            self.vba_preview.show_message(tr("vba_ready", lang=lang))
+            self.status.setText(tr("vba_ready", lang=lang))
 
     # ---------- excel write ----------
     def _write_to_excel(self) -> None:

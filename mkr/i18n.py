@@ -162,9 +162,9 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "zh": "没能自动打开设置窗口，请手动操作：文件 → 选项 → 信任中心。",
         "en": "Could not open the settings window; use File → Options → Trust Center.",
     },
-    "vba_trust_enabled": {
-        "zh": "✓ 已检测到 VBA 信任访问，现在可以插入模块了。",
-        "en": "✓ VBA trust detected — insertion is now available.",
+    "vba_ready": {
+        "zh": "✓ 已准备好，现在可以插入模块了。",
+        "en": "✓ Ready — you can insert the module now.",
     },
     "vba_trust_still_off": {
         "zh": "仍未检测到信任访问，请确认已勾选并点「确定」。",
@@ -177,6 +177,27 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     "vba_xlsm_required": {
         "zh": "当前工作簿不能保存宏，请先另存为 .xlsm。",
         "en": "This workbook cannot store macros — save it as .xlsm first.",
+    },
+    "vba_save_as": {"zh": "另存为 .xlsm", "en": "Save as .xlsm"},
+    "vba_save_as_steps": {
+        "zh": "① 在弹出的「另存为」窗口中，保存类型选「Excel 启用宏的工作簿 (*.xlsm)」\n"
+              "② 文件名以 .xlsm 结尾，选好保存位置后点「保存」\n"
+              "③ 回到本窗口点「重新检测」，即可插入模块",
+        "en": "① In the Save As window, choose “Excel Macro-Enabled Workbook (*.xlsm)”\n"
+              "② Keep the .xlsm extension, pick a folder, then click Save\n"
+              "③ Return here and press Recheck to insert the module",
+    },
+    "vba_save_as_manual": {
+        "zh": "如果窗口没有自动出现，请在 Excel 中点击：文件 → 另存为（类型选 .xlsm）。",
+        "en": "If no window appears, use File → Save As in Excel and pick .xlsm.",
+    },
+    "vba_save_as_opened": {
+        "zh": "已打开 Excel 的「另存为」窗口，请按上面 ①–③ 保存为 .xlsm 后点「重新检测」。",
+        "en": "Excel's Save As window is open — follow ①–③, then press Recheck.",
+    },
+    "vba_save_as_failed": {
+        "zh": "没能自动打开「另存为」窗口，请手动操作：文件 → 另存为（类型选 .xlsm）。",
+        "en": "Could not open the Save As window; use File → Save As and pick .xlsm.",
     },
     "vba_saved_required": {
         "zh": "请先保存工作簿，再使用副本试运行。",

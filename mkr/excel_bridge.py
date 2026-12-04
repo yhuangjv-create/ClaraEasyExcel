@@ -960,6 +960,71 @@ class ExcelComBridge:
             return {"ok": True, "data": "dialog_open"}
         return outcome
 
+    def prompt_save_as_macro(self) -> dict:
+        """Open Excel's Save As dialog pre-filled with a .xlsm file name.
+
+        A workbook saved as .xlsx cannot store a VBA module, so the UI offers
+        a guided hop to "Save as .xlsm".  The dialog is modal and blocks the
+        COM caller until the user closes it, hence the worker thread.  Nothing
+        is written until the user confirms in Excel's own dialog.
+        """
+        if not self.is_connected():
+            return {"ok": False, "error": "excel_not_connected"}
+        if win32com is None or pythoncom is None:
+            return {"ok": False, "error": "pywin32_missing"}
+
+        expected = self._hwnd
+        outcome: dict = {}
+
+        def _worker() -> None:
+            try:
+                pythoncom.CoInitialize()
+            except Exception as exc:
+                outcome.update(ok=False, error="cannot_open", detail=str(exc))
+                return
+            try:
+                # Excel rejects COM while a cell is edited or a dialog is open
+                # (RPC_E_CALL_REJECTED), so retry briefly before giving up.
+                for _ in range(6):
+                    try:
+                        app = win32com.client.GetActiveObject("Excel.Application")
+                        # Make sure we drive the same instance the sidecar is
+                        # bound to, not another Excel window on the desktop.
+                        if expected is not None and int(app.Hwnd) != int(expected):
+                            time.sleep(0.4)
+                            continue
+                        workbook = app.ActiveWorkbook
+                        if workbook is None:
+                            outcome.update(ok=False, error="no_workbook")
+                            return
+                        name = str(workbook.Name or "Workbook")
+                        folder = str(workbook.Path or "")
+                        target = os.path.splitext(name)[0] + ".xlsm"
+                        if folder:
+                            target = os.path.join(folder, target)
+                        # xlDialogSaveAs (5), pre-filled with the .xlsm name
+                        # and the macro-enabled file type (52).  Show()
+                        # returns after the user saves or cancels and never
+                        # edits the file itself.
+                        app.Dialogs(5).Show(target, 52)
+                        outcome.update(ok=True, data={"target": target})
+                        return
+                    except Exception:
+                        time.sleep(0.4)
+                outcome.update(ok=False, error="cannot_open")
+            finally:
+                try:
+                    pythoncom.CoUninitialize()
+                except Exception:
+                    pass
+
+        worker = threading.Thread(target=_worker, daemon=True)
+        worker.start()
+        worker.join(6.0)
+        if not outcome:
+            return {"ok": True, "data": "dialog_open"}
+        return outcome
+
     def insert_vba_module(self, module_name: str, code: str) -> dict:
         """Create or replace one Clara_ module, exporting the old text first."""
         if not _VBA_MODULE_NAME.fullmatch(str(module_name or "")):

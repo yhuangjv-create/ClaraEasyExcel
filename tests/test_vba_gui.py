@@ -18,6 +18,8 @@ class FakeBridge:
         self.trial_calls: list[tuple[str, str]] = []
         self.trust_calls = 0
         self.trust_result = {"ok": True, "data": "dialog_open"}
+        self.save_as_calls = 0
+        self.save_as_result = {"ok": True, "data": "dialog_open"}
         self.connected = True
         self.status = {
             "ok": True,
@@ -56,6 +58,10 @@ class FakeBridge:
     def open_vba_trust_center(self) -> dict:
         self.trust_calls += 1
         return self.trust_result
+
+    def prompt_save_as_macro(self) -> dict:
+        self.save_as_calls += 1
+        return self.save_as_result
 
 
 @pytest.fixture(scope="module")
@@ -194,4 +200,31 @@ def test_xlsx_workbook_requires_macro_format(app):
 
     assert not win.vba_preview.btn_insert.isEnabled()
     assert ".xlsm" in win.vba_preview.status_label.text()
+
+    # The guidance offers a one-click hop to Excel's Save As dialog.
+    assert win.vba_preview.btn_save_as.isVisible()
+    assert win.vba_preview.btn_recheck.isVisible()
+    assert not win.vba_preview.btn_trust.isVisible()
+    assert ".xlsm" in win.vba_preview.save_as_hint.text()
+    win.vba_preview.btn_save_as.click()
+    app.processEvents()
+    assert win.bridge.save_as_calls == 1
+    assert "另存为" in win.vba_preview._result
+
+    # After saving as .xlsm and pressing Recheck, insertion is available.
+    win.bridge.status = {
+        "ok": True,
+        "data": {
+            "workbook": "Book1.xlsm",
+            "path": r"C:\tmp",
+            "file_format": 52,
+            "saved": True,
+            "macro_enabled": True,
+        },
+    }
+    win.vba_preview.btn_recheck.click()
+    app.processEvents()
+    assert win.vba_preview.btn_insert.isEnabled()
+    assert not win.vba_preview.btn_save_as.isVisible()
+    assert not win.vba_preview.btn_recheck.isVisible()
     win.close()

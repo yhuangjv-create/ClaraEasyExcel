@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.15.2-blue)
+![Version](https://img.shields.io/badge/version-1.15.3-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -258,7 +258,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.15.2 (2026-12-04)
+### Latest — v1.15.3 (2026-12-04)
+
+- **Guided Save As for `.xlsx` workbooks.** When the live workbook cannot store macros, the preview now offers **Save as .xlsm** plus steps ①–③: it opens Excel's own Save As dialog pre-filled with `<workbook>.xlsm` and the “Excel Macro-Enabled Workbook (*.xlsm)” type, so the user only picks a folder and confirms. If the dialog cannot be opened, the manual File → Save As instructions remain.
+- **Opens the dialog, never saves for you.** The folder and confirmation stay in Excel; pressing Recheck afterwards lifts the insertion block, with a unified “Ready” message. The dialog runs on a worker thread with RPC retries and an instance-HWND check, so a second Excel window is never driven by mistake.
+- **Verified on real Excel 16.0:** the window is titled “另存为”, defaults to `工作簿3.xlsm` with the macro-enabled type, and closing it leaves the original workbook untouched; Ruff and **194 tests** pass (1 extended `.xlsm` guidance case).
+
+### v1.15.2 (2026-12-04)
 
 - **Guided VBOM setup.** The preview now offers **Open Trust Center settings** and **Recheck**: it brings up Excel's Trust Center (`Tools → Macro → Security…`, falling back to `Tools → Options…`) and shows steps ①–③; ticking the box is enough — no regeneration, just Recheck.
 - **No UI freeze.** Opening the dialog runs on a worker thread with RPC retries for busy Excel; pressing Recheck while the dialog is still open shows a hint instead of losing the guidance, and a missing Excel connection is reported clearly.
