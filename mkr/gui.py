@@ -1852,7 +1852,8 @@ class SidecarWindow(QWidget):
             name = target_wb or self.bridge.workbook_name()
             suffix = f" · {name}" if name else ""
             shown = f"{sheet}!{addr}" if sheet else addr
-            self.status.setText(f"✓ {tr('written', lang=lang)} — {shown}{suffix}")
+            message_key = "written_format_fixed" if write_result.get("format_fixed") else "written"
+            self.status.setText(f"{tr(message_key, lang=lang)} — {shown}{suffix}")
             # set_formula may have updated the body — run both pre-check + post-check
             # together so any errors Excel just produced show up next to hints
             self.preview.render_diagnostics(getattr(self.preview, "_wizard_args", None))

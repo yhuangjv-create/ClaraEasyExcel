@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.11.0-blue)
+![版本](https://img.shields.io/badge/version-1.11.1-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -201,7 +201,13 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.11.0（2026-12-04）
+### 最新 — v1.11.1（2026-12-04）
+
+- **所有公式写入前都会探测目标单元格格式。** 若 `NumberFormat` 为文本 `@`，先通过 Excel 自身的本地化设置转成“常规”（中文 Excel 为 `G/通用格式`），再写入公式，避免 `Sheet2!A1` 这类只显示公式原文、不计算的问题；其他数字格式保持不变。
+- **写入后强制重算并验证 `HasFormula`。** 受保护或拒绝公式的目标会返回错误，不再显示虚假的“已写入”；自动修复文本格式时，状态栏会明确提示“已从文本转为常规，公式已写入并计算”。
+- 已通过 ruff、**108 项自动化测试**及**真实中文 Excel 的 4 项检查**：复现文本公式、修复并计算、保留原数字格式、拒绝受保护目标；临时工作簿已不保存关闭。
+
+### v1.11.0（2026-12-04）
 
 - **P2 增加保留语义的旧版 Excel 兼容修复。** 简单单列精确 XLOOKUP 可转换为 INDEX+MATCH；显式未找到值通过 `ISNA` 保留，只接管 `#N/A`，空白占位、非精确匹配、自定义搜索方向和多列返回均不猜改。IFS 可展开为嵌套 IF，无 `TRUE` 兜底时以 `NA()` 保留原来的 `#N/A`。
 - **FIND/SEARCH 与 LEFT/RIGHT/MID 按实际参数位置修复。** 裸查找/截取文本主动补引号，起始位置小于 1 时改为 1，数字文本位置参数去除多余引号；只有读取真实单元格并确认忽略大小写后能够命中，才把 FIND 改为 SEARCH。负字符数只提示用户明确填写，不生成猜测性修复。

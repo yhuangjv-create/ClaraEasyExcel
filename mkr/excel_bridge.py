@@ -811,8 +811,9 @@ class ExcelComBridge:
                 ws = wb.Worksheets(sheet)
             else:
                 ws = wb.ActiveSheet
-            ws.Range(address).Formula = formula
-            return {"ok": True, "data": address}
+            cell = ws.Range(address)
+            format_fixed = _write_formula_to_cell(cell, formula)
+            return {"ok": True, "data": address, "format_fixed": format_fixed}
 
         return self._with_protection(_work)
 
@@ -826,6 +827,53 @@ class ExcelComBridge:
 
 
 # ---------- module-level helpers ----------
+def _set_general_number_format(cell) -> None:
+    """Apply General in the Excel UI language (Chinese rejects "General").
+
+    XlApplicationInternational.xlGeneralFormatName is 26. Dynamic COM exposes
+    International as a zero-based tuple, whereas early binding exposes a call.
+    """
+    try:
+        international = cell.Application.International
+        if isinstance(international, (tuple, list)):
+            general_name = international[25]
+        else:
+            general_name = international(26)
+        cell.NumberFormatLocal = general_name
+    except Exception:
+        cell.NumberFormat = "General"
+
+
+def _write_formula_to_cell(cell, formula: str) -> bool:
+    """Write a calculable formula, repairing Excel's Text format first.
+
+    Assigning Range.Formula while NumberFormat is "@" stores the '=...' text
+    verbatim and HasFormula stays False.  General must be applied BEFORE the
+    formula assignment.  The final HasFormula check prevents a protected or
+    otherwise unwritable target from being reported as a successful write.
+    """
+    original_format = str(cell.NumberFormat or "")
+    format_fixed = original_format.strip() == "@"
+    if format_fixed:
+        _set_general_number_format(cell)
+    try:
+        cell.Formula = formula
+        cell.Calculate()
+        if not bool(cell.HasFormula):
+            raise RuntimeError(
+                "Target cell did not accept a calculable formula; "
+                "choose a writable General-format cell."
+            )
+    except Exception:
+        if format_fixed:
+            try:
+                cell.NumberFormat = original_format
+            except Exception:
+                pass
+        raise
+    return format_fixed
+
+
 def _normalize_value(v):
     """Turn a COM cell value into a plain Python primitive."""
     if v is None:

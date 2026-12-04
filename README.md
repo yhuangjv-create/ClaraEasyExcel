@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.11.0-blue)
+![Version](https://img.shields.io/badge/version-1.11.1-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -205,7 +205,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.11.0 (2026-12-04)
+### Latest — v1.11.1 (2026-12-04)
+
+- **Every formula write now preflights the target cell.** If `NumberFormat` is Text (`@`), the bridge first applies General using Excel's own localized format name (`G/通用格式` in Chinese Excel), then writes the formula. This prevents cases such as `Sheet2!A1` displaying the formula text instead of calculating; non-text numeric formats are preserved.
+- **Writes are recalculated and verified with `HasFormula`.** Protected or otherwise unwritable targets return an error instead of a false success message. When Text format is repaired, the status bar explicitly reports the conversion and successful calculation.
+- Verified with ruff, **108 automated tests**, and **4 checks in real Chinese Excel**: literal-formula reproduction, Text-to-General calculation, numeric-format preservation, and protected-target rejection. The temporary workbook was closed without saving.
+
+### v1.11.0 (2026-12-04)
 
 - **P2 adds semantics-preserving compatibility fixes for older Excel.** Simple single-column exact XLOOKUP converts to INDEX+MATCH. An explicit not-found value is preserved with `ISNA`, handling only `#N/A`; blank placeholders, non-exact matches, custom search directions, and multi-column returns are never guessed. IFS expands to nested IF, with `NA()` preserving the original `#N/A` when there is no `TRUE` catch-all.
 - **FIND/SEARCH and LEFT/RIGHT/MID now repair arguments by position.** Bare search/extraction text is quoted, start positions below 1 become 1, and quoted numeric position arguments are normalized. FIND changes to SEARCH only after live cell values confirm a case-insensitive match. Negative lengths produce an explicit warning, never a guessed character count.

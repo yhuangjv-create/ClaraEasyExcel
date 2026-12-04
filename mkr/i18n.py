@@ -99,7 +99,11 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     # ---------- Generic ----------
     "ok": {"zh": "好的", "en": "OK"},
     "copied": {"zh": "已复制到剪贴板 ✓", "en": "Copied to clipboard ✓"},
-    "written": {"zh": "已写入 ✓", "en": "Written ✓"},
+    "written": {"zh": "已写入并计算 ✓", "en": "Written and calculated ✓"},
+    "written_format_fixed": {
+        "zh": "目标已从文本转为常规，公式已写入并计算 ✓",
+        "en": "Target changed from Text to General; formula written and calculated ✓",
+    },
     "pick_mode_active": {
         "zh": "已进入取数模式（窗口已最小化）：可以先切换工作表，再点击或框选目标区域。"
               "按住左键拖动时不会误确认，松开左键后自动填入并把窗口弹回，无需回来点确认。",
