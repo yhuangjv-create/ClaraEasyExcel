@@ -145,6 +145,7 @@ class FormulaBase:
             "COUNTIF",
             "COUNTIFS",
             "AVERAGEIF",
+            "IFS",
             "FIND",
             "SEARCH",
             "LEFT",

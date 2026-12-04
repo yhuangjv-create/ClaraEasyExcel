@@ -64,14 +64,15 @@ class CountIf(FormulaBase):
         return f"COUNTIF({_auto_abs(r)}, {c})"
 
     def suggest(self, formula: str, *, bridge=None, **kwargs) -> list[Suggestion]:
-        tips = super().suggest(formula, bridge=bridge, **kwargs)
         pairs = [
             (
                 str(kwargs.get("range", "")).strip(),
                 str(kwargs.get("criteria", "")).strip(),
             )
         ]
-        return probe.criteria_cards(formula, bridge, pairs, "COUNTIF") + tips
+        cards = probe.criteria_quote_cards(formula, [(1, pairs[0][1])])
+        tips = super().suggest(formula, bridge=bridge, **kwargs)
+        return cards + probe.criteria_cards(formula, bridge, pairs, "COUNTIF") + tips
 
     def diagnose(self, formula: str, error: str | None, *, bridge=None, **args) -> list[Suggestion]:
         if error is None:

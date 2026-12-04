@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.8.1-blue)
+![版本](https://img.shields.io/badge/version-1.9.0-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -201,7 +201,14 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.8.1（2026-12-04）
+### 最新 — v1.9.0（2026-12-04）
+
+- **P0 写入前主动检测升级为可直接跑通的一键修复。** VLOOKUP 缺少第 4 参数时自动补 `FALSE`，检测非法返回列索引，并根据真实 Excel 值修复数字/文本不一致（`&""` / `VALUE`）与查找值首尾空格（`TRIM`）。只有当前索引必然越界且工作表列号能唯一换算时才自动改列；目标列有歧义时只提示确认，不擅自修改。
+- **覆盖其余高频公式错误。** SUMIF / SUMIFS / COUNTIF / COUNTIFS / AVERAGEIF 按准确参数位置修复裸文本和比较条件引号，并检测区域行数（包含 SUMIFS 求和区域）；XLOOKUP 修复返回区域高度、未找到文本引号与通配符包装；INDEX+MATCH 补 MATCH 精确匹配 `0`；IFS 一次性修齐所有裸文本返回值，并可补 `TRUE` 兜底。
+- **通用区域锁定修复会为相对或部分锁定的区域补齐 `$`，且不会改动字符串字面量。** 所有一键替换只重建目标参数，不会误改函数名里的相同文本；通用 IFERROR 容错仍固定为最后一张卡片。
+- 已通过 ruff、**85 项自动化测试**，并在**真实 Excel 临时工作簿中实际计算 10 项代表修复**，结果全部正确；验证工作簿已不保存关闭。
+
+### v1.8.1（2026-12-04）
 
 - **「套 IFERROR 容错（找不到时显示空白）」在所有公式里都固定为最后一个选项。** 它只是把错误掩盖成空白、并不真正修公式，所以统一排在真正能解决问题的一键方案之后。排序在预览页渲染时统一处理（`_order_suggestion_cards`），对全部公式生效：一键修复方案在前、纯提示居中、IFERROR 兜底永远最后。
 

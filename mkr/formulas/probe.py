@@ -169,23 +169,46 @@ def compose_ref(workbook: str, sheet: str, inner: str, original: dict) -> str:
 
 
 def norm(v) -> str:
-    """Exact-match normalization: strings stripped, numbers → str()."""
+    """Loose normalization used by data-cleanup and candidate searches."""
     if isinstance(v, str):
         return v.strip()
     return str(v)
 
 
+def exact_match(left, right) -> bool:
+    """Excel-like exact lookup equality: ignore case, not spaces or value type."""
+    if isinstance(left, str) or isinstance(right, str):
+        return (
+            isinstance(left, str)
+            and isinstance(right, str)
+            and left.casefold() == right.casefold()
+        )
+    if isinstance(left, bool) or isinstance(right, bool):
+        return isinstance(left, bool) and isinstance(right, bool) and left == right
+    return left == right
+
+
 def resolve_value(bridge, ref: str):
     """Turn a formula argument into a plain Python value."""
     r = str(ref).strip()
+    # Resolve the cell inside a wildcard expression before checking whether the
+    # whole argument is quoted: "*"&Sheet2!B2&"*" also starts/ends with quotes.
+    if r.upper().startswith('"*"&'):
+        inner = r[4:]
+        if inner.upper().endswith('&"*"'):
+            inner = inner[:-4]
+        if is_cell_ref(inner):
+            r = inner
     if (r.startswith('"') and r.endswith('"')) or (
         r.startswith("'") and r.endswith("'")
     ):
-        return r[1:-1]
-    m = re.search(r"&?\$?[A-Z]+\$?\d+&?", r.upper())
-    if m and r.upper().startswith('"*"&'):
-        r = m.group(0).strip("&")
-    if re.match(r"^\$?[A-Z]+\$?\d+$", r) or "!" in r:
+        inner = r[1:-1]
+        # A quoted literal may itself contain '&' ("A&B").  A composite
+        # expression such as "A"&B2 cannot be resolved by reading one cell.
+        if '"' not in inner:
+            return inner
+        return None
+    if is_cell_ref(r) or "!" in r:
         try:
             return bridge.read_cell_value(r)
         except Exception:
@@ -200,8 +223,14 @@ def read_column(bridge, scan_ref: str) -> list | None:
         return None
 
 
-def value_in_range(bridge, value_ref: str, range_ref: str) -> bool | None:
-    """True = value confirmed missing; False = found; None = cannot tell."""
+def value_in_range(
+    bridge, value_ref: str, range_ref: str, *, exact: bool = True
+) -> bool | None:
+    """True = value confirmed missing; False = found; None = cannot tell.
+
+    Lookup functions use exact type-sensitive matching. Criteria functions pass
+    exact=False because Excel coerces numeric criteria strings differently.
+    """
     try:
         value = resolve_value(bridge, value_ref)
         if value is None:
@@ -212,10 +241,15 @@ def value_in_range(bridge, value_ref: str, range_ref: str) -> bool | None:
         values = read_column(bridge, scan)
         if values is None:
             return None
-        target = norm(value)
-        for v in values:
-            if v is not None and norm(v) == target:
-                return False
+        if exact:
+            for v in values:
+                if v is not None and exact_match(value, v):
+                    return False
+        else:
+            target = norm(value)
+            for v in values:
+                if v is not None and norm(v) == target:
+                    return False
         return True
     except Exception:
         return None
@@ -259,6 +293,318 @@ def candidate_location(cand: dict) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Static formula-shape helpers (no Excel needed)
+# ---------------------------------------------------------------------------
+
+
+def split_args(body: str) -> list[str]:
+    """Split a formula body into its OUTERMOST function's top-level args.
+
+    'VLOOKUP(A1, B:C, 2, FALSE)' → ['A1', 'B:C', '2', 'FALSE']
+    Quotes and nested parentheses are respected.
+    """
+    t = str(body).strip().lstrip("=")
+    if "(" not in t:
+        return []
+    inner = t[t.find("(") + 1 : t.rfind(")")] if ")" in t else t[t.find("(") + 1 :]
+    args, cur, depth, in_str = [], "", 0, False
+    for ch in inner + ",":
+        if ch == '"':
+            in_str = not in_str
+        if not in_str:
+            if ch in "([{":
+                depth += 1
+            elif ch in ")]}":
+                depth -= 1
+        if ch == "," and depth == 0 and not in_str:
+            args.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    return args
+
+
+def replace_arg(formula: str, index: int, replacement: str) -> str | None:
+    """Replace one top-level argument without touching function names or strings."""
+    text = str(formula).strip()
+    leading = "=" if text.startswith("=") else ""
+    body = text[1:] if leading else text
+    opening = body.find("(")
+    if opening < 0 or not body.endswith(")"):
+        return None
+    parts = split_args(body)
+    if not 0 <= index < len(parts):
+        return None
+    parts[index] = str(replacement).strip()
+    return f"{leading}{body[:opening]}({', '.join(parts)})"
+
+
+_CELL_ONLY_RE = re.compile(r"^('[^']+'!|[A-Za-z0-9_一-鿿]+!)?\$?[A-Z]{1,3}\$?\d+$")
+
+
+def is_cell_ref(text: str) -> bool:
+    return bool(_CELL_ONLY_RE.match(str(text).strip()))
+
+
+def quote_criteria(criteria: str) -> str | None:
+    """Return the properly quoted criterion, or None when already fine.
+
+    >100        → ">100"        (operator + number needs quotes)
+    >A2         → ">"&A2        (operator + cell must concatenate)
+    苹果        → "苹果"        (bare text needs quotes)
+    ">=100"     → None          (already quoted)
+    A2 / 100    → None          (cell ref / plain number are valid as-is)
+    """
+    c = str(criteria).strip()
+    if not c or c.startswith('"'):
+        return None
+    m = re.match(r"^(>=|<=|<>|>|<|=)(.+)$", c)
+    if m:
+        op, rest = m.group(1), m.group(2).strip()
+        if not rest:
+            return None
+        if is_cell_ref(rest) or "(" in rest:
+            return f'"{op}"&{rest}'
+        return f'"{op}{rest}"'
+    if c.upper() in ("TRUE", "FALSE"):
+        return None
+    try:
+        float(c)
+        return None
+    except ValueError:
+        pass
+    if is_cell_ref(c):
+        return None
+    if any(ch in c for ch in '",()'):
+        return None
+    return f'"{c}"'
+
+
+def quote_text_value(value: str) -> str | None:
+    """IF/IFS return values: bare text like 及格 → "及格"; refs/numbers stay."""
+    v = str(value).strip()
+    if not v or v.startswith('"') or v.upper() in ("TRUE", "FALSE"):
+        return None
+    try:
+        float(v)
+        return None
+    except ValueError:
+        pass
+    if is_cell_ref(v) or "(" in v or any(ch in v for ch in '",'):
+        return None
+    return f'"{v}"'
+
+
+def criteria_quote_cards(formula: str, criteria_args: list[tuple[int, str]]) -> list:
+    """Quote every bare criterion in one fix, by top-level argument position."""
+    from mkr.formulas.base import Suggestion
+
+    fix = formula
+    changes: list[tuple[str, str]] = []
+    for index, raw in criteria_args:
+        criteria = str(raw).strip()
+        quoted = quote_criteria(criteria)
+        if quoted is None:
+            continue
+        updated = replace_arg(fix, index, quoted)
+        if updated is None:
+            continue
+        fix = updated
+        changes.append((criteria, quoted))
+    if not changes:
+        return []
+    changes_zh = "、".join(f"{old} → {new}" for old, new in changes)
+    changes_en = ", ".join(f"{old} → {new}" for old, new in changes)
+    return [
+        Suggestion(
+            zh_title="条件写法不规范，一键修正引号",
+            en_title="Criteria are not quoted correctly — fix them",
+            zh_detail=(
+                '比较运算 + 单元格引用必须写成 ">"&A2；纯文本条件必须加英文双引号。'
+                f"本次同时修正：{changes_zh}。"
+            ),
+            en_detail=(
+                'Comparisons with cell references use ">"&A2 and plain text uses double quotes. '
+                f"Changes: {changes_en}."
+            ),
+            zh_fix=fix,
+            en_fix=fix,
+            zh_plan="一次性修正所有条件的引号，区域和其他参数保持不变。",
+            en_plan="Quote every affected criterion at once; leave ranges and other arguments unchanged.",
+        )
+    ]
+
+
+_RANGE_TOKEN_RE = re.compile(
+    r"((?:'[^']+'|[A-Za-z0-9_一-鿿]+)!)?\$?[A-Z]{1,3}\$?\d*\s*:\s*\$?[A-Z]{1,3}\$?\d*"
+)
+
+
+def abs_range_fix(formula: str) -> tuple[str, list[str]] | None:
+    """Find UNANCHORED range refs (A1:B9, C:I, Sheet2!D2:D9) and lock them.
+
+    Returns (fixed_formula, [refs...]) or None when everything is anchored.
+    Matches inside quoted strings are ignored.
+    """
+    body = str(formula).strip()
+    targets: list[str] = []
+    replacements: list[tuple[int, int, str]] = []
+    for m in _RANGE_TOKEN_RE.finditer(body):
+        if body.count('"', 0, m.start()) % 2 == 1:
+            continue  # inside a string literal
+        token = m.group(0)
+        inner = token.rsplit("!", 1)[-1]
+        parts = [part.strip() for part in inner.split(":")]
+        if all(re.match(r"^\$[A-Z]{1,3}(?:\$\d+)?$", part) for part in parts):
+            continue
+        targets.append(token)
+        replacements.append((m.start(), m.end(), auto_abs(token)))
+    if not targets:
+        return None
+    fix = body
+    for start, end, replacement in reversed(replacements):
+        fix = fix[:start] + replacement + fix[end:]
+    return fix, targets
+
+
+# ---------------------------------------------------------------------------
+# Live value-shape checks: numbers stored as text, stray spaces
+# ---------------------------------------------------------------------------
+
+
+def _number_texts(raw) -> set[str]:
+    """Texts that would represent the same number: 20260929.0 → {'20260929', ...}."""
+    texts = {str(raw).strip()}
+    try:
+        f = float(raw)
+        if f.is_integer():
+            texts.add(str(int(f)))
+    except (TypeError, ValueError):
+        pass
+    return texts
+
+
+def value_shape_cards(formula: str, bridge, lookup_ref: str, range_ref: str) -> list:
+    """One-click fixes when the value EXISTS in the column but never matches
+    because of a number/text type mismatch or invisible spaces.
+
+    Called only after value_in_range() confirmed an exact-match miss.
+    """
+    from mkr.formulas.base import Suggestion
+
+    cards: list = []
+    if not bridge or not lookup_ref or not range_ref:
+        return cards
+    raw = resolve_value(bridge, lookup_ref)
+    if raw is None:
+        return cards
+    scan = first_col_scan_ref(range_ref)
+    if not scan:
+        return cards
+    values = read_column(bridge, scan)
+    if not values:
+        return cards
+    cells = [v for v in values if v is not None]
+    raw_ref = str(lookup_ref).strip()
+    target_ref = raw_ref
+    wildcard = raw_ref.upper().startswith('"*"&') and raw_ref.upper().endswith('&"*"')
+    if wildcard:
+        target_ref = raw_ref[4:-4]
+    is_ref = is_cell_ref(target_ref)
+
+    def _expr(template: str) -> str:
+        expr = template.format(ref=target_ref)
+        return f'"*"&{expr}&"*"' if wildcard else expr
+
+    def _wrap(expr: str) -> str | None:
+        return replace_arg(formula, 0, expr)
+
+    def _card(title_zh, title_en, detail_zh, detail_en, expr, plan_zh, plan_en):
+        fix = _wrap(expr) if is_ref else None
+        cards.append(
+            Suggestion(
+                zh_title=title_zh, en_title=title_en,
+                zh_detail=detail_zh, en_detail=detail_en,
+                zh_fix=fix, en_fix=fix, zh_plan=plan_zh, en_plan=plan_en,
+            )
+        )
+
+    # ① Lookup value itself carries stray spaces → TRIM it.
+    if isinstance(raw, str) and raw != raw.strip():
+        target = raw.strip()
+        if any(isinstance(v, str) and exact_match(v, target) for v in cells):
+            _card(
+                "查找值首尾有空格，去空格后就能匹配",
+                "Lookup value has stray spaces — TRIM fixes it",
+                f"查找值实际是「{raw}」，去掉首尾空格后与查找列里的值一致。",
+                f"The lookup value is literally '{raw}'; trimmed it matches a cell.",
+                _expr("TRIM({ref})"),
+                f"把查找值改成 TRIM({lookup_ref})，先去掉首尾空格再查找。",
+                f"Wrap the lookup in TRIM({lookup_ref}) to strip spaces first.",
+            )
+            return cards
+
+    # ② Number lookup vs text column → convert lookup to text.
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+        texts = _number_texts(raw)
+        if any(isinstance(v, str) and v in texts for v in cells):
+            _card(
+                "查找值是数字，查找列里是文本 — 转成文本就能匹配",
+                "Number lookup vs text column — convert to text",
+                "查找列里的数字是以文本形式存放的（常有绿色小三角），"
+                "数字和文本在 Excel 里不相等。",
+                "The column stores numbers as text; a number never equals text.",
+                _expr('{ref}&""'),
+                f'把查找值改成 {lookup_ref}&""，转成文本后再匹配。',
+                'Append &"" to the lookup to compare as text.',
+            )
+            return cards
+
+    # ③ Text lookup vs numeric column → VALUE() the lookup.
+    if isinstance(raw, str):
+        try:
+            num = float(raw.strip())
+        except ValueError:
+            num = None
+        if num is not None and any(
+            isinstance(v, (int, float)) and not isinstance(v, bool) and float(v) == num
+            for v in cells
+        ):
+            _card(
+                "查找值是文本，查找列里是数字 — 用 VALUE 转数字",
+                "Text lookup vs numeric column — VALUE() fixes it",
+                "查找值被当成文本，而查找列里是真正的数字。",
+                "The lookup is text but the column holds real numbers.",
+                _expr("VALUE({ref})"),
+                f"把查找值改成 VALUE({lookup_ref})，转成数字后再匹配。",
+                f"Wrap the lookup in VALUE({lookup_ref}) to compare as a number.",
+            )
+            return cards
+
+    # ④ Column cells carry stray spaces → cannot fix from the lookup side.
+    target = norm(raw)
+    if not any(exact_match(raw, v) for v in cells) and any(
+        isinstance(v, str) and v.strip() == target and v != v.strip() for v in cells
+    ):
+        cards.append(
+            Suggestion(
+                zh_title="查找列里的值带有多余空格",
+                en_title="Column values contain stray spaces",
+                zh_detail=(
+                    "查找列里存在去掉空格后与查找值相同的单元格。"
+                    "这是数据本身的问题：请先在该列用「查找替换」删除空格，"
+                    "或加辅助列 =TRIM(单元格) 后再对辅助列查找。"
+                ),
+                en_detail=(
+                    "A cell equals the lookup once spaces are stripped. Clean the "
+                    "column first (Find & Replace) or look up against a TRIM helper column."
+                ),
+            )
+        )
+    return cards
+
+
+# ---------------------------------------------------------------------------
 # Criteria helpers (SUMIF / COUNTIF family)
 # ---------------------------------------------------------------------------
 
@@ -296,8 +642,13 @@ def wildcard_criterion(criteria: str) -> str | None:
 
 
 def rewrite_criteria(formula_body: str, old: str, new: str) -> str:
-    """Replace exactly one occurrence of a criteria literal in a formula."""
-    return formula_body.replace(old, new, 1)
+    """Replace the top-level argument whose complete text is the criterion."""
+    for index, arg in enumerate(split_args(formula_body)):
+        if arg == str(old).strip():
+            fixed = replace_arg(formula_body, index, new)
+            if fixed is not None:
+                return fixed
+    return formula_body
 
 
 def criteria_cards(
@@ -323,7 +674,7 @@ def criteria_cards(
         if text is None:
             continue
         try:
-            missing = value_in_range(bridge, f'"{text}"', range_ref)
+            missing = value_in_range(bridge, f'"{text}"', range_ref, exact=False)
         except Exception:
             continue
         if missing is not True:

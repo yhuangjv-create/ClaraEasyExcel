@@ -38,6 +38,7 @@ from mkr import __version__
 from mkr.config import DEFAULT_THEME, Config
 from mkr.excel_bridge import ExcelComBridge
 from mkr.formulas import base as fbase  # noqa: F401 — triggers registry
+from mkr.formulas import probe
 from mkr.formulas.base import ArgStep, FormulaBase, all_formula_names, get_formula
 from mkr.i18n import tr
 from mkr.intent import detect
@@ -1152,6 +1153,28 @@ class PreviewScreen(QWidget):
                 pre_hints = self.formula.suggest(
                     self.generated, bridge=bridge, **merged_args
                 )
+                absolute = probe.abs_range_fix(self.generated)
+                if absolute is not None:
+                    fixed, refs = absolute
+                    joined = "、".join(refs)
+                    pre_hints.append(
+                        fbase.Suggestion(
+                            zh_title="区域未用 $ 锁定，填充公式时可能错位",
+                            en_title="Ranges are not fully absolute and may shift when filled",
+                            zh_detail=(
+                                f"检测到 {joined} 仍有相对行或列。向下、向右拖动公式时，"
+                                "查找表或条件区域会跟着移动，导致后面的结果出错。"
+                            ),
+                            en_detail=(
+                                f"{', '.join(refs)} still contain relative rows or columns. "
+                                "Filling the formula down or across can shift the intended range."
+                            ),
+                            zh_fix=fixed,
+                            en_fix=fixed,
+                            zh_plan=f"把 {joined} 的行列都加上 $，固定区域；其他内容不变。",
+                            en_plan=f"Fully anchor {', '.join(refs)} with $; leave everything else unchanged.",
+                        )
+                    )
 
             # ② Post-write errors — only if Excel actually holds the formula
             if bridge and bridge.is_connected():

@@ -1,6 +1,7 @@
 """IFS — test multiple conditions in order, return the first TRUE match."""
 from __future__ import annotations
 
+from mkr.formulas import probe
 from mkr.formulas.base import (
     ArgStep,
     FormulaBase,
@@ -81,8 +82,8 @@ class Ifs(FormulaBase):
                 key="default",
                 zh_label="⑥ 兜底返回值（所有条件都不满足时）",
                 en_label="⑥ Catch-all value (when no condition matches)",
-                zh_hint="留空则返回 FALSE；通常填 TRUE 或最后一个判断",
-                en_hint="Leave empty → FALSE; usually TRUE or the last check",
+                zh_hint="留空则所有条件都不满足时返回 #N/A；通常填最后一个显示值",
+                en_hint="If empty, no matching condition returns #N/A; usually enter the final display value",
                 default='"不及格"',
                 kind="text",
             ),
@@ -99,6 +100,65 @@ class Ifs(FormulaBase):
             parts.append(f", TRUE, {default}")
         parts.append(")")
         return "".join(parts)
+
+    def suggest(self, formula: str, *, bridge=None, **kwargs) -> list[Suggestion]:
+        tips = super().suggest(formula, bridge=bridge, **kwargs)
+        cards: list[Suggestion] = []
+        fixed = formula
+        changes: list[tuple[str, str]] = []
+        for key, index in (("val1", 1), ("val2", 3), ("default", 5)):
+            value = str(kwargs.get(key, "")).strip()
+            quoted = probe.quote_text_value(value)
+            if quoted is None:
+                continue
+            updated = probe.replace_arg(fixed, index, quoted)
+            if updated is None:
+                continue
+            fixed = updated
+            changes.append((value, quoted))
+        if changes:
+            changes_text = "、".join(f"{old} → {new}" for old, new in changes)
+            cards.append(
+                Suggestion(
+                    zh_title="返回的文本需要加双引号",
+                    en_title="Text results need double quotes",
+                    zh_detail=(
+                        "Excel 会把没加引号的文字当成名称，因而报 #NAME?。"
+                        f"本次同时修正：{changes_text}。"
+                    ),
+                    en_detail=(
+                        "Excel treats unquoted text as a name and returns #NAME?. "
+                        + ", ".join(f"{old} → {new}" for old, new in changes)
+                    ),
+                    zh_fix=fixed,
+                    en_fix=fixed,
+                    zh_plan="一次性给所有裸文本返回值加英文双引号，条件保持不变。",
+                    en_plan="Quote every bare text result at once; leave conditions unchanged.",
+                )
+            )
+
+        if not str(kwargs.get("default", "")).strip():
+            body = formula.strip()
+            fix = f'{body[:-1]}, TRUE, "其他")' if body.endswith(")") else None
+            cards.append(
+                Suggestion(
+                    zh_title="所有条件都不满足时会返回 #N/A",
+                    en_title="IFS returns #N/A when no condition matches",
+                    zh_detail=(
+                        "IFS 需要最后一组 TRUE 作为兜底，否则没有条件成立时会返回 #N/A。"
+                        '一键补上 TRUE, "其他"。'
+                    ),
+                    en_detail=(
+                        "IFS needs a final TRUE pair as a catch-all; otherwise it returns #N/A "
+                        'when nothing matches. Add TRUE, "其他" with one click.'
+                    ),
+                    zh_fix=fix,
+                    en_fix=fix,
+                    zh_plan='在公式末尾补上 , TRUE, "其他"，让所有未命中的情况返回“其他”。',
+                    en_plan='Append , TRUE, "其他" so unmatched cases return "其他".',
+                )
+            )
+        return cards + tips
 
     def diagnose(self, formula: str, error: str | None, *, bridge=None, **args) -> list[Suggestion]:
         if error == "#NAME?":

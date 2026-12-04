@@ -135,3 +135,22 @@ def test_rendered_iferror_card_is_last(app):
     labels = [lab.text() for lab in last_card.findChildren(type(preview.preview_box))]
     assert any("IFERROR(" in text for text in labels), labels
 
+
+def test_relative_range_renders_absolute_fix_and_keeps_iferror_last(app):
+    preview = _make_preview(app)
+    preview.generated = "VLOOKUP(Sheet2!B2, C2:I20, 3, FALSE)"
+    preview._wizard_args["table"] = "C2:I20"
+    preview.render_diagnostics(preview._wizard_args)
+
+    cards = [
+        preview._diag_layout.itemAt(i).widget()
+        for i in range(preview._diag_layout.count())
+        if preview._diag_layout.itemAt(i).widget() is not None
+    ]
+    texts = [
+        [label.text() for label in card.findChildren(type(preview.preview_box))]
+        for card in cards
+    ]
+    assert any("$C$2:$I$20" in text for labels in texts for text in labels)
+    assert any("IFERROR(" in text for text in texts[-1])
+

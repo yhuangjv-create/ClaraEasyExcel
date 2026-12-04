@@ -1,6 +1,7 @@
 """VLOOKUP — look up a value in a table's first column, return from another column."""
 from __future__ import annotations
 
+from mkr.formulas import probe
 from mkr.formulas.base import (
     ArgStep,
     FormulaBase,
@@ -108,17 +109,18 @@ class VLookup(FormulaBase):
         exists in the lookup column (avoiding #N/A before writing), and still
         flags static shape issues like approximate-match, cross-file refs etc.
         """
-        L = args.get("lookup", "")
-        T = args.get("table", "")
-        idx = args.get("col_index", "")
-        match_raw = args.get("match_mode", "").strip().upper()
+        parts = probe.split_args(formula)
+        L = str(args.get("lookup") or (parts[0] if parts else "")).strip()
+        T = str(args.get("table") or (parts[1] if len(parts) > 1 else "")).strip()
+        idx = str(args.get("col_index") or (parts[2] if len(parts) > 2 else "")).strip()
+        match_value = args.get("match_mode")
+        if not str(match_value or "").strip() and len(parts) > 3:
+            match_value = parts[3]
+        match_raw = str(match_value or "").strip().upper()
         is_approx = "TRUE" in match_raw or "APPROX" in match_raw or "1" == match_raw
-        if not idx.isdigit():
-            idx_num = None
-        else:
-            idx_num = int(idx)
+        idx_num = int(idx) if idx.isdigit() else None
 
-        tips: list[Suggestion] = []
+        tips = self._structure_cards(formula, T, idx)
 
         # ① 近似匹配必须先排序
         if is_approx and T:
@@ -190,6 +192,9 @@ class VLookup(FormulaBase):
         if bridge is not None and not is_approx and L and T:
             missing = self._check_lookup_exists(bridge, L, T)
             if missing is True:
+                # 先修数据形态（空格、数字/文本类型），再考虑查找范围选错。
+                tips.extend(probe.value_shape_cards(formula, bridge, L, T))
+
                 # 找不到 → 尝试全工作簿搜候选位置
                 candidate_fix = self._build_candidate_fix(
                     bridge, L, T, idx, idx_num
@@ -259,6 +264,146 @@ class VLookup(FormulaBase):
             # missing is None → bridge 查不到，忽略这条检查（不误导）
 
         return tips
+
+    def _structure_cards(
+        self, formula: str, table_ref: str, idx_raw: str, *, check_match: bool = True
+    ) -> list[Suggestion]:
+        """Static VLOOKUP argument checks, shared by pre- and post-write diagnostics."""
+        cards: list[Suggestion] = []
+        body = formula.strip().lstrip("=")
+        if not body.upper().startswith("VLOOKUP("):
+            return cards
+        parts = probe.split_args(body)
+
+        # 省略第 4 参数时 Excel 默认 TRUE（近似匹配），并非精确查找。
+        fixed_parts: list[str] | None = None
+        if len(parts) == 3:
+            fixed_parts = [*parts, "FALSE"]
+        elif len(parts) == 4 and not parts[3]:
+            fixed_parts = [*parts[:3], "FALSE"]
+        if check_match and fixed_parts is not None:
+            fix = f"VLOOKUP({', '.join(fixed_parts)})"
+            cards.append(
+                Suggestion(
+                    zh_title="缺少第 4 参数 — 默认是近似匹配，不是精确匹配",
+                    en_title="Missing 4th argument — Excel defaults to approximate match",
+                    zh_detail=(
+                        "VLOOKUP 省略匹配方式时会按 TRUE（近似匹配）计算；查找列没有升序排列，"
+                        "就可能查不到或返回错误行。一键补上 FALSE，改为精确匹配。"
+                    ),
+                    en_detail=(
+                        "Omitting range_lookup means TRUE (approximate match). Without a sorted "
+                        "lookup column this can miss or return the wrong row. Add FALSE for exact match."
+                    ),
+                    zh_fix=fix,
+                    en_fix=fix,
+                    zh_plan="保留查找值、查找表和返回列不变，在第 4 参数补上 FALSE。",
+                    en_plan="Keep the first three arguments unchanged and add FALSE as the fourth.",
+                )
+            )
+
+        idx_num = int(idx_raw) if str(idx_raw).strip().isdigit() else None
+        info = probe.parse_ref(table_ref)
+        if idx_num is None or not info["start_col"] or not info["end_col"]:
+            return cards
+        start_abs = probe.col_to_idx(info["start_col"])
+        end_abs = probe.col_to_idx(info["end_col"])
+        if end_abs < start_abs:
+            return cards
+        ncols = end_abs - start_abs + 1
+
+        if idx_num < 1:
+            cards.append(
+                Suggestion(
+                    zh_title="返回列索引必须从 1 开始",
+                    en_title="The return index must start at 1",
+                    zh_detail=(
+                        f"当前索引是 {idx_num}。VLOOKUP 的返回列只能是 1～{ncols}；"
+                        "请确认目标列后修改，工具不会替你猜测。"
+                    ),
+                    en_detail=(
+                        f"The index is {idx_num}. Choose an intended return column and "
+                        f"enter an index from 1 to {ncols}."
+                    ),
+                )
+            )
+            return cards
+
+        # 工作表列号和区域内序号有时无法区分。例如 C:I 中的 3 既可表示
+        # 区域内第 3 列 E，也可能是用户误填的工作表 C 列。只有当前索引
+        # 必然越界、且能唯一换算为有效相对索引时才提供一键修复。
+        if start_abs <= idx_num <= end_abs:
+            new_idx = idx_num - start_abs + 1
+            if new_idx != idx_num and len(parts) >= 3:
+                out_of_range = idx_num > ncols
+                fix = probe.replace_arg(body, 2, str(new_idx)) if out_of_range else None
+                cards.append(
+                    Suggestion(
+                        zh_title=(
+                            "返回列索引越界 — 按工作表列号换算为区域内索引"
+                            if out_of_range
+                            else "请确认返回列使用区域内序号还是工作表列号"
+                        ),
+                        en_title=(
+                            "Return index is out of range — convert the worksheet column number"
+                            if out_of_range
+                            else "Confirm relative index versus worksheet column number"
+                        ),
+                        zh_detail=(
+                            f"查找表 {table_ref} 从工作表第 {start_abs} 列开始，共 {ncols} 列。"
+                            f"如果 {idx_num} 指工作表第 {idx_num} 列"
+                            f"（{probe.idx_to_col(idx_num)} 列），在查找表内应填 {new_idx}。"
+                            + (
+                                "当前索引已经越界，可按此唯一对应关系修复。"
+                                if out_of_range
+                                else "但当前索引也在有效范围内，两种解释都成立；请先确认目标列，"
+                                "工具不会擅自改列。"
+                            )
+                        ),
+                        en_detail=(
+                            f"Table {table_ref} starts at worksheet column {start_abs} "
+                            f"and has {ncols} columns. If {idx_num} means worksheet column "
+                            f"{probe.idx_to_col(idx_num)}, its relative index is {new_idx}. "
+                            + (
+                                "The current index is out of range, so this conversion is actionable."
+                                if out_of_range
+                                else "The current index is also valid, so the intended column "
+                                "must be confirmed before changing it."
+                            )
+                        ),
+                        zh_fix=fix,
+                        en_fix=fix,
+                        zh_plan=(
+                            f"只把返回列索引从 {idx_num} 改为 {new_idx}，其余参数保持不变。"
+                            if out_of_range
+                            else f"确认要返回的列：区域内第 {idx_num} 列保持不变；"
+                            f"工作表 {probe.idx_to_col(idx_num)} 列则手动改为 {new_idx}。"
+                        ),
+                        en_plan=(
+                            f"Change only the return index from {idx_num} to {new_idx}."
+                            if out_of_range
+                            else "Confirm the intended return column; no automatic change is offered."
+                        ),
+                    )
+                )
+                return cards
+
+        if idx_num > ncols:
+            cards.append(
+                Suggestion(
+                    zh_title="返回列索引超出查找表范围，会返回 #REF!",
+                    en_title="Return index exceeds the table width and causes #REF!",
+                    zh_detail=(
+                        f"查找表 {table_ref} 只有 {ncols} 列，当前却填了 {idx_num}。"
+                        f"请确认想返回哪一列，再把索引改为 1～{ncols}；无法替你猜测目标列。"
+                    ),
+                    en_detail=(
+                        f"Table {table_ref} has {ncols} columns but the index is {idx_num}. "
+                        f"Choose the intended return column and enter an index from 1 to {ncols}."
+                    ),
+                )
+            )
+        return cards
 
     # ---------- helper: generate a "fix the table range" Suggestion ----------
     def _build_candidate_fix(
@@ -417,12 +562,12 @@ class VLookup(FormulaBase):
             if col_values is None:
                 return None
 
-            # 3. Python-side exact match
-            lv_norm = self._norm(lv)
+            # 3. Python-side exact match (case-insensitive, but spaces and
+            #    number-vs-text types matter just as they do in Excel).
             for v in col_values:
                 if v is None:
                     continue
-                if self._norm(v) == lv_norm:
+                if probe.exact_match(lv, v):
                     return False
             return True
         except Exception:
@@ -649,18 +794,7 @@ class VLookup(FormulaBase):
             body = formula.lstrip("=").strip()
             if not body.upper().startswith("VLOOKUP("):
                 return ("", "", "", "")
-            inner = body[body.find("(") + 1 : body.rfind(")")]
-            args_list, cur, depth = [], "", 0
-            for c in inner + ",":
-                if c in "([{":
-                    depth += 1
-                elif c in ")]}":
-                    depth -= 1
-                if c == "," and depth == 0:
-                    args_list.append(cur.strip())
-                    cur = ""
-                else:
-                    cur += c
+            args_list = probe.split_args(body)
             while len(args_list) < 4:
                 args_list.append("")
             return tuple(args_list[:4])
@@ -685,7 +819,7 @@ class VLookup(FormulaBase):
             return f"{base}{ret}"
 
         if error == "#N/A":
-            suggestions: list[Suggestion] = []
+            suggestions = self._structure_cards(formula, T, idx)
 
             # Active Excel probe — 无论写入前还是写入后，都主动全工作簿搜候选列。
             # 只有 bridge 可用、精确匹配、且已经确认原查找表第一列真的找不到时才跑。
@@ -693,6 +827,7 @@ class VLookup(FormulaBase):
             if bridge is not None and not is_approx and L and T:
                 missing = self._check_lookup_exists(bridge, L, T)
                 if missing is True:
+                    suggestions.extend(probe.value_shape_cards(formula, bridge, L, T))
                     cand_fix = self._build_candidate_fix(bridge, L, T, idx, idx_num)
                     if cand_fix is not None:
                         suggestions.append(cand_fix)
@@ -750,6 +885,9 @@ class VLookup(FormulaBase):
             )
             return suggestions
         if error == "#REF!":
+            structural = self._structure_cards(formula, T, idx, check_match=False)
+            if structural:
+                return structural
             return [
                 Suggestion(
                     zh_title="返回列索引超出了查找表的列数",

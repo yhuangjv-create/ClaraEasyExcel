@@ -117,26 +117,148 @@ class XLookup(FormulaBase):
 
     def suggest(self, formula: str, *, bridge=None, **args) -> list[Suggestion]:
         tips = super().suggest(formula, bridge=bridge, **args)
+        cards: list[Suggestion] = []
         try:
             lookup = str(args.get("lookup", "")).strip()
             lc = str(args.get("lookup_col", "")).strip()
             rc = str(args.get("return_col", "")).strip()
             nf = str(args.get("not_found", "")).strip()
             mm = str(args.get("match_mode", "")).strip()
+
+            lc_info = probe.parse_ref(lc)
+            rc_info = probe.parse_ref(rc)
+            lc_finite = (
+                lc_info["start_col"]
+                and lc_info["start_row"] is not None
+                and lc_info["end_row"] is not None
+            )
+            rc_finite = (
+                rc_info["start_col"]
+                and rc_info["start_row"] is not None
+                and rc_info["end_row"] is not None
+            )
+            lc_whole = (
+                lc_info["start_col"]
+                and lc_info["start_row"] is None
+                and lc_info["end_row"] is None
+            )
+            rc_whole = (
+                rc_info["start_col"]
+                and rc_info["start_row"] is None
+                and rc_info["end_row"] is None
+            )
+            if lc_finite and rc_finite:
+                lc_rows = lc_info["end_row"] - lc_info["start_row"] + 1
+                rc_rows = rc_info["end_row"] - rc_info["start_row"] + 1
+                if lc_rows != rc_rows:
+                    new_rc = _with_row_span(
+                        rc, lc_info["start_row"], lc_info["end_row"]
+                    )
+                    fix = probe.replace_arg(formula, 2, new_rc)
+                    cards.append(
+                        Suggestion(
+                            zh_title="返回列与查找列行数不一致",
+                            en_title="Return and lookup columns have different row counts",
+                            zh_detail=(
+                                f"查找列有 {lc_rows} 行，返回列有 {rc_rows} 行。"
+                                "XLOOKUP 要求两个区域高度相同，否则会返回 #VALUE!。"
+                            ),
+                            en_detail=(
+                                f"The lookup column has {lc_rows} rows but the return "
+                                f"column has {rc_rows}. XLOOKUP requires equal heights."
+                            ),
+                            zh_fix=fix,
+                            en_fix=fix,
+                            zh_plan=(
+                                f"以查找列为准，把返回列从 {rc} 改成 {new_rc}，"
+                                "保留原列字母、工作表前缀和 $ 锁定方式。"
+                            ),
+                            en_plan=(
+                                f"Resize {rc} to {new_rc}, matching the lookup column "
+                                "while preserving its columns, sheet prefix, and $ style."
+                            ),
+                        )
+                    )
+            elif (lc_finite and rc_whole) or (lc_whole and rc_finite):
+                cards.append(
+                    Suggestion(
+                        zh_title="返回列与查找列行数不一致",
+                        en_title="Return and lookup columns have different row counts",
+                        zh_detail=(
+                            "一个区域使用整列，另一个使用有限行区域，实际行数可能不同。"
+                            "请把两者改成相同的起止行，或都使用整列。"
+                        ),
+                        en_detail=(
+                            "One range is a whole column and the other has finite rows. "
+                            "Use the same start and end rows, or whole columns for both."
+                        ),
+                    )
+                )
+
+            quoted_nf = probe.quote_text_value(nf)
+            if quoted_nf is not None:
+                fix = probe.replace_arg(formula, 3, quoted_nf)
+                cards.append(
+                    Suggestion(
+                        zh_title="未找到值是裸文本，需要加引号",
+                        en_title="Quote the not-found text",
+                        zh_detail=(
+                            f"第 4 参数 {nf} 是文本，必须写成 {quoted_nf}；"
+                            "不加引号时 Excel 会把它当作名称，可能出现 #NAME?。"
+                        ),
+                        en_detail=(
+                            f"The fourth argument {nf} is text and must be written as "
+                            f"{quoted_nf}; otherwise Excel treats it as a defined name."
+                        ),
+                        zh_fix=fix,
+                        en_fix=fix,
+                        zh_plan=f"只把未找到值 {nf} 改成 {quoted_nf}，其他参数不变。",
+                        en_plan=f"Change only the not-found value to {quoted_nf}.",
+                    )
+                )
+
+            wildcard = "2" in mm or "通配" in mm or "WILD" in mm.upper()
+            quoted_lookup = (
+                len(lookup) >= 2 and lookup.startswith('"') and lookup.endswith('"')
+            )
+            if wildcard and lookup and "*" not in lookup and not quoted_lookup:
+                wildcard_lookup = f'"*"&{lookup}&"*"'
+                fix = probe.replace_arg(formula, 0, wildcard_lookup)
+                cards.append(
+                    Suggestion(
+                        zh_title="通配符模式的查找值缺少 *",
+                        en_title="Wildcard mode needs * in the lookup value",
+                        zh_detail=(
+                            "选择通配符匹配后，查找值本身还要包含 * 才会进行包含匹配。"
+                            f"可改成 {wildcard_lookup}，查找包含该单元格内容的项目。"
+                        ),
+                        en_detail=(
+                            "Wildcard mode still needs * in the lookup value. Use "
+                            f"{wildcard_lookup} to find cells containing its value."
+                        ),
+                        zh_fix=fix,
+                        en_fix=fix,
+                        zh_plan=f"把查找值 {lookup} 改成 {wildcard_lookup}，其他参数不变。",
+                        en_plan=(
+                            f"Wrap lookup value {lookup} as {wildcard_lookup}; leave "
+                            "the other arguments unchanged."
+                        ),
+                    )
+                )
+
             if not (bridge and lookup and lc and rc):
-                return tips
-            # Wildcard mode already tolerates partial matches — nothing to fix.
-            if "2" in mm or "通配" in mm or "WILD" in mm.upper():
-                return tips
+                return cards + tips
+            # Wildcard mode already tolerates partial matches — nothing to scan.
+            if wildcard:
+                return cards + tips
 
             missing = probe.value_in_range(bridge, lookup, lc)
             if missing is not True:
-                return tips
+                return cards + tips
 
             lc_abs = probe.auto_abs(lc)
             rc_abs = probe.auto_abs(rc)
             info = probe.parse_ref(lc_abs)
-            cards: list[Suggestion] = []
             value = probe.resolve_value(bridge, lookup)
             cand = (
                 probe.prefer_candidate(probe.find_columns(bridge, value), info)
@@ -208,7 +330,7 @@ class XLookup(FormulaBase):
                 )
             return cards + tips
         except Exception:
-            return tips
+            return cards + tips
 
     def diagnose(self, formula: str, error: str | None, *, bridge=None, **args) -> list[Suggestion]:
         if error is None:
@@ -246,6 +368,17 @@ def _assemble(lookup: str, lc: str, rc: str, nf: str, mm: str) -> str:
     if nf in ("", '""'):
         return f"XLOOKUP({lookup}, {lc}, {rc}, , {mm_clean})"
     return f"XLOOKUP({lookup}, {lc}, {rc}, {nf}, {mm_clean})"
+
+
+def _with_row_span(ref: str, start_row: int, end_row: int) -> str:
+    """Change only the row numbers, preserving prefix, columns, and $ anchors."""
+    import re
+
+    prefix, inner = probe.split_prefix(ref)
+    start, end = inner.split(":", 1)
+    start = re.sub(r"\d+", str(start_row), start, count=1)
+    end = re.sub(r"\d+", str(end_row), end, count=1)
+    return f"{prefix}{start}:{end}"
 
 
 def _auto_abs(r: str) -> str:

@@ -103,20 +103,94 @@ class IndexMatch(FormulaBase):
 
     def suggest(self, formula: str, *, bridge=None, **args) -> list[Suggestion]:
         tips = super().suggest(formula, bridge=bridge, **args)
+        cards: list[Suggestion] = []
         try:
+            index_args = probe.split_args(formula)
+            match_expr = next(
+                (arg for arg in index_args if arg.upper().startswith("MATCH(")), ""
+            )
+            match_args = probe.split_args(match_expr) if match_expr else []
+            if len(match_args) == 2 or (
+                len(match_args) == 3 and not match_args[2]
+            ):
+                closing = match_expr.rfind(")")
+                if closing >= 0:
+                    prefix = match_expr[:closing].rstrip()
+                    separator = "" if prefix.endswith(",") else ","
+                    fixed_match = f"{prefix}{separator} 0)"
+                    fix = formula.replace(match_expr, fixed_match, 1)
+                    cards.append(
+                        Suggestion(
+                            zh_title="MATCH 缺少第 3 参数（匹配方式）",
+                            en_title="MATCH is missing its match_type argument",
+                            zh_detail=(
+                                "省略第 3 参数时，MATCH 默认使用近似匹配。"
+                                "数据没有按顺序排序时，可能返回错误的位置；"
+                                "精确查找应明确填 0。"
+                            ),
+                            en_detail=(
+                                "Without the third argument, MATCH defaults to approximate "
+                                "match and can return the wrong position on unsorted data. "
+                                "Use 0 for an exact match."
+                            ),
+                            zh_fix=fix,
+                            en_fix=fix,
+                            zh_plan="在 MATCH 末尾补上 , 0，改为精确匹配，其他参数不变。",
+                            en_plan="Append , 0 to MATCH for exact matching; change nothing else.",
+                        )
+                    )
+
+            if index_args and len(match_args) >= 2:
+                return_info = probe.parse_ref(index_args[0])
+                lookup_info = probe.parse_ref(match_args[1])
+                return_finite = (
+                    return_info["start_col"]
+                    and return_info["start_row"] is not None
+                    and return_info["end_row"] is not None
+                )
+                lookup_finite = (
+                    lookup_info["start_col"]
+                    and lookup_info["start_row"] is not None
+                    and lookup_info["end_row"] is not None
+                )
+                if return_finite and lookup_finite:
+                    return_rows = (
+                        return_info["end_row"] - return_info["start_row"] + 1
+                    )
+                    lookup_rows = (
+                        lookup_info["end_row"] - lookup_info["start_row"] + 1
+                    )
+                    if return_rows != lookup_rows:
+                        cards.append(
+                            Suggestion(
+                                zh_title="两个区域行数不一致，会返回错位的行",
+                                en_title="The ranges have different row counts",
+                                zh_detail=(
+                                    f"INDEX 返回区域有 {return_rows} 行，MATCH 查找区域有 "
+                                    f"{lookup_rows} 行。MATCH 找到的位置会套用到不同的行范围，"
+                                    "可能返回错位的结果；请让两个区域覆盖相同的行。"
+                                ),
+                                en_detail=(
+                                    f"INDEX has {return_rows} rows but MATCH has {lookup_rows}. "
+                                    "The position returned by MATCH can therefore select the "
+                                    "wrong row. Make both ranges cover the same rows."
+                                ),
+                            )
+                        )
+
             lookup = str(args.get("lookup", "")).strip()
             lc = str(args.get("lookup_col", "")).strip()
             rc = str(args.get("return_col", "")).strip()
             mt = str(args.get("match_type", "")).strip()
             if not (bridge and lookup and lc and rc):
-                return tips
+                return cards + tips
             # Approximate MATCH (-1/1) does not require an exact hit.
             if ("-1" in mt) or ("1" in mt and "0" not in mt and "-" not in mt):
-                return tips
+                return cards + tips
 
             missing = probe.value_in_range(bridge, lookup, lc)
             if missing is not True:
-                return tips
+                return cards + tips
 
             lc_abs = probe.auto_abs(lc)
             rc_abs = probe.auto_abs(rc)
@@ -128,7 +202,7 @@ class IndexMatch(FormulaBase):
                 else None
             )
             if cand is None:
-                return tips
+                return cards + tips
 
             col = cand["col_letter"]
             if probe.same_place(cand, info):
@@ -170,9 +244,10 @@ class IndexMatch(FormulaBase):
                     f"returning {new_rc} with exact match."
                 ),
             )
-            return [card] + tips
+            cards.append(card)
+            return cards + tips
         except Exception:
-            return tips
+            return cards + tips
 
     def diagnose(self, formula: str, error: str | None, *, bridge=None, **args) -> list[Suggestion]:
         if error == "#N/A":

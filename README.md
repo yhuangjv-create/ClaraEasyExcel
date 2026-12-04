@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.8.1-blue)
+![Version](https://img.shields.io/badge/version-1.9.0-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -205,7 +205,14 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.8.1 (2026-12-04)
+### Latest — v1.9.0 (2026-12-04)
+
+- **P0 pre-write detection now produces executable fixes instead of generic advice.** VLOOKUP adds `FALSE` when the fourth argument is missing, detects invalid return indexes, and uses live Excel values to repair number/text mismatches (`&""` / `VALUE`) and stray lookup-value spaces (`TRIM`). A worksheet-column number is converted automatically only when the current index is necessarily out of range and the conversion is unique; ambiguous target columns are left for the user to confirm.
+- **The other high-frequency formula errors are covered.** SUMIF / SUMIFS / COUNTIF / COUNTIFS / AVERAGEIF quote bare text and comparison criteria by exact argument position and check range heights (including SUMIFS' sum range). XLOOKUP repairs return-array heights, quotes if-not-found text, and wraps wildcard lookups; INDEX+MATCH supplies MATCH's exact-match `0`; IFS quotes every bare result in one fix and can append a `TRUE` catch-all.
+- **A universal range-anchoring fix fully applies `$` to relative or partially locked ranges without touching quoted text.** One-click replacements rebuild only the intended argument, never a matching substring in a function name. The generic IFERROR fallback remains the final card.
+- Verified with ruff, **85 automated tests**, and **10 representative fixes calculated in a real isolated Excel workbook** (closed without saving).
+
+### v1.8.1 (2026-12-04)
 
 - **The generic "wrap with IFERROR (blank on error)" card is now always the last option, for every formula.** It only masks the error instead of fixing the formula, so it sorts after all real one-click fixes. Ordering is handled centrally when the preview renders (`_order_suggestion_cards`): actionable fixes first, info notes next, IFERROR fallback last.
 

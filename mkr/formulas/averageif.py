@@ -12,6 +12,33 @@ from mkr.formulas.base import (
 )
 
 
+def _range_size_card(refs: list[str], func_name: str) -> list[Suggestion]:
+    heights: list[tuple[str, int]] = []
+    for ref in refs:
+        if not ref:
+            continue
+        info = probe.parse_ref(ref)
+        start_row, end_row = info["start_row"], info["end_row"]
+        if start_row is None or end_row is None:
+            continue
+        heights.append((ref, end_row - start_row + 1))
+    if len(heights) < 2 or len({height for _, height in heights}) == 1:
+        return []
+    current_zh = "、".join(f"{ref} 为 {height} 行" for ref, height in heights)
+    current_en = ", ".join(f"{ref}: {height} rows" for ref, height in heights)
+    return [
+        Suggestion(
+            zh_title="区域大小不一致，结果会错",
+            en_title="Range sizes differ — results will be wrong",
+            zh_detail=f"Excel 要求 {func_name} 的这些区域行数一致。当前各区域行数分别为：{current_zh}。",
+            en_detail=(
+                f"Excel requires these {func_name} ranges to have the same number of rows. "
+                f"Current heights: {current_en}."
+            ),
+        )
+    ]
+
+
 @register("AVERAGEIF")
 class AverageIf(FormulaBase):
     name = "AVERAGEIF"
@@ -76,14 +103,22 @@ class AverageIf(FormulaBase):
         return f"AVERAGEIF({r}, {c})"
 
     def suggest(self, formula: str, *, bridge=None, **kwargs) -> list[Suggestion]:
-        tips = super().suggest(formula, bridge=bridge, **kwargs)
         pairs = [
             (
                 str(kwargs.get("range", "")).strip(),
                 str(kwargs.get("criteria", "")).strip(),
             )
         ]
-        return probe.criteria_cards(formula, bridge, pairs, "AVERAGEIF") + tips
+        cards = probe.criteria_quote_cards(formula, [(1, pairs[0][1])])
+        cards += _range_size_card(
+            [
+                str(kwargs.get("range", "")).strip(),
+                str(kwargs.get("avg_range", "")).strip(),
+            ],
+            "AVERAGEIF",
+        )
+        tips = super().suggest(formula, bridge=bridge, **kwargs)
+        return cards + probe.criteria_cards(formula, bridge, pairs, "AVERAGEIF") + tips
 
     def diagnose(self, formula: str, error: str | None, *, bridge=None, **args) -> list[Suggestion]:
         if error == "#DIV/0!":

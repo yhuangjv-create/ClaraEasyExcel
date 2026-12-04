@@ -9,7 +9,10 @@ Covers the chain that silently broke twice before:
 """
 from __future__ import annotations
 
+import pytest
+
 from mkr.excel_bridge import ExcelComBridge
+from mkr.formulas import probe
 from mkr.formulas.vlookup import VLookup
 
 
@@ -115,3 +118,107 @@ def test_candidate_prefers_original_sheet():
     assert fix.startswith(
         "VLOOKUP(Sheet2!B2, '[国开行转账明细 - 副本.xlsx]Sheet2'!$B:$I"
     )
+
+
+class _ShapeBridge:
+    def __init__(self, lookup_value, column_values) -> None:
+        self.lookup_value = lookup_value
+        self.column_values = column_values
+
+    def read_cell_value(self, address: str):
+        return self.lookup_value
+
+    def read_range_values(self, address: str):
+        return self.column_values
+
+    def find_lookup_candidates(self, lookup_val, **kwargs):
+        return []
+
+
+@pytest.mark.parametrize("match_mode", ["", "empty_arg"])
+def test_vlookup_missing_fourth_argument_gets_exact_match_fix(match_mode):
+    body = "VLOOKUP(A2, $A:$C, 2, )" if match_mode == "empty_arg" else "VLOOKUP(A2, $A:$C, 2)"
+    tips = VLookup().suggest(
+        body,
+        lookup="A2",
+        table="$A:$C",
+        col_index="2",
+        match_mode="",
+    )
+
+    assert "VLOOKUP(A2, $A:$C, 2, FALSE)" in [t.zh_fix for t in tips]
+
+
+def test_vlookup_ambiguous_column_number_does_not_change_target_column():
+    tips = VLookup().suggest(
+        "VLOOKUP(A2, $C:$I, 3, FALSE)",
+        lookup="A2",
+        table="$C:$I",
+        col_index="3",
+        match_mode="FALSE",
+    )
+
+    card = next(t for t in tips if t.zh_title.startswith("请确认返回列"))
+    assert card.zh_fix is None
+    assert "两种解释都成立" in card.zh_detail
+
+
+def test_vlookup_out_of_range_worksheet_column_has_unique_fix():
+    tips = VLookup().suggest(
+        "VLOOKUP(A2, $C:$E, 5, FALSE)",
+        lookup="A2",
+        table="$C:$E",
+        col_index="5",
+        match_mode="FALSE",
+    )
+
+    card = next(t for t in tips if t.zh_title.startswith("返回列索引越界 — 按"))
+    assert card.zh_fix == "VLOOKUP(A2, $C:$E, 3, FALSE)"
+
+
+def test_vlookup_unknown_out_of_range_column_is_not_guessed():
+    tips = VLookup().suggest(
+        "VLOOKUP(A2, $A:$C, 7, FALSE)",
+        lookup="A2",
+        table="$A:$C",
+        col_index="7",
+        match_mode="FALSE",
+    )
+
+    card = next(t for t in tips if t.zh_title.startswith("返回列索引超出"))
+    assert card.zh_fix is None
+
+
+@pytest.mark.parametrize(
+    ("lookup_value", "column_values", "expected"),
+    [
+        (1001, ["1001"], 'VLOOKUP(A2&"", $B:$D, 2, FALSE)'),
+        ("1001", [1001], "VLOOKUP(VALUE(A2), $B:$D, 2, FALSE)"),
+        (" 1001 ", ["1001"], "VLOOKUP(TRIM(A2), $B:$D, 2, FALSE)"),
+    ],
+)
+def test_vlookup_value_shape_fixes(lookup_value, column_values, expected):
+    tips = VLookup().suggest(
+        "VLOOKUP(A2, $B:$D, 2, FALSE)",
+        bridge=_ShapeBridge(lookup_value, column_values),
+        lookup="A2",
+        table="$B:$D",
+        col_index="2",
+        match_mode="FALSE",
+    )
+
+    assert expected in [t.zh_fix for t in tips]
+
+
+def test_abs_range_fix_handles_partial_locks_without_touching_string_literals():
+    fixed, refs = probe.abs_range_fix('IF(A1="B2:B9", SUM($B2:B$9), 0)')
+
+    assert fixed == 'IF(A1="B2:B9", SUM($B$2:$B$9), 0)'
+    assert refs == ["$B2:B$9"]
+
+
+def test_resolve_value_distinguishes_ampersand_literal_and_wildcard_ref():
+    bridge = _ShapeBridge("123", [])
+
+    assert probe.resolve_value(bridge, '"A&B"') == "A&B"
+    assert probe.resolve_value(bridge, '"*"&Sheet2!B2&"*"') == "123"
