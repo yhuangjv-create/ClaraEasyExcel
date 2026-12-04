@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.15.3-blue)
+![版本](https://img.shields.io/badge/version-1.15.4-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -252,7 +252,12 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.15.3（2026-12-04）
+### 最新 — v1.15.4（2026-12-04）
+
+- **修复「试运行（副本）」报“无法运行宏”。** Excel 16 在自动化实例中用不带模块名的 `Application.Run("Clara_...")` 调用刚插入的标准模块时，会误报“宏在此工作簿中不可用/所有宏都被禁用”；改为模块限定名 `Clara_XXX.Clara_XXX` 后调用稳定，试运行恢复正常。
+- **真实环境验证。** 在真实工作簿副本上试运行「删除空白行」返回成功，原文件不受影响；另用含 1 个空行的 6 行样例确认空行被正确删除（6 行 → 5 行）。Ruff 与 **195 项测试**通过（新增 1 项宏调用名回归用例）。
+
+### v1.15.3（2026-12-04）
 
 - **.xlsx 下主动引导另存为。** 预览页检测到工作簿不能保存宏时，新增「另存为 .xlsm」按钮和 ①–③ 步骤：自动调起 Excel 的「另存为」窗口，默认文件名已改成 `<原文件名>.xlsm`、保存类型已选「Excel 启用宏的工作簿 (*.xlsm)」，用户只需选保存位置并确认；自动打开失败时退回「文件 → 另存为」的手动说明。
 - **只打开对话框，不替用户保存。** 保存位置与是否保存都由用户在 Excel 中决定；保存后点「重新检测」即可解除插入限制，提示统一为「已准备好」。弹窗通过独立线程打开并带 RPC 重试，且校验目标窗口句柄，避免误操作另一个 Excel 实例。

@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.15.3-blue)
+![Version](https://img.shields.io/badge/version-1.15.4-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -258,7 +258,12 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.15.3 (2026-12-04)
+### Latest — v1.15.4 (2026-12-04)
+
+- **Fixed the “cannot run macro” failure in Trial Run (copy).** In an automation instance, Excel 16 wrongly reports a freshly inserted standard module as unavailable when `Application.Run("Clara_...")` is called without the module prefix; invoking `Clara_XXX.Clara_XXX` resolves reliably, so the trial works again.
+- **Verified on real Excel.** Trial-running “Delete blank rows” on a copy of the real workbook now succeeds and leaves the original untouched; a 6-row sample with one blank row correctly shrinks to 5 rows. Ruff and **195 tests** pass (1 new regression test for the macro call name).
+
+### v1.15.3 (2026-12-04)
 
 - **Guided Save As for `.xlsx` workbooks.** When the live workbook cannot store macros, the preview now offers **Save as .xlsm** plus steps ①–③: it opens Excel's own Save As dialog pre-filled with `<workbook>.xlsm` and the “Excel Macro-Enabled Workbook (*.xlsm)” type, so the user only picks a folder and confirms. If the dialog cannot be opened, the manual File → Save As instructions remain.
 - **Opens the dialog, never saves for you.** The folder and confirmation stay in Excel; pressing Recheck afterwards lifts the insertion block, with a unified “Ready” message. The dialog runs on a worker thread with RPC retries and an instance-HWND check, so a second Excel window is never driven by mistake.

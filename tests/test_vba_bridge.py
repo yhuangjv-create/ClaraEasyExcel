@@ -15,6 +15,25 @@ def test_invalid_module_names_are_rejected_before_com():
     assert bridge.trial_run_vba_module("Bad", "Option Explicit")["error"] == "invalid_module_name"
 
 
+def test_run_vba_macro_uses_module_qualified_name(monkeypatch):
+    # Excel 16 sometimes reports "macro not available" for a bare name in
+    # automation instances, so the bridge qualifies it with the module name.
+    calls = []
+
+    class FakeExcel:
+        def Run(self, name):
+            calls.append(name)
+
+    bridge = ExcelComBridge()
+    bridge._excel = FakeExcel()
+    monkeypatch.setattr(ExcelComBridge, "_with_protection", lambda self, work: work())
+
+    result = bridge.run_vba_macro("Clara_Test")
+
+    assert result == {"ok": True, "data": "Clara_Test"}
+    assert calls == ["Clara_Test.Clara_Test"]
+
+
 def test_vba_status_reports_disconnected_instead_of_spawning(monkeypatch):
     # A fresh bridge auto-attaches to any Excel the user has open, so isolate
     # the no-Excel case instead of relying on the desktop state.

@@ -1063,7 +1063,7 @@ class ExcelComBridge:
             return {"ok": False, "error": "invalid_module_name"}
 
         def _work() -> dict:
-            self._excel.Run(module_name)
+            self._excel.Run(_macro_run_name(module_name))
             return {"ok": True, "data": module_name}
 
         return self._with_protection(_work)
@@ -1111,7 +1111,7 @@ class ExcelComBridge:
                 workbook = app.Workbooks.Open(macro_path)
             _vba_insert_raw(workbook, module_name, code)
             started = time.time()
-            app.Run(module_name)
+            app.Run(_macro_run_name(module_name))
             elapsed = round(time.time() - started, 2)
             workbook.Close(SaveChanges=False)
             workbook = None
@@ -1162,6 +1162,16 @@ def _vba_export_component(component, module_name: str) -> str:
     path = os.path.join(folder, f"{stamp}_{module_name}.bas")
     component.Export(path)
     return path
+
+
+def _macro_run_name(module_name: str) -> str:
+    """Return the module-qualified name used to invoke a Clara_ macro.
+
+    Excel sometimes reports a freshly inserted standard-module procedure as
+    "macro not available" when it is called by its bare name through
+    Application.Run; ``Module.Procedure`` resolves reliably.
+    """
+    return f"{module_name}.{module_name}"
 
 
 def _vba_insert_raw(workbook, module_name: str, code: str) -> tuple[str, str | None]:
