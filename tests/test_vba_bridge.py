@@ -21,3 +21,7 @@ def test_vba_status_reports_disconnected_instead_of_spawning():
     result = bridge.vba_status()
 
     assert result["ok"] is False
+
+    # A fresh bridge is never attached, even if Excel happens to be running.
+    fresh = ExcelComBridge()
+    assert fresh.open_vba_trust_center()["error"] == "excel_not_connected"

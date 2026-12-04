@@ -1899,6 +1899,8 @@ class SidecarWindow(QWidget):
         self.vba_preview.insert_requested.connect(self._insert_vba)
         self.vba_preview.trial_requested.connect(self._trial_vba)
         self.vba_preview.copy_requested.connect(self._copy_vba)
+        self.vba_preview.trust_requested.connect(self._open_vba_trust)
+        self.vba_preview.recheck_requested.connect(self._recheck_vba_status)
 
     def _refresh_static_texts(self) -> None:
         cfg = Config.get()
@@ -2061,7 +2063,10 @@ class SidecarWindow(QWidget):
         }
         key = mapping.get(error)
         text = tr(key, lang=lang) if key else (error or "Unknown")
-        return f"{text}\n{detail}" if detail else text
+        # The raw COM message is noise once the UI already explains the toggle.
+        if detail and error != "vbom_disabled":
+            return f"{text}\n{detail}"
+        return text
 
     def _insert_vba(self) -> None:
         cfg = Config.get()
@@ -2131,6 +2136,38 @@ class SidecarWindow(QWidget):
         cfg = Config.get()
         QApplication.clipboard().setText(self.vba_preview.code)
         self.status.setText(tr("copied", lang=cfg.lang))
+
+    def _open_vba_trust(self) -> None:
+        cfg = Config.get()
+        lang = cfg.lang
+        if not self.bridge.is_connected():
+            self.vba_preview.show_message(tr("vba_no_excel", lang=lang), warn=True)
+            return
+        result = self.bridge.open_vba_trust_center()
+        if result.get("ok"):
+            self.vba_preview.show_message(tr("vba_trust_opened", lang=lang))
+        else:
+            self.vba_preview.show_message(tr("vba_trust_failed", lang=lang), warn=True)
+
+    def _recheck_vba_status(self) -> None:
+        cfg = Config.get()
+        lang = cfg.lang
+        status = self.bridge.vba_status() if self.bridge.is_connected() else None
+        # While the Trust Center dialog is open Excel rejects COM calls; keep
+        # the guidance on screen instead of replacing it with a generic error.
+        known = {"vbom_disabled", "macro_workbook_required", "no_workbook"}
+        if status is None or not (status.get("ok") or status.get("error") in known):
+            self.vba_preview.show_message(tr("vba_recheck_busy", lang=lang), warn=True)
+            return
+        self.vba_preview.set_status(status)
+        data = status.get("data") or {}
+        if not status.get("ok"):
+            self.vba_preview.show_message(tr("vba_trust_still_off", lang=lang), warn=True)
+        elif not data.get("macro_enabled"):
+            self.vba_preview.show_message(tr("vba_xlsm_required", lang=lang), warn=True)
+        else:
+            self.vba_preview.show_message(tr("vba_trust_enabled", lang=lang))
+            self.status.setText(tr("vba_trust_enabled", lang=lang))
 
     # ---------- excel write ----------
     def _write_to_excel(self) -> None:

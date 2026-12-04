@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.15.1-blue)
+![Version](https://img.shields.io/badge/version-1.15.2-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -105,6 +105,8 @@ and the generic IFERROR repair remains last.
 ### VBA automation (v1.15.0 — six simple-level macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
+
+When Excel lacks “Trust access to the VBA project object model”, the preview offers an **Open Trust Center settings** button: it brings up Excel's Trust Center (`Tools → Macro → Security…`, falling back to `Tools → Options…`) and lists steps ①–③. After ticking the box, press **Recheck** — no need to regenerate the code.
 
 Search is shared by both modes: a keyword always queries formulas and macro templates together, macro cards carry a `VBA` badge, and clicking a result opens the matching wizard or macro setup page. The mode button only decides what the empty state lists.
 
@@ -256,7 +258,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.15.1 (2026-12-04)
+### Latest — v1.15.2 (2026-12-04)
+
+- **Guided VBOM setup.** The preview now offers **Open Trust Center settings** and **Recheck**: it brings up Excel's Trust Center (`Tools → Macro → Security…`, falling back to `Tools → Options…`) and shows steps ①–③; ticking the box is enough — no regeneration, just Recheck.
+- **No UI freeze.** Opening the dialog runs on a worker thread with RPC retries for busy Excel; pressing Recheck while the dialog is still open shows a hint instead of losing the guidance, and a missing Excel connection is reported clearly.
+- **Verified on real Excel 16.0:** the command opens a window titled “信任中心”; Ruff and **194 tests** pass (1 new guided-VBOM flow case).
+
+### v1.15.1 (2026-12-04)
 
 - **Unified search across formulas and VBA.** A keyword queries both catalogs from either mode and results are ranked together; macro cards carry a `VBA` badge, and clicking a result opens the matching wizard or macro setup page. The empty state still follows the mode button.
 - **Intent-first ranking.** Exact name/title matches outrank name/title substrings, which outrank description matches; ASCII keywords match whole words, so `sum` no longer pulls in "summary".

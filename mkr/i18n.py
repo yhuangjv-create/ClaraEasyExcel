@@ -134,9 +134,45 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     },
     "vba_status_none": {"zh": "Excel 未连接", "en": "Excel is not connected"},
     "vba_vbom_off": {
-        "zh": "未开启“信任对 VBA 工程对象模型的访问”。请到 文件 → 选项 → 信任中心 → 宏设置 中勾选后重试。",
-        "en": "Trust access to the VBA project object model is off. "
-              "Enable it in File → Options → Trust Center → Macro Settings.",
+        "zh": "未开启“信任对 VBA 工程对象模型的访问”，暂时无法插入模块。",
+        "en": "Trust access to the VBA project object model is off; "
+              "insertion is unavailable.",
+    },
+    "vba_trust_open": {"zh": "打开信任中心设置", "en": "Open Trust Center settings"},
+    "vba_trust_recheck": {"zh": "重新检测", "en": "Recheck"},
+    "vba_trust_steps": {
+        "zh": "① 在弹出的「信任中心」窗口选择「宏设置」\n"
+              "（若打开的是 Excel 选项，请先点「信任中心」→「信任中心设置…」）\n"
+              "② 勾选「信任对 VBA 工程对象模型的访问」\n"
+              "③ 点「确定」，回到本窗口点「重新检测」",
+        "en": "① In the Trust Center window open Macro Settings\n"
+              "(if Excel Options opened instead, choose Trust Center → Trust Center Settings…)\n"
+              "② Tick “Trust access to the VBA project object model”\n"
+              "③ Click OK, then press Recheck here",
+    },
+    "vba_trust_manual": {
+        "zh": "如果窗口没有自动出现，请在 Excel 中点击：文件 → 选项 → 信任中心。",
+        "en": "If no window appears, use File → Options → Trust Center in Excel.",
+    },
+    "vba_trust_opened": {
+        "zh": "已尝试打开 Excel 的信任设置，请按上面 ①–③ 操作后点「重新检测」。",
+        "en": "Excel's trust settings were opened — follow ①–③ above, then press Recheck.",
+    },
+    "vba_trust_failed": {
+        "zh": "没能自动打开设置窗口，请手动操作：文件 → 选项 → 信任中心。",
+        "en": "Could not open the settings window; use File → Options → Trust Center.",
+    },
+    "vba_trust_enabled": {
+        "zh": "✓ 已检测到 VBA 信任访问，现在可以插入模块了。",
+        "en": "✓ VBA trust detected — insertion is now available.",
+    },
+    "vba_trust_still_off": {
+        "zh": "仍未检测到信任访问，请确认已勾选并点「确定」。",
+        "en": "VBA trust is still off — tick the box and click OK.",
+    },
+    "vba_recheck_busy": {
+        "zh": "Excel 正在忙（可能还开着信任设置窗口），请先关闭窗口再点「重新检测」。",
+        "en": "Excel is busy (the Trust Center may still be open) — close it, then press Recheck.",
     },
     "vba_xlsm_required": {
         "zh": "当前工作簿不能保存宏，请先另存为 .xlsm。",

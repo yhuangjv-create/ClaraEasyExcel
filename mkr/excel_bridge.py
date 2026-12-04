@@ -36,6 +36,7 @@ import os
 import re
 import shutil
 import tempfile
+import threading
 import time
 from typing import Any
 
@@ -865,6 +866,99 @@ class ExcelComBridge:
             }
 
         return self._with_protection(_work)
+
+    def open_vba_trust_center(self) -> dict:
+        """Open Excel's Trust Center so the user can enable VBOM access.
+
+        The checkbox is a machine-level setting the user must tick, so this
+        helper only brings up the dialog; it never edits the registry or
+        lowers macro security.  It runs on a short-lived worker thread because
+        a modal Office dialog can block the COM caller indefinitely.
+        """
+        if not self.is_connected():
+            return {"ok": False, "error": "excel_not_connected"}
+        if win32com is None or pythoncom is None:
+            return {"ok": False, "error": "pywin32_missing"}
+
+        outcome: dict = {}
+
+        def _click(app: Any, ids: tuple[int, ...]) -> bool:
+            """Execute a legacy menu item by its stable control id.
+
+            Mso ids such as ``FileOptions`` are rejected by Excel 16 builds, but
+            the hidden "Built-in Menus" bar still exposes Tools (30007),
+            Macro (30017), Security… (3627) and Options… (522).
+            """
+            try:
+                controls = app.CommandBars("Built-in Menus").Controls
+            except Exception:
+                return False
+            for depth, target in enumerate(ids):
+                found = None
+                for control in controls:
+                    if control.Id == target:
+                        found = control
+                        break
+                if found is None:
+                    return False
+                if depth == len(ids) - 1:
+                    try:
+                        found.Execute()
+                    except Exception:
+                        return False
+                    return True
+                controls = found.Controls
+            return False
+
+        def _open_chain(app: Any) -> str | None:
+            # Direct: Tools → Macro → Security… opens the Trust Center.
+            if _click(app, (30007, 30017, 3627)):
+                return "tools_macro_security"
+            # Fallback: Tools → Options… (Trust Center tab lives there).
+            if _click(app, (30007, 522)):
+                return "tools_options"
+            for mso in ("TrustCenterSettings", "TrustCenter", "FileOptions"):
+                try:
+                    app.CommandBars.ExecuteMso(mso)
+                except Exception:
+                    continue
+                return mso
+            return None
+
+        def _worker() -> None:
+            try:
+                pythoncom.CoInitialize()
+            except Exception as exc:
+                outcome.update(ok=False, error="cannot_open", detail=str(exc))
+                return
+            try:
+                # Excel rejects COM calls while a cell is being edited or a
+                # dialog is open (RPC_E_CALL_REJECTED), so retry briefly.
+                for _ in range(6):
+                    try:
+                        app = win32com.client.GetActiveObject("Excel.Application")
+                        opened = _open_chain(app)
+                    except Exception:
+                        opened = None
+                    if opened:
+                        outcome.update(ok=True, data=opened)
+                        return
+                    time.sleep(0.4)
+                outcome.update(ok=False, error="cannot_open")
+            finally:
+                try:
+                    pythoncom.CoUninitialize()
+                except Exception:
+                    pass
+
+        worker = threading.Thread(target=_worker, daemon=True)
+        worker.start()
+        worker.join(6.0)
+        if not outcome:
+            # The dialog is open and waiting for the user; don't block the
+            # sidecar until it closes.
+            return {"ok": True, "data": "dialog_open"}
+        return outcome
 
     def insert_vba_module(self, module_name: str, code: str) -> dict:
         """Create or replace one Clara_ module, exporting the old text first."""

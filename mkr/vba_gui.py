@@ -191,6 +191,8 @@ class VbaPreviewScreen(QWidget):
     copy_requested = Signal()
     back_requested = Signal()
     go_home = Signal()
+    trust_requested = Signal()
+    recheck_requested = Signal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -221,6 +223,29 @@ class VbaPreviewScreen(QWidget):
         self.status_label.setStyleSheet(style.LABEL_TIP)
         self.status_label.setWordWrap(True)
         v.addWidget(self.status_label)
+
+        # Shown only when the Trust Center blocks automation: the tool brings
+        # up Excel's own settings dialog, but the user must tick the box.
+        self.trust_hint = QLabel()
+        self.trust_hint.setStyleSheet(style.LABEL_TIP)
+        self.trust_hint.setWordWrap(True)
+        self.trust_hint.setVisible(False)
+        v.addWidget(self.trust_hint)
+
+        trust_row = QHBoxLayout()
+        trust_row.setSpacing(4)
+        self.btn_trust = QPushButton()
+        self.btn_trust.setStyleSheet(style.BTN)
+        self.btn_trust.clicked.connect(self.trust_requested.emit)
+        self.btn_trust.setVisible(False)
+        trust_row.addWidget(self.btn_trust)
+        self.btn_recheck = QPushButton()
+        self.btn_recheck.setStyleSheet(style.BTN_GHOST)
+        self.btn_recheck.clicked.connect(self.recheck_requested.emit)
+        self.btn_recheck.setVisible(False)
+        trust_row.addWidget(self.btn_recheck)
+        trust_row.addStretch(1)
+        v.addLayout(trust_row)
 
         code_head = QLabel()
         code_head.setStyleSheet(style.LABEL)
@@ -294,6 +319,11 @@ class VbaPreviewScreen(QWidget):
         self.result_label.setStyleSheet(style.LABEL_WARN if warn else style.LABEL)
         self.result_label.setText(text)
 
+    def set_status(self, status: dict | None) -> None:
+        """Refresh the live-workbook state after the user changes Excel settings."""
+        self._status = status
+        self._render_status(Config.get().lang)
+
     # ---------- rendering ----------
     def refresh_texts(self) -> None:
         lang = Config.get().lang
@@ -303,6 +333,11 @@ class VbaPreviewScreen(QWidget):
         self.btn_trial.setText(tr("vba_trial", lang=lang))
         self.btn_insert.setText(tr("vba_insert", lang=lang))
         self._code_head.setText(tr("vba_code", lang=lang))
+        self.btn_trust.setText(tr("vba_trust_open", lang=lang))
+        self.btn_recheck.setText(tr("vba_trust_recheck", lang=lang))
+        self.trust_hint.setText(
+            tr("vba_trust_steps", lang=lang) + "\n" + tr("vba_trust_manual", lang=lang)
+        )
         if self.template is None:
             return
 
@@ -329,12 +364,22 @@ class VbaPreviewScreen(QWidget):
         }
         key = mapping.get(error)
         text = tr(key, lang=lang) if key else error
-        if detail:
+        # The raw COM text ("not trusted for the VB project") is noise once the
+        # UI already explains the setting; keep it for other failures.
+        if detail and error != "vbom_disabled":
             text = f"{text}\n{detail}"
         return text
 
     def _render_status(self, lang: str) -> None:
         blocking = any(issue.severity == "error" for issue in self._issues)
+        vbom_off = bool(
+            self._status is not None
+            and not self._status.get("ok")
+            and self._status.get("error") == "vbom_disabled"
+        )
+        self.trust_hint.setVisible(vbom_off)
+        self.btn_trust.setVisible(vbom_off)
+        self.btn_recheck.setVisible(vbom_off)
         enabled = False
         trial_enabled = False
         if self._status is None:
@@ -387,9 +432,12 @@ class VbaPreviewScreen(QWidget):
         self.title.setStyleSheet(style.LABEL_TITLE)
         self.module_label.setStyleSheet(style.LABEL)
         self.status_label.setStyleSheet(style.LABEL_TIP)
+        self.trust_hint.setStyleSheet(style.LABEL_TIP)
         self.checks.setStyleSheet(style.LABEL_TIP)
         self.result_label.setStyleSheet(style.LABEL_WARN)
         self._tips.setStyleSheet(style.LABEL_TIP)
+        self.btn_trust.setStyleSheet(style.BTN)
+        self.btn_recheck.setStyleSheet(style.BTN_GHOST)
         for button in (
             self.btn_home,
             self.btn_copy,

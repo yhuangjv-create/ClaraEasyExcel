@@ -16,6 +16,8 @@ class FakeBridge:
     def __init__(self) -> None:
         self.insert_calls: list[tuple[str, str]] = []
         self.trial_calls: list[tuple[str, str]] = []
+        self.trust_calls = 0
+        self.trust_result = {"ok": True, "data": "dialog_open"}
         self.connected = True
         self.status = {
             "ok": True,
@@ -50,6 +52,10 @@ class FakeBridge:
     def trial_run_vba_module(self, module_name: str, code: str) -> dict:
         self.trial_calls.append((module_name, code))
         return {"ok": True, "data": {"elapsed": 0.1, "module": module_name}}
+
+    def open_vba_trust_center(self) -> dict:
+        self.trust_calls += 1
+        return self.trust_result
 
 
 @pytest.fixture(scope="module")
@@ -134,6 +140,40 @@ def test_vbom_disabled_disables_insert(app):
     text = win.vba_preview.status_label.text()
     assert not win.vba_preview.btn_insert.isEnabled()
     assert "信任" in text or "Trust access" in text
+    win.close()
+
+
+def test_vbom_off_offers_guided_trust_flow(app):
+    win = _new_window(app)
+    win.bridge.status = {"ok": False, "error": "vbom_disabled"}
+    win._open_vba("RenameSheets")
+    win._show_vba_preview()
+    app.processEvents()
+
+    assert win.vba_preview.btn_trust.isVisible()
+    assert win.vba_preview.btn_recheck.isVisible()
+    assert "信任中心" in win.vba_preview.trust_hint.text()
+
+    win.vba_preview.btn_trust.click()
+    app.processEvents()
+    assert win.bridge.trust_calls == 1
+    assert win.vba_preview._result
+
+    # The user ticks the box and presses Recheck: insertion comes back.
+    win.bridge.status = {
+        "ok": True,
+        "data": {
+            "workbook": "Book1.xlsm",
+            "path": r"C:\tmp",
+            "file_format": 52,
+            "saved": True,
+            "macro_enabled": True,
+        },
+    }
+    win.vba_preview.btn_recheck.click()
+    app.processEvents()
+    assert win.vba_preview.btn_insert.isEnabled()
+    assert not win.vba_preview.btn_trust.isVisible()
     win.close()
 
 
