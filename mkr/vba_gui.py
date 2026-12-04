@@ -5,9 +5,10 @@ palette lives in mkr.gui, imported lazily to avoid a circular import.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QRect, QSize, Qt, Signal
+from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
+    QApplication,
     QComboBox,
     QFrame,
     QHBoxLayout,
@@ -24,6 +25,34 @@ from PySide6.QtWidgets import (
 from mkr.config import Config
 from mkr.i18n import tr
 from mkr.vba import get_template
+
+try:
+    import win32gui as _win32gui
+except Exception:  # pragma: no cover - non-Windows fallback
+    _win32gui = None
+
+
+def _excel_is_foreground() -> bool:
+    """True while the user is working inside an Excel window."""
+    if _win32gui is None:
+        return False
+    try:
+        return _win32gui.GetClassName(_win32gui.GetForegroundWindow()) == "XLMAIN"
+    except Exception:
+        return False
+
+
+def _first_cell(address: str) -> str:
+    """'A1:D200' → 'A1'; 'J:J' → '' (no single cell in a whole-column pick)."""
+    head = str(address or "").replace("$", "").split(":")[0]
+    return head if any(ch.isdigit() for ch in head) else ""
+
+
+def _column_letter(address: str) -> str:
+    """'J5' / 'A1:D200' / 'J:J' → 'J'."""
+    head = str(address or "").replace("$", "").split(":")[0]
+    return "".join(ch for ch in head if ch.isalpha()).upper()
+
 
 
 def _ui():
@@ -122,6 +151,16 @@ class VbaSetupScreen(QWidget):
         super().__init__(parent)
         self.template = None
         self._fields: dict[str, QWidget] = {}
+        # Live "click a cell in Excel → fill the focused box" helper.
+        self._pick_key: str | None = None
+        self._pick_last_ref = ""
+        self._pick_filled = False
+        self._pick_timer = QTimer(self)
+        self._pick_timer.setInterval(300)
+        self._pick_timer.timeout.connect(self._poll_excel_pick)
+        app = QApplication.instance()
+        if app is not None:
+            app.focusChanged.connect(self._on_focus_changed)
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -177,6 +216,7 @@ class VbaSetupScreen(QWidget):
     def start(self, name: str) -> None:
         self.template = get_template(name)
         self.error.setText("")
+        self._pick_key = None
         self.refresh_texts()
 
     def refresh_texts(self) -> None:
@@ -198,6 +238,7 @@ class VbaSetupScreen(QWidget):
 
     def _rebuild_form(self, lang: str) -> None:
         previous = self.values() if self._fields else {}
+        self._pick_key = None
         self._clear_form()
         self._fields = {}
         style = _ui().Style
@@ -247,6 +288,110 @@ class VbaSetupScreen(QWidget):
             else:
                 result[key] = widget.text()
         return result
+
+    # ---------- Excel cell picker ----------
+    def _bridge(self):
+        bridge = getattr(self.window(), "bridge", None)
+        if bridge is None:
+            return None
+        try:
+            if not bridge.is_connected():
+                return None
+        except Exception:
+            return None
+        return bridge
+
+    def _on_focus_changed(self, old, new) -> None:
+        """Arm the picker when a text box gets focus; keep it armed in Excel.
+
+        Selecting a cell moves the foreground to Excel, so ``new`` becomes None
+        — we must not disarm there, otherwise the pick would never happen.
+        """
+        if not self.isVisible():
+            return
+        if new is None:
+            return
+        for key, widget in self._fields.items():
+            if widget is new and isinstance(new, QLineEdit):
+                self._pick_key = key
+                self._pick_last_ref = self._selection_ref()
+                self._pick_filled = False
+                return
+        self._pick_key = None
+
+    def _selection_ref(self) -> str:
+        bridge = self._bridge()
+        if bridge is None:
+            return ""
+        try:
+            snap = bridge.read_selection("range") or {}
+        except Exception:
+            return ""
+        return str(snap.get("ref") or "")
+
+    def _poll_excel_pick(self) -> None:
+        if not self.isVisible() or not self._pick_key:
+            return
+        if not _excel_is_foreground():
+            return
+        bridge = self._bridge()
+        if bridge is None:
+            return
+        try:
+            snap = bridge.read_selection("range")
+        except Exception:
+            return
+        if not snap:
+            return
+        ref = str(snap.get("ref") or "")
+        if not ref:
+            return
+        if ref == self._pick_last_ref and self._pick_filled:
+            return
+        self._pick_last_ref = ref
+        self._pick_filled = True
+        self._apply_pick(snap, bridge)
+
+    def _apply_pick(self, snap: dict, bridge) -> None:
+        widget = self._fields.get(self._pick_key or "")
+        if not isinstance(widget, QLineEdit):
+            return
+        key = self._pick_key or ""
+        if key == "range":
+            value = str(snap.get("address") or "")
+        elif key == "sheet":
+            value = str(snap.get("sheet") or "")
+        elif key in ("column", "key_column"):
+            value = _column_letter(str(snap.get("address") or ""))
+        else:
+            cell = _first_cell(str(snap.get("address") or ""))
+            ref = str(snap.get("ref") or "")
+            if not cell or "!" not in ref:
+                return
+            address = f"{ref.split('!', 1)[0]}!{cell}"
+            try:
+                raw = bridge.read_cell_value(address)
+            except Exception:
+                return
+            if raw is None:
+                return
+            if isinstance(raw, float) and raw.is_integer():
+                raw = int(raw)
+            value = str(raw)
+        if not value:
+            return
+        widget.setText(value)
+        widget.setCursorPosition(len(value))
+        self.error.setText("")
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._pick_timer.start()
+
+    def hideEvent(self, event) -> None:
+        self._pick_timer.stop()
+        self._pick_key = None
+        super().hideEvent(event)
 
     def _on_generate(self) -> None:
         if self.template is None:

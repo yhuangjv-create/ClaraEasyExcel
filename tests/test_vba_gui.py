@@ -22,6 +22,14 @@ class FakeBridge:
         self.save_as_calls = 0
         self.save_as_result = {"ok": True, "data": "dialog_open"}
         self.connected = True
+        self.selection = {
+            "workbook": "Book1.xlsm",
+            "path": r"C:\tmp",
+            "sheet": "Sheet1",
+            "address": "A1",
+            "ref": "Sheet1!A1",
+        }
+        self.cell_values: dict[str, object] = {}
         self.status = {
             "ok": True,
             "data": {
@@ -35,6 +43,12 @@ class FakeBridge:
 
     def is_connected(self) -> bool:
         return self.connected
+
+    def read_selection(self, mode: str = "cell") -> dict:
+        return dict(self.selection) if self.connected else {}
+
+    def read_cell_value(self, address: str):
+        return self.cell_values.get(address)
 
     def refresh_binding(self) -> bool:
         return self.connected
@@ -286,4 +300,40 @@ def test_xlsx_workbook_requires_macro_format(app):
     assert win.vba_preview.btn_insert.isEnabled()
     assert not win.vba_preview.btn_save_as.isVisible()
     assert not win.vba_preview.btn_recheck.isVisible()
+    win.close()
+
+
+def test_vba_setup_fills_focused_box_from_excel_selection(app, monkeypatch):
+    import mkr.vba_gui as vba_gui
+
+    monkeypatch.setattr(vba_gui, "_excel_is_foreground", lambda: True)
+    win = _new_window(app)
+    win._open_vba("ReplaceInRange")
+    app.processEvents()
+    setup = win.vba_setup
+    bridge = win.bridge
+
+    # Range box → the selected range address.
+    range_box = setup._fields["range"]
+    setup._on_focus_changed(None, range_box)
+    bridge.selection = {**bridge.selection, "address": "B2:D9", "ref": "Sheet1!B2:D9"}
+    setup._poll_excel_pick()
+    assert range_box.text() == "B2:D9"
+
+    # Find box → the clicked cell's value.
+    find_box = setup._fields["find"]
+    setup._on_focus_changed(None, find_box)
+    bridge.selection = {**bridge.selection, "address": "J5", "ref": "Sheet1!J5"}
+    bridge.cell_values["Sheet1!J5"] = "国开行"
+    setup._poll_excel_pick()
+    assert find_box.text() == "国开行"
+
+    # Column box → the column letter of the clicked cell.
+    setup.start("SplitByColumn")
+    app.processEvents()
+    column_box = setup._fields["column"]
+    setup._on_focus_changed(None, column_box)
+    bridge.selection = {**bridge.selection, "address": "AB12", "ref": "Sheet1!AB12"}
+    setup._poll_excel_pick()
+    assert column_box.text() == "AB"
     win.close()

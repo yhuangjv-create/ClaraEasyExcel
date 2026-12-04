@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.15.8-blue)
+![Version](https://img.shields.io/badge/version-1.16.0-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -258,7 +258,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.15.8 (2026-12-04)
+### Latest — v1.16.0 (2026-12-04)
+
+- **Pick values straight from Excel in the VBA setup form.** Click into a text box (e.g. 限定区域 / 查找内容) and then click a cell or drag a range in Excel — the box fills itself: range boxes get the selection address (`B2:D6`, whole columns as `J:J`), column boxes get the column letter, sheet boxes get the sheet name, and other text boxes (find / replace / prefix …) get the clicked cell's value.
+- **Only while Excel is in front**, so typing in Clara is never overwritten; the picker arms on focus and stops when the setup page is hidden.
+- **Verified against real Excel 16**: picking `B2:D6` filled the range box; clicking J5 filled the find box with `公共卫生学院`. Ruff and **198 tests** pass (1 new picker case).
+
+### v1.15.8 (2026-12-04)
 
 - **Fixed "Split a worksheet by column" failing with an opaque runtime error.** The generated macro used `src.Worksheet`, which a `Worksheet` object does not have, so VBA hit a compile error and Excel only returned `(-2147352567, '发生意外。', …)`. It now reads the column through `src.Range(...)`.
 - **Sheet-name conflicts are retried instead of aborting the whole run.** Excel treats full-width and half-width forms (e.g. `第一附属医院（临床医学院）` vs `第一附属医院(临床医学院)`) as the same name even though name lookup cannot find the variant, so renaming raised "此名称已被使用". Names are now applied with a retry that appends `_2`, `_3`, … and always stays within 31 characters; stray apostrophes and control characters are cleaned too.
