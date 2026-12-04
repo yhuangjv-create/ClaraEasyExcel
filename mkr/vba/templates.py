@@ -275,8 +275,6 @@ class SplitByColumn(VbaTemplate):
     Dim sourceName As String
     Dim colLetter As String
     Dim baseName As String
-    Dim sheetName As String
-    Dim dup As Long
 
     sourceName = {vba_literal(sheet)}
     colLetter = {vba_literal(column)}
@@ -300,7 +298,7 @@ class SplitByColumn(VbaTemplate):
     If Not IsArray(data) Then
         Err.Raise vbObjectError + 521, "Clara_SplitByColumn", "No data rows on " & src.Name
     End If
-    keyCol = src.Worksheet.Range(colLetter & "1").Column - src.UsedRange.Column + 1
+    keyCol = src.Range(colLetter & "1").Column - src.UsedRange.Column + 1
     If keyCol < 1 Or keyCol > UBound(data, 2) Then
         Err.Raise vbObjectError + 522, "Clara_SplitByColumn", "Column " & colLetter & " is outside the used range"
     End If
@@ -323,14 +321,8 @@ class SplitByColumn(VbaTemplate):
 
     For Each key In dict.Keys
         baseName = Clara_SafeSheetName(CStr(key))
-        sheetName = baseName
-        dup = 1
-        Do While Clara_SheetExists(wb, sheetName)
-            dup = dup + 1
-            sheetName = Left$(baseName, 27) & "_" & CStr(dup)
-        Loop
         Set dst = wb.Worksheets.Add(After:=wb.Worksheets(wb.Worksheets.Count))
-        dst.Name = sheetName
+        Clara_UniqueSheetName dst, baseName
         outRow = 1
         If keepHeader Then
             For c = 1 To UBound(data, 2)
@@ -364,12 +356,27 @@ Failed:
     Err.Raise vbObjectError + 524, "Clara_SplitByColumn", message
 End Sub
 
-Private Function Clara_SheetExists(ByVal wb As Workbook, ByVal name As String) As Boolean
-    Dim ws As Worksheet
-    On Error Resume Next
-    Set ws = wb.Worksheets(name)
-    On Error GoTo 0
-    Clara_SheetExists = Not ws Is Nothing
+Private Function Clara_UniqueSheetName(ByVal dst As Worksheet, ByVal baseName As String) As String
+    Dim dup As Long
+    Dim candidate As String
+    dup = 1
+    candidate = baseName
+    Do
+        On Error Resume Next
+        dst.Name = candidate
+        If Err.Number = 0 Then
+            On Error GoTo 0
+            Clara_UniqueSheetName = candidate
+            Exit Function
+        End If
+        Err.Clear
+        On Error GoTo 0
+        dup = dup + 1
+        If dup > 999 Then
+            Err.Raise vbObjectError + 525, "Clara_SplitByColumn", "Could not name a sheet for " & baseName
+        End If
+        candidate = Left$(baseName, 31 - Len("_" & CStr(dup))) & "_" & CStr(dup)
+    Loop
 End Function
 
 Private Function Clara_SafeSheetName(ByVal value As String) As String
@@ -379,7 +386,14 @@ Private Function Clara_SafeSheetName(ByVal value As String) As String
     For i = LBound(bad) To UBound(bad)
         value = Replace(value, CStr(bad(i)), "_")
     Next i
+    value = Replace(Replace(Replace(value, vbCr, " "), vbLf, " "), vbTab, " ")
     value = Trim$(value)
+    Do While Len(value) > 0 And Left$(value, 1) = "'"
+        value = Trim$(Mid$(value, 2))
+    Loop
+    Do While Len(value) > 0 And Right$(value, 1) = "'"
+        value = Trim$(Left$(value, Len(value) - 1))
+    Loop
     If Len(value) = 0 Then value = "Sheet"
     If Len(value) > 28 Then value = Left$(value, 28)
     Clara_SafeSheetName = value

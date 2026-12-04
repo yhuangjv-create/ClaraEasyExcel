@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.15.7-blue)
+![Version](https://img.shields.io/badge/version-1.15.8-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -258,7 +258,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.15.7 (2026-12-04)
+### Latest — v1.15.8 (2026-12-04)
+
+- **Fixed "Split a worksheet by column" failing with an opaque runtime error.** The generated macro used `src.Worksheet`, which a `Worksheet` object does not have, so VBA hit a compile error and Excel only returned `(-2147352567, '发生意外。', …)`. It now reads the column through `src.Range(...)`.
+- **Sheet-name conflicts are retried instead of aborting the whole run.** Excel treats full-width and half-width forms (e.g. `第一附属医院（临床医学院）` vs `第一附属医院(临床医学院)`) as the same name even though name lookup cannot find the variant, so renaming raised "此名称已被使用". Names are now applied with a retry that appends `_2`, `_3`, … and always stays within 31 characters; stray apostrophes and control characters are cleaned too.
+- **Verified on real Excel 16** against the user's workbook: splitting Sheet2 by column J now completes, turning 3 worksheets into 161 (158 split sheets) and covering all 5,223 data rows; Ruff and **197 tests** pass (1 new regression case).
+
+### v1.15.7 (2026-12-04)
 
 - **Fixed the narrow-window button regression.** v1.15.6 wrapped each button's *text*, which turned the bottom bar into tall columns of single characters and let them cover the description above. The bar now uses a flow layout: every label stays on one line and the buttons themselves move to a second row when the window is narrow.
 - Verified offscreen at 300/340/430/700 px: two rows at 300–430 px (bar 44 px tall, no overlap with the code view), one row at 700 px; resizing back and forth stays stable.

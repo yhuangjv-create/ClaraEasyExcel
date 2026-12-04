@@ -52,6 +52,15 @@ def test_split_column_and_rename_args_are_validated():
     assert rename.validate({"prefix": "", "start": "0"})
 
 
+def test_split_by_column_compiles_and_retries_conflicting_sheet_names():
+    code = get_template("SplitByColumn").build(column="J")
+    # Worksheet has no Worksheet member; this used to break compilation at run time.
+    assert "src.Worksheet" not in code
+    assert 'src.Range(colLetter & "1").Column' in code
+    # Excel treats full-width and half-width sheet names as duplicates.
+    assert "Clara_UniqueSheetName dst, baseName" in code
+
+
 def test_replace_escapes_quotes_and_rejects_bad_range():
     template = get_template("ReplaceInRange")
     code = template.build(
