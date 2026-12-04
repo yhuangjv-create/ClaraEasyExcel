@@ -691,8 +691,8 @@ class ReplaceInRange(VbaTemplate):
                 "range",
                 "限定区域",
                 "Range",
-                zh_hint="如 A1:D200；留空表示整张已用区域",
-                en_hint="e.g. A1:D200; leave blank for the whole used range",
+                zh_hint="如 A1:D200、J:J；留空表示整张已用区域",
+                en_hint="e.g. A1:D200 or J:J; leave blank for the whole used range",
             ),
             VbaArg("find", "查找内容", "Find", required=True),
             VbaArg("replace", "替换为", "Replace with"),
@@ -723,8 +723,18 @@ class ReplaceInRange(VbaTemplate):
         if not find:
             errors.append("查找内容不能为空 / Find text must not be empty")
         address = str(values.get("range", "")).strip()
-        if address and not re.fullmatch(r"[A-Za-z$]{1,3}\d+(?::[A-Za-z$]{1,3}\d+)?", address):
-            errors.append("区域请写成 A1 或 A1:D200 / Use A1 or A1:D200")
+        cell = r"\$?[A-Za-z]{1,3}\$?\d+"
+        column = r"\$?[A-Za-z]{1,3}"
+        row = r"\$?\d+"
+        valid = (
+            rf"(?:{cell}(?::{cell})?"  # A1 or A1:D200
+            rf"|{column}:{column}"  # J:J or A:C
+            rf"|{row}:{row})"  # 3:9
+        )
+        if address and not re.fullmatch(valid, address):
+            errors.append(
+                "区域请写成 A1、A1:D200 或 J:J / Use A1, A1:D200 or J:J"
+            )
         sheet = str(values.get("sheet", "")).strip()
         if sheet and _bad_sheet_name(sheet):
             errors.append("工作表名称不合法 / Invalid worksheet name")

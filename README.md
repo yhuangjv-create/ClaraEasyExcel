@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.16.0-blue)
+![Version](https://img.shields.io/badge/version-1.16.1-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -258,7 +258,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.16.0 (2026-12-04)
+### Latest — v1.16.1 (2026-12-04)
+
+- **Whole-column / whole-row ranges are now accepted.** The "限定区域" field rejected addresses the Excel picker itself produces, such as `J:J`. Validation now accepts `A1`, `A1:D200`, `J:J`, `A:C`, `3:9` and `$J:$J`; the hint text mentions `J:J`.
+- The generated macro was already valid for these (`ws.Range("J:J").Replace …`), so only validation was too strict.
+- **Verified on real Excel 16**: running Replace-in-range with `J:J` completed and left the data intact; Ruff and **198 tests** pass.
+
+### v1.16.0 (2026-12-04)
 
 - **Pick values straight from Excel in the VBA setup form.** Click into a text box (e.g. 限定区域 / 查找内容) and then click a cell or drag a range in Excel — the box fills itself: range boxes get the selection address (`B2:D6`, whole columns as `J:J`), column boxes get the column letter, sheet boxes get the sheet name, and other text boxes (find / replace / prefix …) get the clicked cell's value.
 - **Only while Excel is in front**, so typing in Clara is never overwritten; the picker arms on focus and stops when the setup page is hidden.

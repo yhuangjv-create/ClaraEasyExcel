@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.16.0-blue)
+![版本](https://img.shields.io/badge/version-1.16.1-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -252,7 +252,13 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.16.0（2026-12-04）
+### 最新 — v1.16.1（2026-12-04）
+
+- **支持整列 / 整行区域写法。** 「限定区域」原来会拒绝取数功能自己填入的 `J:J`。现在校验接受 `A1`、`A1:D200`、`J:J`、`A:C`、`3:9`、`$J:$J`，提示文字也补充了 `J:J` 示例。
+- 生成的宏本身一直支持这类写法（`ws.Range("J:J").Replace …`），问题只在校验过严。
+- **真实 Excel 16 验证**：用 `J:J` 执行替换区域运行成功，数据保持不变；Ruff 与 **198 项测试**通过。
+
+### v1.16.0（2026-12-04）
 
 - **VBA 参数页支持直接从 Excel 取内容。** 先点进某个输入框（如「限定区域」「查找内容」），再在 Excel 里点单元格或框选区域，输入框会自动回填：区域框填选区地址（如 `B2:D6`，整列显示 `J:J`），列框填列字母，工作表框填表名，其它文本框（查找内容/替换为/前缀等）填所点单元格的值。
 - **仅在 Excel 位于前台时生效**，在 Clara 里正常输入不会被覆盖；输入框获得焦点即待命，离开参数页自动停止。

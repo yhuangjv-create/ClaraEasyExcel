@@ -74,6 +74,11 @@ def test_replace_escapes_quotes_and_rejects_bad_range():
     assert 'findText = "a""b"' in code
     assert 'matchCase = True' in code
     assert template.validate({"find": "x", "range": "A1:B9"}) == []
+    assert template.validate({"find": "x", "range": "J:J"}) == []
+    assert template.validate({"find": "x", "range": "A:C"}) == []
+    assert template.validate({"find": "x", "range": "3:9"}) == []
+    assert template.validate({"find": "x", "range": "$J:$J"}) == []
+    assert template.validate({"find": "x", "range": "J"})
     assert template.validate({"find": "x", "range": "A1:"})
     assert template.validate({"find": "", "range": ""})
 
