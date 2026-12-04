@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.8.0-blue)
+![版本](https://img.shields.io/badge/version-1.8.1-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -201,7 +201,11 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.8.0（2026-12-03）
+### 最新 — v1.8.1（2026-12-04）
+
+- **「套 IFERROR 容错（找不到时显示空白）」在所有公式里都固定为最后一个选项。** 它只是把错误掩盖成空白、并不真正修公式，所以统一排在真正能解决问题的一键方案之后。排序在预览页渲染时统一处理（`_order_suggestion_cards`），对全部公式生效：一键修复方案在前、纯提示居中、IFERROR 兜底永远最后。
+
+### v1.8.0（2026-12-03）
 
 - **VLOOKUP 查找列选错时，一键套用现在能真的生成可用公式。** 两个叠加 bug 导致之前的一键套用过不了：① `"*"&Sheet2!B2&"*"` 被误判为纯引号字面量，去掉首尾引号变成 `*"&Sheet2!B2&"*` 这种垃圾字符串，全工作簿搜候选自然搜不到；② `diagnose()` 根本不接受 bridge，写入后 #N/A 报错时只给静态卡片，主动探测完全没跑。现在：先识别通配符模式、正确抽取中间单元格读值；diagnose 接受 bridge，post-write 报错也主动全工作簿搜候选列；真实数据验证：用户公式 `VLOOKUP("*"&Sheet2!B2&"*", A:H, 3, FALSE)`（第一列是序号，实际值在 B 列）一键套用变成 `VLOOKUP("*"&Sheet2!B2&"*", $B:$H, 2, FALSE)`，Excel 返回"李璇"（正确）。
 - **所有 15 个公式类的 `diagnose` 签名统一成 `diagnose(formula, error, *, bridge=None, **args)`**，gui 层的 bridge 和 wizard_args 现在能传给任何公式的 diagnose，为后续让其他函数也主动探测 Excel 数据、生成真正可用的一键方案铺好路。

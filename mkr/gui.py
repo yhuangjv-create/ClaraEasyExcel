@@ -1081,6 +1081,31 @@ class WizardScreen(QWidget):
 # ==========================================================================
 # Preview screen — show generated formula, write to Excel, or copy
 # ==========================================================================
+def _is_iferror_fallback(suggestion) -> bool:
+    """True for the generic '找不到时显示空白' IFERROR wrapper card.
+
+    That card is a last-resort fallback: it hides the error instead of fixing
+    the formula, so it must always be the LAST option no matter which formula
+    produced the hints.
+    """
+    fix = getattr(suggestion, "zh_fix", None) or getattr(suggestion, "en_fix", None) or ""
+    return fix.strip().lstrip("=").strip().upper().startswith("IFERROR(")
+
+
+def _order_suggestion_cards(cards: list[tuple[str, Any]]) -> list[tuple[str, Any]]:
+    """One-click fixes first, plain info notes after, IFERROR fallback last."""
+    return sorted(
+        cards,
+        key=lambda item: (
+            1 if _is_iferror_fallback(item[1]) else 0,
+            0
+            if (getattr(item[1], "zh_fix", None) or getattr(item[1], "en_fix", None))
+            else 1,
+            0 if item[0] == "post" else 1,
+        ),
+    )
+
+
 class PreviewScreen(QWidget):
     write_requested = Signal()
     copy_requested = Signal()
@@ -1150,20 +1175,15 @@ class PreviewScreen(QWidget):
 
         # Merge and show — cards that CAN be applied in one click always come
         # first, otherwise they get pushed below the fold by info-only notes
-        # and users never discover the 一键套用 button.
+        # and users never discover the 一键套用 button. The generic IFERROR
+        # fallback is always the LAST option (it masks the error rather than
+        # fixing the formula), for every formula type.
         all_cards: list[tuple[str, Any]] = []  # (section_label, suggestion)
         for s in pre_hints:
             all_cards.append(("pre", s))
         for s in post_hints:
             all_cards.append(("post", s))
-        all_cards.sort(
-            key=lambda item: (
-                0
-                if (getattr(item[1], "zh_fix", None) or getattr(item[1], "en_fix", None))
-                else 1,
-                0 if item[0] == "post" else 1,
-            )
-        )
+        all_cards = _order_suggestion_cards(all_cards)
 
         if not all_cards:
             # Formula is clean (no pre-hints AND Excel computes fine)

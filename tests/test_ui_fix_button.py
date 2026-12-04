@@ -17,8 +17,9 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtWidgets import QApplication, QPushButton  # noqa: E402
 
+from mkr.formulas.base import Suggestion  # noqa: E402
 from mkr.formulas.vlookup import VLookup  # noqa: E402
-from mkr.gui import PreviewScreen  # noqa: E402
+from mkr.gui import PreviewScreen, _order_suggestion_cards  # noqa: E402
 from mkr.i18n import tr  # noqa: E402
 
 
@@ -97,4 +98,40 @@ def test_back_button_exists_and_emits(app):
     preview.back_requested.connect(lambda: fired.append(True))
     preview._btn_back_ref.click()
     assert fired == [True]
+
+
+def test_iferror_fallback_is_always_the_last_option():
+    """The generic IFERROR wrapper must sort last for ANY formula's hints."""
+    real_fix = Suggestion(
+        zh_title="找到正确列", en_title="Right column",
+        zh_detail="", en_detail="",
+        zh_fix="VLOOKUP(A1,$B:$H,2,FALSE)", en_fix="VLOOKUP(A1,$B:$H,2,FALSE)",
+    )
+    info = Suggestion(zh_title="提示", en_title="Note", zh_detail="", en_detail="")
+    iferror = Suggestion(
+        zh_title="套 IFERROR 容错（找不到时显示空白）", en_title="IFERROR",
+        zh_detail="", en_detail="",
+        zh_fix='IFERROR(=VLOOKUP(A1,$C:$I,3,FALSE), "")',
+        en_fix='IFERROR(=VLOOKUP(A1,$C:$I,3,FALSE), "")',
+    )
+    ordered = _order_suggestion_cards(
+        [("pre", iferror), ("post", info), ("pre", real_fix)]
+    )
+    assert ordered[-1][1] is iferror
+    assert ordered[0][1] is real_fix  # actionable fix still first
+
+
+def test_rendered_iferror_card_is_last(app):
+    preview = _make_preview(app)
+    preview.render_diagnostics(preview._wizard_args)
+
+    layout = preview._diag_layout
+    cards = [
+        layout.itemAt(i).widget()
+        for i in range(layout.count())
+        if layout.itemAt(i).widget() is not None
+    ]
+    last_card = cards[-1]
+    labels = [lab.text() for lab in last_card.findChildren(type(preview.preview_box))]
+    assert any("IFERROR(" in text for text in labels), labels
 
