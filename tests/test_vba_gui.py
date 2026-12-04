@@ -10,7 +10,6 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from mkr.gui import SidecarWindow
 from mkr.vba import all_template_names
-from mkr.vba_gui import WrapButton
 
 
 class FakeBridge:
@@ -137,27 +136,38 @@ def test_preview_generates_code_and_inserts_module(app, monkeypatch):
     win.close()
 
 
-def test_wrap_button_wraps_squeezed_label(app):
-    button = WrapButton()
-    button.setText("插入到 Excel")
-    button.show()
-    button.resize(220, 30)
-    app.processEvents()
-    assert "\n" not in button.wrapped_text()
-    single_line_height = button.height()
+def test_bottom_buttons_reflow_instead_of_squeezing(app):
+    win = _new_window(app)
+    win._open_vba("DeleteBlankRows")
+    win._show_vba_preview()
+    for _ in range(4):
+        app.processEvents()
 
-    button.resize(64, 30)
-    app.processEvents()
-    assert "\n" in button.wrapped_text()
-    assert button.text() == "插入到 Excel"
-    # The layout must grow the button instead of clipping the wrapped lines.
-    assert button.height() > single_line_height
+    preview = win.vba_preview
+    buttons = [
+        preview.btn_home,
+        preview.btn_copy,
+        preview.btn_back,
+        preview.btn_run,
+        preview.btn_insert,
+    ]
+    # Labels stay on one line; the buttons themselves move to a new row.
+    for button in buttons:
+        assert button.text()
+        assert button.height() <= 40
 
-    button.resize(220, 30)
-    app.processEvents()
-    assert "\n" not in button.wrapped_text()
-    assert button.text() == "插入到 Excel"
-    assert button.height() == single_line_height
+    rows = {button.mapTo(preview, button.rect().topLeft()).y() for button in buttons}
+    assert len(rows) >= 2
+
+    # The wrapped button row must not cover the code view above it.
+    bottom_top = preview._bottom_bar.mapTo(
+        preview, preview._bottom_bar.rect().topLeft()
+    ).y()
+    code_bottom = preview.code_view.mapTo(
+        preview, preview.code_view.rect().bottomLeft()
+    ).y()
+    assert bottom_top >= code_bottom
+    win.close()
 
 
 def test_direct_run_offers_undo(app, monkeypatch):

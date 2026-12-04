@@ -5,13 +5,14 @@ palette lives in mkr.gui, imported lazily to avoid a circular import.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QSize, Signal
-from PySide6.QtGui import QFont, QFontMetrics
+from PySide6.QtCore import QPoint, QRect, QSize, Qt, Signal
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLayout,
     QLineEdit,
     QPlainTextEdit,
     QPushButton,
@@ -31,99 +32,86 @@ def _ui():
     return gui_module
 
 
-class WrapButton(QPushButton):
-    """Push button whose label wraps instead of being clipped when squeezed.
+class FlowLayout(QLayout):
+    """Lay widgets left-to-right and move them to a new line when full.
 
-    The preferred width always comes from the full label, so a wrapped button
-    never collapses into a narrow column; only when the layout forces it below
-    that width does the text break into lines (and the button grow taller).
+    Each button keeps its full label on one line; when the row is too narrow
+    the buttons themselves wrap onto the next line instead of squeezing the
+    text into a vertical strip of single characters.
     """
 
-    _PADDING_X = 24
-    _PADDING_Y = 8
-    _MIN_WIDTH = 56
-
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, spacing: int = 4) -> None:
         super().__init__(parent)
-        self._label = ""
-        self._wrap_width = -1
+        self._items: list = []
+        self._spacing = spacing
+        self.setContentsMargins(0, 0, 0, 0)
 
-    def setText(self, text: str) -> None:
-        self._label = text
-        self._wrap_width = -1
-        self._sync_wrap(force=True)
-        self.updateGeometry()
+    def addItem(self, item) -> None:  # noqa: N802 - Qt override
+        self._items.append(item)
 
-    def text(self) -> str:
-        return self._label
+    def count(self) -> int:
+        return len(self._items)
 
-    def wrapped_text(self) -> str:
-        return super().text()
+    def itemAt(self, index: int):  # noqa: N802 - Qt override
+        if 0 <= index < len(self._items):
+            return self._items[index]
+        return None
 
-    def resizeEvent(self, event) -> None:
-        super().resizeEvent(event)
-        self._sync_wrap()
+    def takeAt(self, index: int):  # noqa: N802 - Qt override
+        if 0 <= index < len(self._items):
+            return self._items.pop(index)
+        return None
 
-    def sizeHint(self) -> QSize:
-        metrics = QFontMetrics(self.font())
-        width = metrics.horizontalAdvance(self._label) + self._PADDING_X
-        return QSize(max(width, 1), self._height_for(metrics, self.width() or width))
+    def expandingDirections(self):  # noqa: N802 - Qt override
+        return Qt.Orientation(0)
 
-    def minimumSizeHint(self) -> QSize:
-        metrics = QFontMetrics(self.font())
-        return QSize(self._MIN_WIDTH, metrics.height() + self._PADDING_Y)
-
-    def hasHeightForWidth(self) -> bool:
+    def hasHeightForWidth(self) -> bool:  # noqa: N802 - Qt override
         return True
 
-    def heightForWidth(self, width: int) -> int:
-        return self._height_for(QFontMetrics(self.font()), width)
+    def heightForWidth(self, width: int) -> int:  # noqa: N802 - Qt override
+        return self._do_layout(QRect(0, 0, width, 0), test_only=True)
 
-    def _sync_wrap(self, force: bool = False) -> None:
-        width = self.width()
-        if not self._label or width <= 0:
-            return
-        if not force and width == self._wrap_width:
-            return
-        self._wrap_width = width
-        metrics = QFontMetrics(self.font())
-        wrapped = self._wrap(self._label, metrics, max(width - self._PADDING_X, 1))
-        if super().text() != wrapped:
-            super().setText(wrapped)
-            self.updateGeometry()
-        # QPushButton has a Fixed vertical size policy, so the layout ignores
-        # heightForWidth and would clip the wrapped lines. Pin the height to
-        # the wrapped line count so every line stays visible.
-        height = metrics.height() * (wrapped.count("\n") + 1) + self._PADDING_Y
-        if self.minimumHeight() != height or self.maximumHeight() != height:
-            self.setFixedHeight(height)
+    def setGeometry(self, rect: QRect) -> None:  # noqa: N802 - Qt override
+        super().setGeometry(rect)
+        self._do_layout(rect, test_only=False)
 
-    def _height_for(self, metrics: QFontMetrics, width: int) -> int:
-        wrapped = self._wrap(
-            self._label, metrics, max(int(width) - self._PADDING_X, 1)
+    def sizeHint(self):  # noqa: N802 - Qt override
+        return self.minimumSize()
+
+    def minimumSize(self):  # noqa: N802 - Qt override
+        size = QSize()
+        for item in self._items:
+            size = size.expandedTo(item.minimumSize())
+        margins = self.contentsMargins()
+        return QSize(
+            size.width() + margins.left() + margins.right(),
+            size.height() + margins.top() + margins.bottom(),
         )
-        return metrics.height() * (wrapped.count("\n") + 1) + self._PADDING_Y
 
-    @staticmethod
-    def _wrap(text: str, metrics: QFontMetrics, width: int) -> str:
-        """Greedy wrap at character boundaries, preferring the last space."""
-        lines: list[str] = []
-        current = ""
-        for char in text:
-            candidate = current + char
-            if current and metrics.horizontalAdvance(candidate) > width:
-                split = current.rfind(" ")
-                if split > 0:
-                    lines.append(current[:split])
-                    current = current[split + 1:] + char
-                else:
-                    lines.append(current)
-                    current = char
-            else:
-                current = candidate
-        if current:
-            lines.append(current)
-        return "\n".join(lines)
+    def _do_layout(self, rect: QRect, *, test_only: bool) -> int:
+        margins = self.contentsMargins()
+        effective = rect.adjusted(
+            margins.left(), margins.top(), -margins.right(), -margins.bottom()
+        )
+        x = effective.x()
+        y = effective.y()
+        line_height = 0
+        for item in self._items:
+            widget = item.widget()
+            if widget is not None and widget.isHidden():
+                continue
+            hint = item.sizeHint()
+            next_x = x + hint.width() + self._spacing
+            if next_x - self._spacing > effective.right() + 1 and line_height > 0:
+                x = effective.x()
+                y += line_height + self._spacing
+                next_x = x + hint.width() + self._spacing
+                line_height = 0
+            if not test_only:
+                item.setGeometry(QRect(QPoint(x, y), hint))
+            x = next_x
+            line_height = max(line_height, hint.height())
+        return y + line_height - rect.y() + margins.bottom()
 
 
 class VbaSetupScreen(QWidget):
@@ -388,34 +376,34 @@ class VbaPreviewScreen(QWidget):
         self.result_label.setWordWrap(True)
         v.addWidget(self.result_label)
 
-        bottom = QHBoxLayout()
-        self.btn_home = WrapButton()
+        self._bottom_bar = QWidget()
+        bottom = FlowLayout(self._bottom_bar, spacing=4)
+        self.btn_home = QPushButton()
         self.btn_home.setStyleSheet(style.BTN_GHOST)
         self.btn_home.clicked.connect(self.go_home.emit)
         bottom.addWidget(self.btn_home)
-        bottom.addStretch(1)
-        self.btn_copy = WrapButton()
+        self.btn_copy = QPushButton()
         self.btn_copy.setStyleSheet(style.BTN_GHOST)
         self.btn_copy.clicked.connect(self.copy_requested.emit)
         bottom.addWidget(self.btn_copy)
-        self.btn_back = WrapButton()
+        self.btn_back = QPushButton()
         self.btn_back.setStyleSheet(style.BTN_GHOST)
         self.btn_back.clicked.connect(self.back_requested.emit)
         bottom.addWidget(self.btn_back)
-        self.btn_run = WrapButton()
+        self.btn_run = QPushButton()
         self.btn_run.setStyleSheet(style.BTN_GHOST)
         self.btn_run.clicked.connect(self.run_requested.emit)
         bottom.addWidget(self.btn_run)
-        self.btn_undo = WrapButton()
+        self.btn_undo = QPushButton()
         self.btn_undo.setStyleSheet(style.BTN_GHOST)
         self.btn_undo.clicked.connect(self.undo_requested.emit)
         self.btn_undo.setVisible(False)
         bottom.addWidget(self.btn_undo)
-        self.btn_insert = WrapButton()
+        self.btn_insert = QPushButton()
         self.btn_insert.setStyleSheet(style.BTN)
         self.btn_insert.clicked.connect(self.insert_requested.emit)
         bottom.addWidget(self.btn_insert)
-        v.addLayout(bottom)
+        v.addWidget(self._bottom_bar)
 
         self._code_head = code_head
         self._tips = QLabel()

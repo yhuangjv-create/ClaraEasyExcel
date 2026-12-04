@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.15.6-blue)
+![Version](https://img.shields.io/badge/version-1.15.7-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -258,10 +258,15 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.15.6 (2026-12-04)
+### Latest — v1.15.7 (2026-12-04)
 
-- **Bottom buttons wrap instead of clipping.** When the window is narrowed, the VBA preview's bottom buttons (Home / Copy code / Back / Run now / Undo / Insert into Excel) now break their labels onto multiple lines and grow taller, so the text stays fully readable instead of being squeezed into an unreadable strip.
-- **Preferred width is unchanged on wide windows**, so the normal single-line layout looks exactly as before; wrapping only kicks in when the row is actually squeezed.
+- **Fixed the narrow-window button regression.** v1.15.6 wrapped each button's *text*, which turned the bottom bar into tall columns of single characters and let them cover the description above. The bar now uses a flow layout: every label stays on one line and the buttons themselves move to a second row when the window is narrow.
+- Verified offscreen at 300/340/430/700 px: two rows at 300–430 px (bar 44 px tall, no overlap with the code view), one row at 700 px; resizing back and forth stays stable.
+- Ruff and **196 tests** pass (1 reflow-layout case).
+
+### v1.15.6 (2026-12-04)
+
+- **Bottom buttons no longer clip their labels.** Intermediate release that wrapped the label text itself; superseded by v1.15.7, which wraps the buttons onto new rows instead.
 - Ruff and **196 tests** pass (1 new wrapping-layout case).
 
 ### v1.15.5 (2026-12-04)
