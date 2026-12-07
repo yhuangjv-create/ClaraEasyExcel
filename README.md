@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.17.20-blue)
+![Version](https://img.shields.io/badge/version-1.17.21-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,12 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.17.20 (2026-12-07)
+### Latest — v1.17.21 (2026-12-07)
+
+- **The Nth-occurrence number now looks and behaves editable.** In the keep dropdown the digit is drawn as a small blue token; picking the item highlights the number, typing replaces it, and ↑/↓ changes it (1–9999). Default is 2.
+- Ruff and **216 tests** pass.
+
+### v1.17.20 (2026-12-07)
 
 - **Dedupe: edit N directly in the keep choice.** The separate “Nth occurrence” box is gone. Select “Keep the Nth occurrence” and edit the number right in the list item (e.g. “Keep occurrence 3”); the choice is parsed when the macro is generated.
 - Restored the per-field hint text under every argument (lost in v1.17.19).

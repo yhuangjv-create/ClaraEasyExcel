@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.17.20-blue)
+![版本](https://img.shields.io/badge/version-1.17.21-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,12 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.17.20（2026-12-07）
+### 最新 — v1.17.21（2026-12-07）
+
+- **“第 N 次”的数字现在一眼可改。** 下拉项里的数字显示为蓝色小标签；选中后数字自动高亮，可直接输入，也可按 ↑/↓ 调整（1–9999），默认 2。
+- Ruff 与 **216 项测试**通过。
+
+### v1.17.20（2026-12-07）
 
 - **去重：“第 N 次”直接在下拉项里改。** 删除了单独的“N 的值”输入框；选择“保留第 N 次出现的结果”后，直接修改该项中的数字（如“保留第 3 次出现的结果”）即可，生成时自动解析。
 - 恢复每个参数下方的说明文字（上一版遗漏）。

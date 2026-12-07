@@ -6,6 +6,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from mkr.gui import SidecarWindow
@@ -374,8 +375,11 @@ def test_dedupe_edits_nth_occurrence_inside_keep_choice(app):
     assert setup.values()["keep"] == "first"
 
     keep_box.setCurrentIndex(nth_index)
+    assert keep_box.lineEdit().selectedText() == "2"
     assert setup.values()["keep"] == "nth"
     assert setup.values()["occurrence"] == "2"
+    QTest.keyClick(keep_box.lineEdit(), Qt.Key_Up)
+    assert setup.values()["occurrence"] == "3"
     keep_box.setCurrentText("保留第 3 次出现的结果")
     assert setup.values()["keep"] == "nth"
     assert setup.values()["occurrence"] == "3"

@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import re
 
-from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QFont
+from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QPen
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -20,6 +20,9 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
     QVBoxLayout,
     QWidget,
 )
@@ -127,6 +130,73 @@ def _split_keep_choice(text: str) -> tuple[str, str]:
     if "last" in text.lower() or "最后" in text:
         return "last", "1"
     return "first", "1"
+
+
+class _KeepChoiceDelegate(QStyledItemDelegate):
+    """Draw the Nth-occurrence number as a small editable token."""
+
+    ACCENT = "#1a73e8"
+
+    def paint(self, painter, option, index) -> None:
+        text = str(index.data(Qt.DisplayRole) or "")
+        match = re.search(r"\d+", text)
+        if not match:
+            super().paint(painter, option, index)
+            return
+
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        opt.text = ""
+        style = opt.widget.style() if opt.widget is not None else QApplication.style()
+        style.drawControl(QStyle.CE_ItemViewItem, opt, painter, opt.widget)
+
+        painter.save()
+        painter.setFont(opt.font)
+        metrics = painter.fontMetrics()
+        left_text = text[: match.start()]
+        number = match.group(0)
+        right_text = text[match.end():]
+        left_w = metrics.horizontalAdvance(left_text)
+        number_w = metrics.horizontalAdvance(number)
+        right_w = metrics.horizontalAdvance(right_text)
+        gap = 4
+        pill_w = number_w + 12
+        total = left_w + gap + pill_w + gap + right_w
+        rect = option.rect
+        if total > rect.width() - 12:
+            painter.restore()
+            super().paint(painter, option, index)
+            return
+
+        selected = bool(option.state & QStyle.State_Selected)
+        text_color = (
+            option.palette.highlightedText().color()
+            if selected
+            else opt.palette.text().color()
+        )
+        x = rect.left() + 6
+
+        painter.setPen(text_color)
+        painter.drawText(
+            QRect(x, rect.top(), left_w, rect.height()),
+            Qt.AlignVCenter | Qt.AlignLeft,
+            left_text,
+        )
+        x += left_w + gap
+        pill = QRect(x, rect.top() + 4, pill_w, rect.height() - 8)
+        painter.setPen(QPen(QColor(self.ACCENT), 1))
+        painter.setBrush(QColor(26, 115, 232, 30))
+        painter.drawRoundedRect(pill, 4, 4)
+        painter.setPen(QColor(self.ACCENT))
+        painter.drawText(pill, Qt.AlignCenter, number)
+        x += pill_w + gap
+        painter.setPen(text_color)
+        painter.drawText(
+            QRect(x, rect.top(), right_w + 2, rect.height()),
+            Qt.AlignVCenter | Qt.AlignLeft,
+            right_text,
+        )
+        painter.restore()
 
 
 
@@ -344,6 +414,18 @@ class VbaSetupScreen(QWidget):
                         widget.setCurrentText(nth_text)
                     else:
                         widget.setCurrentIndex(max(0, widget.findData(wanted)))
+                    widget.setToolTip(
+                        "选中后数字会高亮，可直接输入，或按 ↑/↓ 调整"
+                        if lang == "zh"
+                        else "The number is highlighted after picking; type it or use ↑/↓"
+                    )
+                    widget.setItemDelegate(_KeepChoiceDelegate(widget))
+                    line = widget.lineEdit()
+                    if line is not None:
+                        line.installEventFilter(self)
+                    widget.currentIndexChanged.connect(
+                        lambda _index, box=widget: self._select_keep_number(box)
+                    )
                 else:
                     index = widget.findData(previous.get(arg.key, arg.default))
                     widget.setCurrentIndex(max(0, index))
@@ -373,6 +455,39 @@ class VbaSetupScreen(QWidget):
             widget = item.widget()
             if widget is not None:
                 widget.deleteLater()
+
+    def _select_keep_number(self, box: QComboBox) -> None:
+        """Highlight just the N digits so the number reads as editable."""
+        match = re.search(r"\d+", box.currentText())
+        if not match:
+            return
+        line = box.lineEdit()
+        if line is None:
+            return
+        line.setFocus()
+        line.setSelection(match.start(), match.end() - match.start())
+
+    def _bump_keep_number(self, box: QComboBox, delta: int) -> None:
+        text = box.currentText()
+        match = re.search(r"\d+", text)
+        if not match:
+            return
+        number = max(1, min(9999, int(match.group(0)) + delta))
+        box.setEditText(text[:match.start()] + str(number) + text[match.end():])
+        self._select_keep_number(box)
+
+    def eventFilter(self, obj, event) -> bool:
+        keep_box = self._fields.get("keep") if self._fields else None
+        if (
+            isinstance(keep_box, QComboBox)
+            and keep_box.isEditable()
+            and obj is keep_box.lineEdit()
+            and event.type() == QEvent.KeyPress
+            and event.key() in (Qt.Key_Up, Qt.Key_Down)
+        ):
+            self._bump_keep_number(keep_box, 1 if event.key() == Qt.Key_Up else -1)
+            return True
+        return super().eventFilter(obj, event)
 
     def values(self) -> dict[str, str]:
         result: dict[str, str] = {}
