@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.17.6-blue)
+![Version](https://img.shields.io/badge/version-1.17.7-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -102,7 +102,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.17.6 — thirteen macros)
+### VBA automation (v1.17.7 — fourteen macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -125,6 +125,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Fill blank cells | Worksheet, range, method, constant | Fill down, fill up, or one constant; whole-column picks are clipped to the used range |
 | Clean text | Worksheet, range, space/break/invisible toggles | Text cells only; handles full-width and non-breaking spaces |
 | Reconcile two sheets | Sheets A/B, key columns, value columns, header rows, scope | Lists only-A, only-B, and value differences; can include matches |
+| Subtotal by group | Group columns, value column, function, header rows, result name | Sum/average/count/min/max, one row per group |
 
 Safety: no `MsgBox`, `Shell`, external programs, or file deletion in any template. Screen updating, alerts, and events are restored on both the success and failure paths. Before insertion the code is checked for `Option Explicit`, balanced blocks, dangerous APIs, unrestored Excel state, and hard-coded paths. Replacing an existing module exports a `.bas` backup first.
 
@@ -265,7 +266,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.17.6 (2026-12-07)
+### Latest — v1.17.7 (2026-12-07)
+
+- **New: subtotal by one or more columns.** Sum, average, count, min, or max with one output row per group; the original header is reused as the result column name.
+- Multi-level grouping (e.g. `A,B`) works; text and blanks in the value column are ignored, while count includes every row.
+- **Verified on real Excel 16**: four groups produced correct sum and count results, including a text amount being ignored; Ruff and **206 tests** pass.
+
+### v1.17.6 (2026-12-07)
 
 - **New: reconcile two sheets by a key column.** Lists rows only in A, only in B, and rows with different values; optionally output every matched row too.
 - Numbers compare numerically (`100` equals `100.00`), text compares as written, empty keys are skipped, and results go to a new sheet.

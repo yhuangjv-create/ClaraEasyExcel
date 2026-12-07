@@ -2607,3 +2607,366 @@ End Function'''
             procedure="Clara_ReconcileSheets",
             body=body,
         )
+
+
+@register("SubtotalByGroup")
+class SubtotalByGroup(VbaTemplate):
+    name = "SubtotalByGroup"
+    level = "intermediate"
+    popularity = 620
+    zh_title = "按一列或多列分类汇总"
+    en_title = "Subtotal by one or more columns"
+    zh_desc = (
+        "按分组列汇总数值列，支持求和、平均值、计数、最小值和最大值，"
+        "结果写入新表，每个分组只占一行。"
+    )
+    en_desc = (
+        "Groups rows by one or more columns and summarizes a numeric column with "
+        "sum, average, count, min, or max. Each group becomes one row on a new sheet."
+    )
+    zh_tips = [
+        "数值列中的文本和空白会被忽略（计数方式除外）。",
+        "分组结果按数据中第一次出现的顺序排列。",
+        "需要多级汇总时，把多个列字母用逗号连起来，如 A,B。",
+    ]
+    en_tips = [
+        "Text and blanks in the value column are ignored (except for count).",
+        "Groups appear in the order they first occur in the data.",
+        "For multi-level grouping, join column letters with commas, e.g. A,B.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "sheet",
+                "源工作表名称",
+                "Source worksheet",
+                zh_hint="留空表示当前活动工作表",
+                en_hint="Leave blank to use the active worksheet",
+            ),
+            VbaArg(
+                "group_columns",
+                "分组列",
+                "Group columns",
+                default="A",
+                required=True,
+                zh_hint="用逗号分隔，如 A,B",
+                en_hint="Comma separated, e.g. A,B",
+            ),
+            VbaArg(
+                "value_column",
+                "汇总数值列",
+                "Value column",
+                default="B",
+                required=True,
+            ),
+            VbaArg(
+                "function",
+                "汇总方式",
+                "Summary",
+                kind="choice",
+                default="sum",
+                choices=[
+                    ("sum", "求和", "Sum"),
+                    ("avg", "平均值", "Average"),
+                    ("count", "计数", "Count"),
+                    ("min", "最小值", "Minimum"),
+                    ("max", "最大值", "Maximum"),
+                ],
+            ),
+            VbaArg(
+                "header_rows",
+                "表头行数",
+                "Header rows",
+                default="1",
+            ),
+            VbaArg(
+                "target",
+                "结果表名称",
+                "Result sheet name",
+                default="汇总结果",
+                required=True,
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        groups = str(values.get("group_columns", "")).replace("，", ",").strip()
+        if not groups:
+            errors.append("请填写分组列 / Provide the group columns")
+        else:
+            parts = [part.strip() for part in groups.split(",")]
+            if any(not re.fullmatch(r"[A-Za-z]{1,3}", part) for part in parts):
+                errors.append("分组列请用逗号分隔的列字母 / Use comma-separated column letters")
+        value_col = str(values.get("value_column", "")).strip()
+        if not re.fullmatch(r"[A-Za-z]{1,3}", value_col):
+            errors.append("汇总数值列请填列字母 / Use a column letter for the value column")
+        if str(values.get("function", "sum")).strip().lower() not in ("sum", "avg", "count", "min", "max"):
+            errors.append("汇总方式不合法 / Invalid summary function")
+        header = str(values.get("header_rows", "1")).strip()
+        if not re.fullmatch(r"\d{1,2}", header) or int(header) > 10:
+            errors.append("表头行数必须是 0–10 的整数 / Header rows must be 0 to 10")
+        target = str(values.get("target", "")).strip()
+        if _bad_sheet_name(target):
+            errors.append("结果表名称不合法 / Use a valid result sheet name")
+        sheet = str(values.get("sheet", "")).strip()
+        if sheet and target and sheet.lower() == target.lower():
+            errors.append("结果表不能与源工作表同名 / The result sheet must differ from the source")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        sheet = str(kwargs.get("sheet", "")).strip()
+        groups = str(kwargs.get("group_columns", "")).replace("，", ",").strip() or "A"
+        value_col = str(kwargs.get("value_column", "")).strip().upper() or "B"
+        function = str(kwargs.get("function", "sum")).strip().lower()
+        if function not in ("sum", "avg", "count", "min", "max"):
+            function = "sum"
+        target = str(kwargs.get("target", "")).strip() or "汇总结果"
+        try:
+            header_rows = int(str(kwargs.get("header_rows", "1")).strip() or "1")
+        except ValueError:
+            header_rows = 1
+        body = rf'''Public Sub Clara_SubtotalByGroup()
+    Dim wb As Workbook
+    Dim src As Worksheet
+    Dim dst As Worksheet
+    Dim data As Variant
+    Dim agg As Object
+    Dim cnt As Object
+    Dim firstRow As Object
+    Dim groupText As String
+    Dim groupParts() As String
+    Dim groupCols() As Long
+    Dim groupCount As Long
+    Dim part As Variant
+    Dim keyText As String
+    Dim key As Variant
+    Dim lastRow As Long
+    Dim lastCol As Long
+    Dim headerRows As Long
+    Dim valueColumn As Long
+    Dim funcName As String
+    Dim targetName As String
+    Dim sourceName As String
+    Dim i As Long
+    Dim c As Long
+    Dim outRow As Long
+    Dim numValue As Double
+    Dim result As Variant
+    Dim message As String
+
+    sourceName = {vba_literal(sheet)}
+    groupText = {vba_literal(groups)}
+    funcName = {vba_literal(function)}
+    targetName = {vba_literal(target)}
+    headerRows = {header_rows}
+
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+
+    Set wb = ThisWorkbook
+    If Len(sourceName) = 0 Then
+        Set src = wb.ActiveSheet
+    Else
+        Set src = wb.Worksheets(sourceName)
+    End If
+    If StrComp(targetName, src.Name, vbTextCompare) = 0 Then
+        Err.Raise vbObjectError + 640, "Clara_SubtotalByGroup", "The result sheet must differ from the source"
+    End If
+    If src.UsedRange.Cells.Count < 2 Then
+        Err.Raise vbObjectError + 641, "Clara_SubtotalByGroup", "No data on " & src.Name
+    End If
+    data = src.UsedRange.Value
+    If Not IsArray(data) Then
+        Err.Raise vbObjectError + 642, "Clara_SubtotalByGroup", "No data rows on " & src.Name
+    End If
+    lastRow = UBound(data, 1)
+    lastCol = UBound(data, 2)
+    If lastRow <= headerRows Then
+        Err.Raise vbObjectError + 643, "Clara_SubtotalByGroup", "No data rows after the header"
+    End If
+
+    groupParts = Split(groupText, ",")
+    groupCount = 0
+    For Each part In groupParts
+        If Len(Trim$(CStr(part))) > 0 Then groupCount = groupCount + 1
+    Next part
+    If groupCount = 0 Then
+        Err.Raise vbObjectError + 644, "Clara_SubtotalByGroup", "Provide at least one group column"
+    End If
+    ReDim groupCols(1 To groupCount)
+    groupCount = 0
+    For Each part In groupParts
+        If Len(Trim$(CStr(part))) > 0 Then
+            groupCount = groupCount + 1
+            groupCols(groupCount) = Clara_SubCol(src, UCase$(Trim$(CStr(part))))
+        End If
+    Next part
+    valueColumn = Clara_SubCol(src, {vba_literal(value_col)})
+    For c = 1 To groupCount
+        If groupCols(c) < 1 Or groupCols(c) > lastCol Then
+            Err.Raise vbObjectError + 645, "Clara_SubtotalByGroup", "A group column is outside the used range"
+        End If
+    Next c
+    If valueColumn < 1 Or valueColumn > lastCol Then
+        Err.Raise vbObjectError + 646, "Clara_SubtotalByGroup", "The value column is outside the used range"
+    End If
+
+    Set agg = CreateObject("Scripting.Dictionary")
+    Set cnt = CreateObject("Scripting.Dictionary")
+    Set firstRow = CreateObject("Scripting.Dictionary")
+    For i = headerRows + 1 To lastRow
+        keyText = Clara_SubKey(data, i, groupCols, groupCount)
+        If Not firstRow.Exists(keyText) Then
+            firstRow.Add keyText, i
+            agg.Add keyText, 0#
+            cnt.Add keyText, 0
+        End If
+        If funcName = "count" Then
+            cnt(keyText) = cnt(keyText) + 1
+        Else
+            If Clara_SubNumber(data(i, valueColumn), numValue) Then
+                cnt(keyText) = cnt(keyText) + 1
+                If funcName = "sum" Or funcName = "avg" Then
+                    agg(keyText) = agg(keyText) + numValue
+                ElseIf funcName = "min" Then
+                    If cnt(keyText) = 1 Then
+                        agg(keyText) = numValue
+                    ElseIf numValue < agg(keyText) Then
+                        agg(keyText) = numValue
+                    End If
+                ElseIf funcName = "max" Then
+                    If cnt(keyText) = 1 Then
+                        agg(keyText) = numValue
+                    ElseIf numValue > agg(keyText) Then
+                        agg(keyText) = numValue
+                    End If
+                End If
+            End If
+        End If
+    Next i
+
+    Set dst = Nothing
+    On Error Resume Next
+    Set dst = wb.Worksheets(targetName)
+    On Error GoTo Failed
+    If dst Is Nothing Then
+        Set dst = wb.Worksheets.Add(After:=wb.Worksheets(wb.Worksheets.Count))
+        dst.Name = targetName
+    End If
+    dst.Cells.UnMerge
+    dst.Cells.Clear
+
+    For c = 1 To groupCount
+        dst.Cells(1, c).Value = Clara_SubHeader(data, headerRows, groupCols(c), "分组" & CStr(c))
+    Next c
+    dst.Cells(1, groupCount + 1).Value = Clara_SubLabel(funcName) & "(" & _
+        Clara_SubHeader(data, headerRows, valueColumn, "值") & ")"
+
+    outRow = 2
+    For Each key In firstRow.Keys
+        i = CLng(firstRow(key))
+        For c = 1 To groupCount
+            dst.Cells(outRow, c).Value = data(i, groupCols(c))
+        Next c
+        result = agg(key)
+        If funcName = "avg" Then
+            If cnt(key) > 0 Then result = agg(key) / cnt(key)
+        ElseIf funcName = "count" Then
+            result = cnt(key)
+        End If
+        dst.Cells(outRow, groupCount + 1).Value = result
+        outRow = outRow + 1
+    Next key
+
+    dst.Columns.AutoFit
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Err.Raise vbObjectError + 647, "Clara_SubtotalByGroup", message
+End Sub
+
+Private Function Clara_SubCol(ByVal ws As Worksheet, ByVal letter As String) As Long
+    Clara_SubCol = ws.Range(letter & "1").Column - ws.UsedRange.Column + 1
+End Function
+
+Private Function Clara_SubKey( _
+    ByRef data As Variant, _
+    ByVal rowIndex As Long, _
+    ByRef cols() As Long, _
+    ByVal count As Long) As String
+    Dim c As Long
+    Dim text As String
+    text = ""
+    For c = 1 To count
+        text = text & Chr$(1) & Clara_SubText(data(rowIndex, cols(c)))
+    Next c
+    Clara_SubKey = text
+End Function
+
+Private Function Clara_SubText(ByVal value As Variant) As String
+    If IsError(value) Then
+        Clara_SubText = "#ERROR"
+    ElseIf IsEmpty(value) Then
+        Clara_SubText = ""
+    ElseIf VarType(value) = vbDate Then
+        Clara_SubText = Format$(value, "yyyy-mm-dd hh:mm:ss")
+    ElseIf IsNumeric(value) And VarType(value) <> vbString Then
+        Clara_SubText = Trim$(CStr(CDbl(value)))
+    Else
+        Clara_SubText = Trim$(CStr(value))
+    End If
+End Function
+
+Private Function Clara_SubNumber(ByVal value As Variant, ByRef num As Double) As Boolean
+    Clara_SubNumber = False
+    If IsError(value) Then Exit Function
+    If IsEmpty(value) Then Exit Function
+    If Not IsNumeric(value) Then Exit Function
+    num = CDbl(value)
+    Clara_SubNumber = True
+End Function
+
+Private Function Clara_SubHeader( _
+    ByRef data As Variant, _
+    ByVal headerRows As Long, _
+    ByVal colIndex As Long, _
+    ByVal fallback As String) As String
+    Dim text As String
+    text = ""
+    If headerRows > 0 Then
+        text = Trim$(CStr(data(1, colIndex)))
+    End If
+    If Len(text) = 0 Then text = fallback
+    Clara_SubHeader = text
+End Function
+
+Private Function Clara_SubLabel(ByVal funcName As String) As String
+    Select Case funcName
+        Case "avg"
+            Clara_SubLabel = "平均"
+        Case "count"
+            Clara_SubLabel = "计数"
+        Case "min"
+            Clara_SubLabel = "最小"
+        Case "max"
+            Clara_SubLabel = "最大"
+        Case Else
+            Clara_SubLabel = "求和"
+    End Select
+End Function'''
+        return module_code(
+            subtitle_zh=f"按 {groups} 分组汇总到「{target}」",
+            subtitle_en=f"Subtotal by {groups} into {target}",
+            procedure="Clara_SubtotalByGroup",
+            body=body,
+        )

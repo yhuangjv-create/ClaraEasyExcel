@@ -16,6 +16,7 @@ EXPECTED_ORDER = [
     "MERGEFOLDERWORKBOOKS",
     "SPLITTOWORKBOOKS",
     "RECONCILESHEETS",
+    "SUBTOTALBYGROUP",
 ]
 
 
@@ -278,4 +279,38 @@ def test_reconcile_builds_key_and_value_comparison_and_validates_pairing():
     assert template.validate(
         {"sheet_a": "A表", "sheet_b": "B表", "key_a": "1", "key_b": "A",
          "value_a": "", "value_b": "", "header_rows": "1", "target": "对账"}
+    )
+
+
+def test_subtotal_builds_group_and_value_logic():
+    template = get_template("SubtotalByGroup")
+    code = template.build(
+        sheet="数据", group_columns="A,B", value_column="C",
+        function="avg", header_rows="1", target="汇总",
+    )
+    assert 'groupText = "A,B"' in code
+    assert 'funcName = "avg"' in code
+    assert 'targetName = "汇总"' in code
+    assert "Clara_SubNumber" in code
+    assert "Clara_SubLabel" in code
+    assert "firstRow.Keys" in code
+    assert template.validate(
+        {"sheet": "数据", "group_columns": "A,B", "value_column": "C",
+         "function": "sum", "header_rows": "1", "target": "汇总"}
+    ) == []
+    assert template.validate(
+        {"sheet": "", "group_columns": "", "value_column": "C",
+         "function": "sum", "header_rows": "1", "target": "汇总"}
+    )
+    assert template.validate(
+        {"sheet": "", "group_columns": "A,", "value_column": "C",
+         "function": "sum", "header_rows": "1", "target": "汇总"}
+    )
+    assert template.validate(
+        {"sheet": "", "group_columns": "A", "value_column": "1",
+         "function": "median", "header_rows": "1", "target": "汇总"}
+    )
+    assert template.validate(
+        {"sheet": "数据", "group_columns": "A", "value_column": "B",
+         "function": "sum", "header_rows": "1", "target": "数据"}
     )
