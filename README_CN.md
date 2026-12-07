@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.17.14-blue)
+![版本](https://img.shields.io/badge/version-1.17.15-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,13 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.17.14（2026-12-07）
+### 最新 — v1.17.15（2026-12-07）
+
+- **修复：底部闪烁状态栏现在跟随中英文切换。** 状态文字不再以固定字符串保存，而是记住渲染方式；切换语言时会按新语言重绘，不再残留中文。
+- 覆盖连接状态、主题/复制/写入提示，以及 VBA 插入、运行、撤销等消息。
+- 新增回归测试：切换语言后断言状态文字同步变化；Ruff 与 **214 项测试**通过。
+
+### v1.17.14（2026-12-07）
 
 - **新增「工资条」。** 把工资表按人展开：每条记录上方重复表头、下方留一行空白，结果写入新表，原始数据保持不变。
 - 支持多行表头，完全空白的数据行会跳过；重复运行会先清空结果表，不会累积旧内容。

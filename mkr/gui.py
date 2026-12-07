@@ -8,7 +8,7 @@ from __future__ import annotations
 import colorsys
 import re
 import sys
-from typing import Any
+from typing import Any, Callable
 
 from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QGuiApplication, QLinearGradient, QPainter, QPen
@@ -1748,6 +1748,7 @@ class SidecarWindow(QWidget):
         self._resize_edge = ""  # active resize zone, e.g. "r", "tl"
         self._resize_start_geom = None
         self._resize_start_pos = None
+        self._status_render = None
         self._build_window()
         self._build_screens()
         self._connect_signals()
@@ -1918,6 +1919,7 @@ class SidecarWindow(QWidget):
         self.preview.refresh_texts()
         self.vba_setup.refresh_texts()
         self.vba_preview.refresh_texts()
+        self._render_status()
 
     # ---------- geometry ----------
     def _apply_geometry(self) -> None:
@@ -1963,7 +1965,7 @@ class SidecarWindow(QWidget):
                 cfg.save()
                 self._apply_theme()
         if chosen is not None:
-            self.status.setText(tr("theme_applied", lang=cfg.lang))
+            self._set_status(lambda lang: tr("theme_applied", lang=lang))
 
     def _apply_theme(self) -> None:
         """Re-derive every colour from the stored base and repaint the UI."""
@@ -2108,7 +2110,8 @@ class SidecarWindow(QWidget):
             if data.get("backup"):
                 message += f"\n{data['backup']}"
             self.vba_preview.show_message(message)
-            self.status.setText(f"{tr(key, lang=lang)} · {data.get('module', '')}")
+            module = str(data.get("module", ""))
+            self._set_status(lambda lang: f"{tr(key, lang=lang)} · {module}")
         else:
             text = self._vba_error_text(result, lang)
             self.vba_preview.show_message(text, warn=True)
@@ -2135,7 +2138,7 @@ class SidecarWindow(QWidget):
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
-        self.status.setText(tr("vba_run_running", lang=lang))
+        self._set_status(lambda lang: tr("vba_run_running", lang=lang))
         self.vba_preview.show_message(tr("vba_run_running", lang=lang))
         QApplication.processEvents()
         result = self.bridge.run_vba_module_live(
@@ -2151,7 +2154,8 @@ class SidecarWindow(QWidget):
             self.vba_preview.set_undo_available(self._vba_undo is not None)
             text = tr("vba_run_ok", lang=lang, sec=data.get("elapsed", ""))
             self.vba_preview.show_message(text)
-            self.status.setText(text)
+            elapsed = str(data.get("elapsed", ""))
+            self._set_status(lambda lang: tr("vba_run_ok", lang=lang, sec=elapsed))
         else:
             # A failed run may still have modified the workbook; keep the
             # backup reachable so the user can revert.
@@ -2162,7 +2166,7 @@ class SidecarWindow(QWidget):
             self.vba_preview.show_message(
                 f"{tr('vba_run_failed', lang=lang)}\n{text}", warn=True
             )
-            self.status.setText(tr("vba_run_failed", lang=lang))
+            self._set_status(lambda lang: tr("vba_run_failed", lang=lang))
 
     def _undo_vba(self) -> None:
         lang = Config.get().lang
@@ -2185,7 +2189,7 @@ class SidecarWindow(QWidget):
             key = "vba_undo_ok" if data.get("reopened") else "vba_undo_reopen"
             text = tr(key, lang=lang)
             self.vba_preview.show_message(text)
-            self.status.setText(text)
+            self._set_status(lambda lang: tr(key, lang=lang))
             status = self.bridge.vba_status() if self.bridge.is_connected() else None
             self.vba_preview.set_status(status)
         else:
@@ -2195,9 +2199,8 @@ class SidecarWindow(QWidget):
             )
 
     def _copy_vba(self) -> None:
-        cfg = Config.get()
         QApplication.clipboard().setText(self.vba_preview.code)
-        self.status.setText(tr("copied", lang=cfg.lang))
+        self._set_status(lambda lang: tr("copied", lang=lang))
 
     def _open_vba_trust(self) -> None:
         cfg = Config.get()
@@ -2241,7 +2244,7 @@ class SidecarWindow(QWidget):
             self.vba_preview.show_message(tr("vba_xlsm_required", lang=lang), warn=True)
         else:
             self.vba_preview.show_message(tr("vba_ready", lang=lang))
-            self.status.setText(tr("vba_ready", lang=lang))
+            self._set_status(lambda lang: tr("vba_ready", lang=lang))
 
     # ---------- excel write ----------
     def _write_to_excel(self) -> None:
@@ -2294,7 +2297,7 @@ class SidecarWindow(QWidget):
             suffix = f" · {name}" if name else ""
             shown = f"{sheet}!{addr}" if sheet else addr
             message_key = "written_format_fixed" if write_result.get("format_fixed") else "written"
-            self.status.setText(f"{tr(message_key, lang=lang)} — {shown}{suffix}")
+            self._set_status(lambda lang: f"{tr(message_key, lang=lang)} — {shown}{suffix}")
             # set_formula may have updated the body — run both pre-check + post-check
             # together so any errors Excel just produced show up next to hints
             self.preview.render_diagnostics(getattr(self.preview, "_wizard_args", None))
@@ -2302,21 +2305,31 @@ class SidecarWindow(QWidget):
             QMessageBox.critical(self, "Error", str(write_result.get("error", "Unknown")))
 
     def _copy_formula(self) -> None:
-        cfg = Config.get()
         cb = QApplication.clipboard()
         cb.setText("=" + self.preview.generated)
-        self.status.setText(tr("copied", lang=cfg.lang))
+        self._set_status(lambda lang: tr("copied", lang=lang))
+
+    # ---------- status line ----------
+    def _set_status(self, renderer: Callable[[str], str]) -> None:
+        """Show a status message and remember how to redraw it in another language."""
+        self._status_render = renderer
+        self._render_status()
+
+    def _render_status(self) -> None:
+        renderer = self._status_render
+        if renderer is not None:
+            self.status.setText(renderer(Config.get().lang))
 
     def _refresh_status(self) -> None:
-        cfg = Config.get()
-        lang = cfg.lang
         ok = self.bridge.refresh_binding()
         name = self.bridge.workbook_name() if ok else ""
         self._shown_conn = (ok, name)
         if ok:
-            self.status.setText(tr("diag_conn_ok", lang=lang) + (f" · {name}" if name else ""))
+            self._set_status(
+                lambda lang: tr("diag_conn_ok", lang=lang) + (f" · {name}" if name else "")
+            )
         else:
-            self.status.setText(tr("diag_conn_fail", lang=lang))
+            self._set_status(lambda lang: tr("diag_conn_fail", lang=lang))
 
     def _sync_binding(self) -> None:
         """Follow the front-most Excel without clobbering transient messages."""
@@ -2535,7 +2548,7 @@ def launch() -> int:
         result = bridge.connect()
         window._refresh_status()
         if not result.get("ok") and result.get("error") == "excel_busy":
-            window.status.setText(tr("diag_excel_busy", lang=cfg.lang))
+            window._set_status(lambda lang: tr("diag_excel_busy", lang=lang))
 
     def _cleanup() -> None:
         cfg = Config.get()

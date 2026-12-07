@@ -15,7 +15,9 @@ import pytest
 from PySide6.QtCore import QAbstractAnimation
 from PySide6.QtWidgets import QApplication, QGraphicsOpacityEffect
 
+from mkr.config import Config
 from mkr.gui import SidecarWindow, StatusLabel, _status_gradient
+from mkr.i18n import tr
 
 
 class FakeBridge:
@@ -46,6 +48,23 @@ def test_status_label_pulses(app):
     assert anim.duration() == 2600
     assert fx.opacity() <= 1.0
     win.close()
+
+
+def test_status_text_follows_language_switch(app):
+    cfg = Config.get()
+    old_lang = cfg.lang
+    try:
+        win = SidecarWindow(FakeBridge())
+        cfg.lang = "zh"
+        win._refresh_status()
+        assert win.status.text() == tr("diag_conn_fail", lang="zh")
+
+        cfg.lang = "en"
+        win._refresh_static_texts()
+        assert win.status.text() == tr("diag_conn_fail", lang="en")
+        win.close()
+    finally:
+        cfg.lang = old_lang
 
 
 def test_status_text_is_gradient_filled(app):

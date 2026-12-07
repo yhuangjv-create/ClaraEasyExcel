@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.17.14-blue)
+![Version](https://img.shields.io/badge/version-1.17.15-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.17.14 (2026-12-07)
+### Latest — v1.17.15 (2026-12-07)
+
+- **Fixed: the bottom status line now follows language switches.** Status messages are no longer stored as fixed strings — the window remembers how to render the current one, so toggling 中文/English redraws it in the new language instead of leaving stale Chinese.
+- Applies to the connection state, theme/copy/write confirmations, and the VBA insert/run/undo messages.
+- Added a regression test that switches languages and asserts the status text changes; Ruff and **214 tests** pass.
+
+### v1.17.14 (2026-12-07)
 
 - **New: pay slips.** Expands a payroll sheet into one slip per record — header rows are repeated above each record and followed by a blank spacer row, written to a new sheet while the source stays untouched.
 - Multi-row headers are supported, entirely blank rows are skipped, and reruns clear the target sheet first so output never piles up.
