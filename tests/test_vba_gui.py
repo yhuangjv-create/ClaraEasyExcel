@@ -359,19 +359,33 @@ def test_vba_setup_fills_focused_box_from_excel_selection(app, monkeypatch):
     win.close()
 
 
-def test_dedupe_occurrence_enabled_only_for_nth(app):
+def test_dedupe_edits_nth_occurrence_inside_keep_choice(app):
     win = _new_window(app)
     win._open_vba("DedupeRows")
     app.processEvents()
     setup = win.vba_setup
     keep_box = setup._fields["keep"]
-    occurrence_box = setup._fields["occurrence"]
 
-    assert occurrence_box.isEnabled() is False
-    keep_box.setCurrentIndex(keep_box.findData("nth"))
-    assert occurrence_box.isEnabled() is True
-    keep_box.setCurrentIndex(keep_box.findData("first"))
-    assert occurrence_box.isEnabled() is False
+    # N lives inside the keep choice; there is no separate occurrence field.
+    assert keep_box.isEditable() is True
+    assert "occurrence" not in setup._fields
+    nth_index = keep_box.findData("nth")
+    assert "2" in keep_box.itemText(nth_index)
+    assert setup.values()["keep"] == "first"
+
+    keep_box.setCurrentIndex(nth_index)
+    assert setup.values()["keep"] == "nth"
+    assert setup.values()["occurrence"] == "2"
+    keep_box.setCurrentText("保留第 3 次出现的结果")
+    assert setup.values()["keep"] == "nth"
+    assert setup.values()["occurrence"] == "3"
+
+    # Rebuilding in English keeps the edited number.
+    setup._rebuild_form("en")
+    english_box = setup._fields["keep"]
+    assert english_box.currentText() == "Keep occurrence 3"
+    english_box.setCurrentText("Keep occurrence 5")
+    assert setup.values()["occurrence"] == "5"
     win.close()
 
 

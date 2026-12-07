@@ -5,6 +5,8 @@ palette lives in mkr.gui, imported lazily to avoid a circular import.
 """
 from __future__ import annotations
 
+import re
+
 from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
@@ -98,6 +100,33 @@ def _sheet_placeholder(lang: str, sheet: str, workbook: str) -> str:
         return ""
     key = "vba_current_sheet_wb" if workbook else "vba_current_sheet"
     return tr(key, lang=lang, sheet=sheet, workbook=workbook)
+
+
+def _first_number(text: str) -> int:
+    match = re.search(r"\d+", text or "")
+    if not match:
+        return 0
+    try:
+        return int(match.group(0))
+    except ValueError:
+        return 0
+
+
+def _keep_nth_text(lang: str, occurrence: str) -> str:
+    number = _first_number(occurrence) or 2
+    if lang == "zh":
+        return f"保留第 {number} 次出现的结果"
+    return f"Keep occurrence {number}"
+
+
+def _split_keep_choice(text: str) -> tuple[str, str]:
+    """Editable keep choice text → ("first"/"last"/"nth", occurrence)."""
+    number = _first_number(text)
+    if number > 0:
+        return "nth", str(number)
+    if "last" in text.lower() or "最后" in text:
+        return "last", "1"
+    return "first", "1"
 
 
 
@@ -302,8 +331,22 @@ class VbaSetupScreen(QWidget):
                 widget.setStyleSheet(style.INPUT)
                 for value, zh_label, en_label in arg.choices:
                     widget.addItem(zh_label if lang == "zh" else en_label, value)
-                index = widget.findData(previous.get(arg.key, arg.default))
-                widget.setCurrentIndex(max(0, index))
+                if arg.key == "keep":
+                    # The Nth occurrence is edited right inside the list item.
+                    widget.setEditable(True)
+                    widget.setInsertPolicy(QComboBox.NoInsert)
+                    nth_index = widget.findData("nth")
+                    nth_text = _keep_nth_text(lang, previous.get("occurrence", "2"))
+                    widget.setItemText(nth_index, nth_text)
+                    wanted = previous.get("keep") or arg.default or "first"
+                    if wanted == "nth":
+                        widget.setCurrentIndex(nth_index)
+                        widget.setCurrentText(nth_text)
+                    else:
+                        widget.setCurrentIndex(max(0, widget.findData(wanted)))
+                else:
+                    index = widget.findData(previous.get(arg.key, arg.default))
+                    widget.setCurrentIndex(max(0, index))
             else:
                 widget = QLineEdit()
                 widget.setStyleSheet(style.INPUT)
@@ -314,16 +357,6 @@ class VbaSetupScreen(QWidget):
                     )
             self.form_layout.addWidget(widget)
             self._fields[arg.key] = widget
-
-        keep_box = self._fields.get("keep")
-        occurrence_box = self._fields.get("occurrence")
-        if isinstance(keep_box, QComboBox) and isinstance(occurrence_box, QLineEdit):
-            # The Nth-occurrence value only matters for the "nth" choice.
-            def _sync_occurrence(*_args) -> None:
-                occurrence_box.setEnabled(keep_box.currentData() == "nth")
-
-            keep_box.currentIndexChanged.connect(_sync_occurrence)
-            _sync_occurrence()
 
             hint_text = arg.zh_hint if lang == "zh" else arg.en_hint
             if hint_text:
@@ -345,7 +378,12 @@ class VbaSetupScreen(QWidget):
         result: dict[str, str] = {}
         for key, widget in self._fields.items():
             if isinstance(widget, QComboBox):
-                result[key] = str(widget.currentData() or "")
+                if key == "keep":
+                    keep_value, occurrence = _split_keep_choice(widget.currentText())
+                    result["keep"] = keep_value
+                    result["occurrence"] = occurrence
+                else:
+                    result[key] = str(widget.currentData() or "")
             else:
                 result[key] = widget.text()
         return result

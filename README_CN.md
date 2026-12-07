@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.17.19-blue)
+![版本](https://img.shields.io/badge/version-1.17.20-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,13 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.17.19（2026-12-07）
+### 最新 — v1.17.20（2026-12-07）
+
+- **去重：“第 N 次”直接在下拉项里改。** 删除了单独的“N 的值”输入框；选择“保留第 N 次出现的结果”后，直接修改该项中的数字（如“保留第 3 次出现的结果”）即可，生成时自动解析。
+- 恢复每个参数下方的说明文字（上一版遗漏）。
+- Ruff 与 **216 项测试**通过。
+
+### v1.17.19（2026-12-07）
 
 - **去重新增“保留第 N 次出现的结果”。** “保留哪一条”新增该选项，旁边的 N 可直接修改（1–9999），仅在选中该项时可用；出现次数不足 N 的分组不会保留，N 留空按 1 处理。
 - 真实 Excel 16 验证通过（N=1、N=2、N 大于所有分组）。

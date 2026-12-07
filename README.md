@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.17.19-blue)
+![Version](https://img.shields.io/badge/version-1.17.20-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.17.19 (2026-12-07)
+### Latest — v1.17.20 (2026-12-07)
+
+- **Dedupe: edit N directly in the keep choice.** The separate “Nth occurrence” box is gone. Select “Keep the Nth occurrence” and edit the number right in the list item (e.g. “Keep occurrence 3”); the choice is parsed when the macro is generated.
+- Restored the per-field hint text under every argument (lost in v1.17.19).
+- Ruff and **216 tests** pass.
+
+### v1.17.19 (2026-12-07)
 
 - **Dedupe now supports keeping the Nth occurrence.** “Which row to keep” gains “Keep the Nth occurrence”, with an editable N box (1–9999) that is enabled only for that choice. Groups appearing fewer than N times are dropped; a blank N falls back to 1.
 - Verified in real Excel 16 (N=1, N=2, and N larger than every group).

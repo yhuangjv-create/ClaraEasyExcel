@@ -1528,19 +1528,13 @@ class DedupeRows(VbaTemplate):
                 "Which row to keep",
                 kind="choice",
                 default="first",
+                zh_hint="选择“保留第 N 次出现”后，可直接修改该项里的数字 N",
+                en_hint="Pick the Nth occurrence and edit the number N right in the list item",
                 choices=[
                     ("first", "保留第一次出现的记录", "Keep the first occurrence"),
                     ("last", "保留最后一次出现的记录", "Keep the last occurrence"),
                     ("nth", "保留第 N 次出现的结果", "Keep the Nth occurrence"),
                 ],
-            ),
-            VbaArg(
-                "occurrence",
-                "N 的值（第几次出现）",
-                "Nth occurrence (N)",
-                default="1",
-                zh_hint="仅在选择“保留第 N 次出现的结果”时生效",
-                en_hint="Only used with “Keep the Nth occurrence”",
             ),
             VbaArg(
                 "header_rows",
