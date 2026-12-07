@@ -4058,3 +4058,290 @@ End Function'''
             procedure="Clara_FixTextNumbers",
             body=body,
         )
+
+
+@register("ConditionalRows")
+class ConditionalRows(VbaTemplate):
+    name = "ConditionalRows"
+    level = "advanced"
+    popularity = 760
+    zh_title = "按条件删除或插入行"
+    en_title = "Delete or insert rows by a condition"
+    zh_desc = (
+        "按指定列的取值条件（等于、不等于、大于、小于、包含、为空、不为空）"
+        "批量删除整行，或在匹配行上方插入若干空行。"
+    )
+    en_desc = (
+        "Matches values in one column (equals, not equals, greater, less, contains, "
+        "blank, not blank), then deletes those rows or inserts blank rows above them."
+    )
+    zh_tips = [
+        "表头行数内的行不参与判断，例如 1 表示首行是表头。",
+        "删除动作无法撤销，建议先另存副本；插行是在匹配行上方插入。",
+        "大于/小于会优先按数字比较，两边不都是数字时再按文本比较。",
+    ]
+    en_tips = [
+        "Rows inside the header count are skipped, e.g. 1 means the first row is a header.",
+        "Deletion cannot be undone — save a copy first; insertion goes above matches.",
+        "Greater/less compare numbers when both sides are numeric, otherwise text.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "sheet",
+                "工作表名称",
+                "Worksheet",
+                zh_hint="留空表示当前活动工作表",
+                en_hint="Leave blank to use the active worksheet",
+            ),
+            VbaArg(
+                "column",
+                "判断列",
+                "Column",
+                default="A",
+                required=True,
+                zh_hint="只看这一列的值，如 A 或 AB",
+                en_hint="Only this column is checked, e.g. A or AB",
+            ),
+            VbaArg(
+                "operator",
+                "比较方式",
+                "Comparison",
+                kind="choice",
+                default="eq",
+                choices=[
+                    ("eq", "等于", "Equals"),
+                    ("ne", "不等于", "Does not equal"),
+                    ("gt", "大于", "Greater than"),
+                    ("lt", "小于", "Less than"),
+                    ("contains", "包含", "Contains"),
+                    ("blank", "为空", "Is blank"),
+                    ("notblank", "不为空", "Is not blank"),
+                ],
+            ),
+            VbaArg(
+                "value",
+                "比较值",
+                "Value",
+                zh_hint="选择「为空/不为空」时可留空",
+                en_hint="Blank is fine for Is blank / Is not blank",
+            ),
+            VbaArg(
+                "header_rows",
+                "表头行数",
+                "Header rows",
+                default="1",
+                zh_hint="这些行不参与判断，如 1",
+                en_hint="These rows are skipped, e.g. 1",
+            ),
+            VbaArg(
+                "action",
+                "处理方式",
+                "Action",
+                kind="choice",
+                default="delete",
+                choices=[
+                    ("delete", "删除匹配的整行", "Delete matching rows"),
+                    ("insert_before", "在匹配行上方插入空行", "Insert blank rows above matches"),
+                ],
+            ),
+            VbaArg(
+                "count",
+                "插入行数",
+                "Insert count",
+                default="1",
+                zh_hint="仅插行时生效，如 2",
+                en_hint="Only used when inserting, e.g. 2",
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        sheet = str(values.get("sheet", "")).strip()
+        if sheet and _bad_sheet_name(sheet):
+            errors.append(
+                "工作表名称不能含 \\ / ? * [ ] :，且不超过 28 个字符 / "
+                "Use a sheet name without \\ / ? * [ ] : and no more than 28 characters"
+            )
+        column = str(values.get("column", "")).strip()
+        column_error = _column_error(column)
+        if column_error:
+            errors.append(column_error)
+        operator = str(values.get("operator", "eq")).strip().lower()
+        if operator not in (
+            "eq",
+            "ne",
+            "gt",
+            "lt",
+            "contains",
+            "blank",
+            "notblank",
+        ):
+            errors.append("请选择有效的比较方式 / Choose a valid comparison")
+        value = str(values.get("value", "")).strip()
+        if operator not in ("blank", "notblank") and not value:
+            errors.append("请填写比较值 / Provide a value to compare")
+        header = str(values.get("header_rows", "1")).strip()
+        if not header.isdigit():
+            errors.append("表头行数请填 0 或正整数 / Header rows must be 0 or a positive integer")
+        action = str(values.get("action", "delete")).strip().lower()
+        if action not in ("delete", "insert_before"):
+            errors.append("请选择有效的处理方式 / Choose a valid action")
+        if action == "insert_before":
+            count = str(values.get("count", "1")).strip()
+            if not count.isdigit() or not 1 <= int(count) <= 100:
+                errors.append("插入行数请填 1–100 / Insert count must be 1-100")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        sheet = str(kwargs.get("sheet", "")).strip()
+        column = str(kwargs.get("column", "A")).strip().upper() or "A"
+        operator = str(kwargs.get("operator", "eq")).strip().lower()
+        if operator not in ("eq", "ne", "gt", "lt", "contains", "blank", "notblank"):
+            operator = "eq"
+        value = str(kwargs.get("value", "")).strip()
+        header = str(kwargs.get("header_rows", "1")).strip()
+        header_rows = int(header) if header.isdigit() else 1
+        action = str(kwargs.get("action", "delete")).strip().lower()
+        insert_count = 1
+        if action == "insert_before":
+            count = str(kwargs.get("count", "1")).strip()
+            if count.isdigit() and 1 <= int(count) <= 100:
+                insert_count = int(count)
+        do_delete = action != "insert_before"
+        if do_delete:
+            zh_action = f"删除 {column} 列满足条件的整行"
+            en_action = f"Delete rows that match a condition in column {column}"
+        else:
+            zh_action = f"在 {column} 列匹配行上方插入 {insert_count} 行"
+            en_action = f"Insert {insert_count} blank row(s) above matches in column {column}"
+        body = rf'''Public Sub Clara_ConditionalRows()
+    Dim wb As Workbook
+    Dim ws As Worksheet
+    Dim sourceName As String
+    Dim colLetter As String
+    Dim opName As String
+    Dim cmpText As String
+    Dim insertCount As Long
+    Dim headerRows As Long
+    Dim doDelete As Boolean
+    Dim colIndex As Long
+    Dim firstRow As Long
+    Dim lastRow As Long
+    Dim r As Long
+    Dim changed As Long
+    Dim message As String
+
+    sourceName = {vba_literal(sheet)}
+    colLetter = {vba_literal(column)}
+    opName = {vba_literal(operator)}
+    cmpText = {vba_literal(value)}
+    headerRows = {header_rows}
+    doDelete = {do_delete}
+    insertCount = {insert_count}
+
+    On Error GoTo Failed
+    Set wb = ThisWorkbook
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+    Application.StatusBar = "ClaraEasyExcel: scanning rows..."
+
+    If Len(sourceName) = 0 Then
+        Set ws = wb.ActiveSheet
+    Else
+        Set ws = wb.Worksheets(sourceName)
+    End If
+    If ws.Type <> xlWorksheet Then
+        Err.Raise vbObjectError + 690, "Clara_ConditionalRows", "Not a worksheet: " & ws.Name
+    End If
+    If ws.ProtectContents Then
+        Err.Raise vbObjectError + 691, "Clara_ConditionalRows", "Worksheet is protected: " & ws.Name
+    End If
+
+    colIndex = ws.Range(colLetter & "1").Column
+    lastRow = ws.Cells(ws.Rows.Count, colIndex).End(xlUp).Row
+    firstRow = headerRows + 1
+    If lastRow >= firstRow Then
+        If doDelete Then
+            For r = lastRow To firstRow Step -1
+                If Clara_RowMatches(ws.Cells(r, colIndex).Value, opName, cmpText) Then
+                    ws.Rows(r).Delete
+                    changed = changed + 1
+                End If
+            Next r
+        Else
+            For r = lastRow To firstRow Step -1
+                If Clara_RowMatches(ws.Cells(r, colIndex).Value, opName, cmpText) Then
+                    ws.Rows(r).Resize(insertCount).Insert Shift:=xlDown
+                    changed = changed + insertCount
+                End If
+            Next r
+        End If
+    End If
+
+    message = CStr(changed) & " row(s) changed on " & ws.Name
+    Application.StatusBar = "ClaraEasyExcel: " & message
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    On Error GoTo 0
+    Err.Raise vbObjectError + 699, "Clara_ConditionalRows", message
+End Sub
+
+Private Function Clara_RowMatches(ByVal rawVal As Variant, ByVal opName As String, ByVal goal As String) As Boolean
+    Dim text As String
+    Dim diff As Long
+
+    text = Trim$(CStr(rawVal))
+    If opName = "blank" Then
+        Clara_RowMatches = (Len(text) = 0)
+        Exit Function
+    End If
+    If opName = "notblank" Then
+        Clara_RowMatches = (Len(text) > 0)
+        Exit Function
+    End If
+    If opName = "contains" Then
+        Clara_RowMatches = (InStr(1, text, goal, vbTextCompare) > 0)
+        Exit Function
+    End If
+    If opName = "ne" Then
+        Clara_RowMatches = (StrComp(text, goal, vbTextCompare) <> 0)
+        Exit Function
+    End If
+    If opName = "gt" Or opName = "lt" Then
+        If IsNumeric(text) Then
+            If IsNumeric(goal) Then
+                If opName = "gt" Then
+                    Clara_RowMatches = (CDbl(text) > CDbl(goal))
+                Else
+                    Clara_RowMatches = (CDbl(text) < CDbl(goal))
+                End If
+                Exit Function
+            End If
+        End If
+        diff = StrComp(text, goal, vbTextCompare)
+        If opName = "gt" Then
+            Clara_RowMatches = (diff > 0)
+        Else
+            Clara_RowMatches = (diff < 0)
+        End If
+        Exit Function
+    End If
+    Clara_RowMatches = (StrComp(text, goal, vbTextCompare) = 0)
+End Function'''
+        return module_code(
+            subtitle_zh=zh_action,
+            subtitle_en=en_action,
+            procedure="Clara_ConditionalRows",
+            body=body,
+        )

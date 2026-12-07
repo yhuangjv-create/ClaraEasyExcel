@@ -21,6 +21,7 @@ EXPECTED_ORDER = [
     "FOLDERPIPELINE",
     "SHEETMANAGER",
     "FIXTEXTNUMBERS",
+    "CONDITIONALROWS",
 ]
 
 
@@ -434,3 +435,36 @@ def test_fix_text_numbers_skips_leading_zero_codes():
     assert template.validate({"sheet": "", "range": ""}) == []
     assert template.validate({"sheet": "数据", "range": "A2:"})
     assert template.validate({"sheet": "数据[1]", "range": ""})
+
+
+def test_conditional_rows_scans_bottom_up_and_supports_insert():
+    template = get_template("ConditionalRows")
+    delete = template.build(
+        sheet="数据", column="C", operator="eq", value="作废",
+        header_rows="1", action="delete", count="1",
+    )
+    insert = template.build(
+        sheet="", column="A", operator="gt", value="100",
+        header_rows="2", action="insert_before", count="3",
+    )
+    assert 'colLetter = "C"' in delete
+    assert 'opName = "eq"' in delete
+    assert 'cmpText = "作废"' in delete
+    assert "doDelete = True" in delete
+    assert "For r = lastRow To firstRow Step -1" in delete
+    assert "ws.Rows(r).Delete" in delete
+    assert 'opName = "gt"' in insert
+    assert "headerRows = 2" in insert
+    assert "doDelete = False" in insert
+    assert "insertCount = 3" in insert
+    assert "Resize(insertCount).Insert Shift:=xlDown" in insert
+    assert "Clara_RowMatches" in insert
+    base = {"column": "A", "operator": "eq", "value": "x", "header_rows": "1",
+            "action": "delete", "count": "1"}
+    assert template.validate(base) == []
+    assert template.validate({**base, "operator": "blank", "value": ""}) == []
+    assert template.validate({**base, "column": "1"})
+    assert template.validate({**base, "value": ""})
+    assert template.validate({**base, "header_rows": "x"})
+    assert template.validate({**base, "action": "explode"})
+    assert template.validate({**base, "action": "insert_before", "count": "0"})
