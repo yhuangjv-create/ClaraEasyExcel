@@ -9,6 +9,7 @@ EXPECTED_ORDER = [
     "DELETEBLANKROWS",
     "REPLACEINRANGE",
     "EXPORTPDF",
+    "MERGEFOLDERWORKBOOKS",
 ]
 
 
@@ -124,3 +125,23 @@ def test_validator_accepts_single_block_and_inline_if():
         "End Sub\n"
     )
     assert issues == []
+
+
+def test_merge_folder_workbooks_opens_read_only_and_closes(tmp_path):
+    template = get_template("MergeFolderWorkbooks")
+    code = template.build(
+        folder=str(tmp_path),
+        sheet="2",
+        header_rows="1",
+        add_source="yes",
+        target="汇总",
+    )
+    assert f"folderPath = \"{tmp_path}\"" in code
+    assert "ReadOnly:=True" in code
+    assert "srcWb.Close SaveChanges:=False" in code
+    assert "headerRows = 1" in code
+    assert "addSource = True" in code
+    assert "*.xls*" in code
+    assert template.validate({"folder": str(tmp_path), "target": "汇总", "header_rows": "1"}) == []
+    assert template.validate({"folder": "", "target": "汇总", "header_rows": "1"})
+    assert template.validate({"folder": str(tmp_path), "target": "汇总", "header_rows": "11"})

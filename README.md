@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.16.1-blue)
+![Version](https://img.shields.io/badge/version-1.17.0-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -102,7 +102,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.15.0 — six simple-level macros)
+### VBA automation (v1.17.0 — seven macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -118,6 +118,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Delete blank rows | Worksheet, key column | Whole-row blank unless a key column is chosen |
 | Find & replace in a range | Sheet, range, find/replace, case, whole cell | Touches only the selected range |
 | Export PDF | One per sheet or one workbook, output folder | Defaults to a `PDF` folder beside the workbook |
+| Merge workbooks in a folder | Folder, sheet name or number, header rows, source column, summary name | Opens each file read-only, merges one sheet, optionally adds a source-file column |
 
 Safety: no `MsgBox`, `Shell`, external programs, or file deletion in any template. Screen updating, alerts, and events are restored on both the success and failure paths. Before insertion the code is checked for `Option Explicit`, balanced blocks, dangerous APIs, unrestored Excel state, and hard-coded paths. Replacing an existing module exports a `.bas` backup first.
 
@@ -258,7 +259,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.16.1 (2026-12-04)
+### Latest — v1.17.0 (2026-12-07)
+
+- **New: merge every workbook in a folder.** Pick a folder, a sheet name or number, and the header-row count; the macro copies that sheet from each file into the current workbook and can append a source-file column.
+- Source files open read-only, so the originals are never modified. `~$` temp files and the host workbook itself are skipped; on failure screen updating, alerts, and events are restored and any opened source is closed.
+- **Verified on real Excel 16**: two workbooks (four data rows) merged with the correct header, row order, and source column; Ruff and **199 tests** pass.
+
+### v1.16.1 (2026-12-04)
 
 - **Whole-column / whole-row ranges are now accepted.** The "限定区域" field rejected addresses the Excel picker itself produces, such as `J:J`. Validation now accepts `A1`, `A1:D200`, `J:J`, `A:C`, `3:9` and `$J:$J`; the hint text mentions `J:J`.
 - The generated macro was already valid for these (`ws.Range("J:J").Replace …`), so only validation was too strict.

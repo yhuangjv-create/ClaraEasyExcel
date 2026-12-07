@@ -9,6 +9,7 @@ restored before an error is re-raised.
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 from mkr.vba.base import VbaArg, VbaTemplate, register
 from mkr.vba.render import module_code, vba_literal
@@ -935,5 +936,253 @@ End Function'''
             subtitle_zh="把工作簿导出为 PDF",
             subtitle_en="Export the workbook to PDF",
             procedure="Clara_ExportPdf",
+            body=body,
+        )
+
+
+@register("MergeFolderWorkbooks")
+class MergeFolderWorkbooks(VbaTemplate):
+    name = "MergeFolderWorkbooks"
+    level = "intermediate"
+    popularity = 510
+    zh_title = "合并文件夹里所有工作簿的数据"
+    en_title = "Merge every workbook in a folder"
+    zh_desc = (
+        "逐个打开指定文件夹里的 Excel 文件，把同一张工作表（按名称或序号）的数据"
+        "汇总到当前工作簿的新表中；可加一列记录数据来自哪个文件。"
+    )
+    en_desc = (
+        "Opens every Excel file in a folder, copies data from the chosen worksheet "
+        "into a summary sheet in this workbook, and can add a column with the file name."
+    )
+    zh_tips = [
+        "所有文件的工作表结构应一致，表头只需在第一个文件里出现一次。",
+        "请先关闭文件夹中已被打开的工作簿，避免读到未保存的内容。",
+        "只汇总第一个找到的工作表；源文件以只读方式打开，不会修改。",
+    ]
+    en_tips = [
+        "All files should share the same layout; the header is taken from the first file.",
+        "Close any file from the folder that is already open in Excel first.",
+        "Only the first matching worksheet is read; source files open read-only.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "folder",
+                "工作簿所在文件夹",
+                "Folder with workbooks",
+                required=True,
+                zh_hint="例如 D:\\报表\\2026-11",
+                en_hint="e.g. D:\\reports\\2026-11",
+            ),
+            VbaArg(
+                "sheet",
+                "工作表名称或序号",
+                "Worksheet name or number",
+                default="1",
+                zh_hint="填 1 表示每个文件的第一张表，也可填工作表名称",
+                en_hint="Use 1 for the first sheet, or type a worksheet name",
+            ),
+            VbaArg(
+                "header_rows",
+                "表头行数",
+                "Header rows",
+                default="1",
+                zh_hint="填 0 表示没有表头，所有行都是数据",
+                en_hint="Use 0 when there is no header and every row is data",
+            ),
+            VbaArg(
+                "add_source",
+                "添加来源文件列",
+                "Add source-file column",
+                kind="choice",
+                default="yes",
+                choices=[
+                    ("yes", "在末尾加一列文件名", "Append the file name"),
+                    ("no", "不添加", "Do not add"),
+                ],
+            ),
+            VbaArg(
+                "source_header",
+                "来源列的标题",
+                "Source column header",
+                default="来源文件",
+            ),
+            VbaArg(
+                "target",
+                "汇总表名称",
+                "Summary sheet name",
+                default="合并结果",
+                required=True,
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        folder = str(values.get("folder", "")).strip()
+        if not folder:
+            errors.append("请填写存放工作簿的文件夹路径 / Provide the folder that holds the workbooks")
+        elif not Path(folder).is_dir():
+            errors.append("找不到这个文件夹 / This folder does not exist")
+        target = str(values.get("target", "")).strip()
+        if _bad_sheet_name(target):
+            errors.append("汇总表名称不能为空、不能含 \\ / ? * [ ] :，且不超过 28 个字符 / "
+                          "Use a valid sheet name")
+        header = str(values.get("header_rows", "1")).strip()
+        if not re.fullmatch(r"\d{1,2}", header) or int(header) > 10:
+            errors.append("表头行数必须是 0–10 的整数 / Header rows must be 0 to 10")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        folder = str(kwargs.get("folder", "")).strip()
+        sheet = str(kwargs.get("sheet", "")).strip() or "1"
+        target = str(kwargs.get("target", "")).strip() or "合并结果"
+        source_header = str(kwargs.get("source_header", "")).strip() or "来源文件"
+        add_source = _yes(kwargs, "add_source")
+        try:
+            header_rows = int(str(kwargs.get("header_rows", "1")).strip() or "1")
+        except ValueError:
+            header_rows = 1
+        body = rf'''Public Sub Clara_MergeFolderWorkbooks()
+    Dim wb As Workbook
+    Dim srcWb As Workbook
+    Dim ws As Worksheet
+    Dim dst As Worksheet
+    Dim src As Range
+    Dim data As Range
+    Dim folderPath As String
+    Dim sheetKey As String
+    Dim targetName As String
+    Dim sourceHeader As String
+    Dim fileName As String
+    Dim headerRows As Long
+    Dim addSource As Boolean
+    Dim dstRow As Long
+    Dim rowsCopied As Long
+    Dim r As Long
+    Dim isFirst As Boolean
+    Dim message As String
+
+    folderPath = {vba_literal(folder)}
+    sheetKey = {vba_literal(sheet)}
+    targetName = {vba_literal(target)}
+    sourceHeader = {vba_literal(source_header)}
+    headerRows = {header_rows}
+    addSource = {add_source}
+
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+    Application.CutCopyMode = False
+
+    Set wb = ThisWorkbook
+    If Len(folderPath) = 0 Then
+        Err.Raise vbObjectError + 570, "Clara_MergeFolderWorkbooks", "Please choose a folder"
+    End If
+    If Right$(folderPath, 1) = "\" Then folderPath = Left$(folderPath, Len(folderPath) - 1)
+    If Dir(folderPath, vbDirectory) = "" Then
+        Err.Raise vbObjectError + 571, "Clara_MergeFolderWorkbooks", "Folder not found: " & folderPath
+    End If
+
+    Set dst = Nothing
+    On Error Resume Next
+    Set dst = wb.Worksheets(targetName)
+    On Error GoTo Failed
+    If dst Is Nothing Then
+        Set dst = wb.Worksheets.Add(After:=wb.Worksheets(wb.Worksheets.Count))
+        dst.Name = targetName
+    End If
+    dst.Cells.UnMerge
+    dst.Cells.Clear
+    dstRow = 1
+    isFirst = True
+
+    fileName = Dir(folderPath & "\*.xls*")
+    Do While Len(fileName) > 0
+        If Left$(fileName, 2) <> "~$" And StrComp(fileName, wb.Name, vbTextCompare) <> 0 Then
+            Set srcWb = Nothing
+            On Error Resume Next
+            Set srcWb = Workbooks.Open(FileName:=folderPath & "\" & fileName, ReadOnly:=True, UpdateLinks:=0)
+            On Error GoTo Failed
+            If Not srcWb Is Nothing Then
+                Set ws = Clara_MergeFolderSheet(srcWb, sheetKey)
+                If Not ws Is Nothing Then
+                    Set src = ws.UsedRange
+                    If src.Cells.Count > 1 Or Len(Trim$(CStr(src.Cells(1, 1).Value))) > 0 Then
+                        If isFirst And headerRows > 0 Then
+                            If src.Rows.Count >= headerRows Then
+                                src.Rows("1:" & CStr(headerRows)).Copy
+                                dst.Cells(dstRow, 1).PasteSpecial Paste:=xlPasteValues
+                                Application.CutCopyMode = False
+                                If addSource Then
+                                    dst.Cells(dstRow, src.Columns.Count + 1).Value = sourceHeader
+                                End If
+                                dstRow = dstRow + headerRows
+                            End If
+                        End If
+                        rowsCopied = src.Rows.Count - headerRows
+                        If rowsCopied > 0 Then
+                            Set data = src.Offset(headerRows, 0).Resize(rowsCopied, src.Columns.Count)
+                            data.Copy
+                            dst.Cells(dstRow, 1).PasteSpecial Paste:=xlPasteValues
+                            Application.CutCopyMode = False
+                            If addSource Then
+                                For r = 0 To rowsCopied - 1
+                                    dst.Cells(dstRow + r, src.Columns.Count + 1).Value = fileName
+                                Next r
+                            End If
+                            dstRow = dstRow + rowsCopied
+                        End If
+                        isFirst = False
+                    End If
+                End If
+                srcWb.Close SaveChanges:=False
+                Set srcWb = Nothing
+            End If
+        End If
+        fileName = Dir()
+    Loop
+
+    dst.Columns.AutoFit
+    Application.CutCopyMode = False
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    On Error Resume Next
+    If Not srcWb Is Nothing Then srcWb.Close SaveChanges:=False
+    Set srcWb = Nothing
+    On Error GoTo 0
+    Application.CutCopyMode = False
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Err.Raise vbObjectError + 572, "Clara_MergeFolderWorkbooks", message
+End Sub
+
+Private Function Clara_MergeFolderSheet(ByVal wb As Workbook, ByVal key As String) As Worksheet
+    Dim idx As Long
+    If Len(key) = 0 Then
+        Set Clara_MergeFolderSheet = wb.Worksheets(1)
+    ElseIf IsNumeric(key) Then
+        idx = CLng(key)
+        If idx >= 1 And idx <= wb.Worksheets.Count Then
+            Set Clara_MergeFolderSheet = wb.Worksheets(idx)
+        End If
+    Else
+        On Error Resume Next
+        Set Clara_MergeFolderSheet = wb.Worksheets(key)
+        On Error GoTo 0
+    End If
+End Function'''
+        return module_code(
+            subtitle_zh=f"把「{folder or '所选文件夹'}」里的工作簿汇总到「{target}」",
+            subtitle_en=f"Merge workbooks from {folder or 'the chosen folder'} into {target}",
+            procedure="Clara_MergeFolderWorkbooks",
             body=body,
         )
