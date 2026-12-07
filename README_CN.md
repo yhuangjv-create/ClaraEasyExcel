@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.17.16-blue)
+![版本](https://img.shields.io/badge/version-1.17.17-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,13 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.17.16（2026-12-07）
+### 最新 — v1.17.17（2026-12-07）
+
+- **修复：生成的新表保留原表的单元格格式。** 去重、按列拆分工作表、拆分成独立工作簿、合并工作表、工资条等输出，改为整块复制后按「值+数字格式」再按「格式」粘贴，并复制列宽和行高；身份证号等文本列继续保持文本（`@`），不再变成科学计数。
+- **真实 Excel 16 验证**：在 5223 行的实际工作簿上按 J、K 列去重，保留首次出现的 460 个组合；逐格对比数字格式、值类型、字体、填充、边框、行高均与原表一致，源表未被改动。
+- Ruff 与 **214 项测试**通过。
+
+### v1.17.16（2026-12-07）
 
 - **修复：选择关键列时不再显示成单元格内容。** 在 Excel 里整列选中 `J:J`、多列 `B:D` 或任意多列区域 `J5:K40`，现在会分别填入 `J`、`B,C,D`、`J,K`；之前会走“读取首个单元格”的兜底逻辑，整列选择时取不到可用值。
 - 单列输入框仍只取首个列字母；整行选择会被忽略。

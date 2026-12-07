@@ -55,6 +55,11 @@ def test_merge_branch_uses_literal_header_and_prefix_choices():
     assert 'prefixText = "月"' in kept
     assert 'keepHeader = False' in skipped
     assert 'prefixText = ""' in skipped
+    assert "Paste:=xlPasteValuesAndNumberFormats" in kept
+    assert "Paste:=xlPasteFormats" in kept
+    assert "dst.Rows(dstRow).RowHeight = src.Rows(1).RowHeight" in kept
+    assert "dst.Rows(dstRow + c - 1).RowHeight" in kept
+    assert "dst.Columns(c).ColumnWidth = ws.Columns" in kept
 
 
 def test_split_column_and_rename_args_are_validated():
@@ -74,6 +79,11 @@ def test_split_by_column_compiles_and_retries_conflicting_sheet_names():
     assert 'src.Range(colLetter & "1").Column' in code
     # Excel treats full-width and half-width sheet names as duplicates.
     assert "Clara_UniqueSheetName dst, baseName" in code
+    assert "Paste:=xlPasteValuesAndNumberFormats" in code
+    assert "Paste:=xlPasteFormats" in code
+    assert "dst.Columns(c).ColumnWidth = src.Columns" in code
+    assert "dst.Rows(i).RowHeight = src.Rows" in code
+    assert "keepSet.Exists(i)" in code
 
 
 def test_replace_escapes_quotes_and_rejects_bad_range():
@@ -175,6 +185,10 @@ def test_split_to_workbooks_validates_and_writes_xlsx():
     assert 'outDir = "D:\\输出"' in code
     assert "FileFormat:=51" in code
     assert "Clara_SplitSetSheetName" in code
+    assert "Paste:=xlPasteValuesAndNumberFormats" in code
+    assert "Paste:=xlPasteFormats" in code
+    assert "dst.Rows(r).RowHeight = src.Rows" in code
+    assert "keepSet.Exists(r)" in code
     assert template.validate({"column": "A", "header_rows": "1", "prefix": "拆分", "folder": ""}) == []
     assert template.validate({"column": "1", "header_rows": "1", "prefix": "拆分", "folder": ""})
     assert template.validate({"column": "A", "header_rows": "x", "prefix": "拆分", "folder": ""})
@@ -192,6 +206,11 @@ def test_dedupe_builds_first_or_last_and_validates_keys():
     assert 'targetName = "去重"' in first
     last = template.build(keep="last")
     assert "keepLast = True" in last
+    assert "Paste:=xlPasteValuesAndNumberFormats" in first
+    assert "Paste:=xlPasteFormats" in first
+    assert "dst.Columns(c).ColumnWidth = src.Columns" in first
+    assert "dst.Rows(i).RowHeight = src.Rows" in first
+    assert "If CLng(dict(keyText)) <> i Then" in first
     assert template.validate({"key_columns": "A,C", "header_rows": "1", "target": "去重"}) == []
     assert template.validate({"key_columns": "A,,C", "header_rows": "1", "target": "去重"})
     assert template.validate({"key_columns": "A1", "header_rows": "1", "target": "去重"})
@@ -496,6 +515,11 @@ def test_pay_slips_repeats_header_and_copies_values_only():
     assert "t = t + 2" in code
     assert "Resize(1, colCount)" in code
     assert "CountA(src.Cells(r, firstCol)" in code
+    assert "Paste:=xlPasteValuesAndNumberFormats" in code
+    assert "Paste:=xlPasteFormats" in code
+    assert "dst.Columns(c).ColumnWidth = src.Columns" in code
+    assert "dst.Rows(t).RowHeight = src.Rows(h).RowHeight" in code
+    assert "dst.Rows(t).RowHeight = src.Rows(r).RowHeight" in code
     assert template.validate({"sheet": "工资表", "header_rows": "1", "target": "工资条"}) == []
     assert template.validate({"sheet": "工资表", "header_rows": "x", "target": "工资条"})
     assert template.validate({"sheet": "工资表", "header_rows": "0", "target": "工资条"})

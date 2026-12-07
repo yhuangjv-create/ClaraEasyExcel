@@ -57,11 +57,11 @@ class MergeSheets(VbaTemplate):
         "You can keep the first header row and optionally limit sheets by a name prefix."
     )
     zh_tips = [
-        "汇总表会以数据值粘贴，不复制原表格式。",
+        "汇总表保留原表的值和单元格格式，同时不改变来源工作表。",
         "目标表已存在时会先清空内容再写入。",
     ]
     en_tips = [
-        "Values are pasted; original formatting is not copied.",
+        "The summary keeps source values and cell formats; source sheets stay untouched.",
         "If the summary sheet exists, its contents are cleared first.",
     ]
 
@@ -117,6 +117,7 @@ class MergeSheets(VbaTemplate):
     Dim targetName As String
     Dim prefixText As String
     Dim isFirst As Boolean
+    Dim c As Long
 
     keepHeader = {keep}
     If keepHeader Then headerFlag = 1 Else headerFlag = 0
@@ -149,16 +150,27 @@ class MergeSheets(VbaTemplate):
                 If Len(prefixText) = 0 Or Left$(ws.Name, Len(prefixText)) = prefixText Then
                     Set src = ws.UsedRange
                     dataRows = src.Rows.Count
+                    If isFirst Then
+                        For c = 1 To src.Columns.Count
+                            dst.Columns(c).ColumnWidth = ws.Columns(src.Column + c - 1).ColumnWidth
+                        Next c
+                    End If
                     If keepHeader Then
                         If isFirst Then
                             src.Rows(1).Copy Destination:=dst.Cells(dstRow, 1)
+                            dst.Rows(dstRow).RowHeight = src.Rows(1).RowHeight
                             dstRow = dstRow + 1
                         End If
                         dataRows = dataRows - headerFlag
                     End If
                     If dataRows > 0 Then
                         src.Offset(headerFlag, 0).Resize(dataRows, src.Columns.Count).Copy
-                        dst.Cells(dstRow, 1).PasteSpecial Paste:=xlPasteValues
+                        dst.Cells(dstRow, 1).PasteSpecial Paste:=xlPasteValuesAndNumberFormats
+                        dst.Cells(dstRow, 1).PasteSpecial Paste:=xlPasteFormats
+                        For c = 1 To dataRows
+                            dst.Rows(dstRow + c - 1).RowHeight = _
+                                ws.Rows(src.Row + headerFlag + c - 1).RowHeight
+                        Next c
                         dstRow = dstRow + dataRows
                     End If
                     isFirst = False
@@ -208,10 +220,12 @@ class SplitByColumn(VbaTemplate):
     zh_tips = [
         "数据量大时会创建较多工作表，请先确认拆分列的取值数量。",
         "重复执行会追加新工作表；需要重跑时请先删除旧的分表。",
+        "结果表会保留原表的字体、边框、数字与文本格式。",
     ]
     en_tips = [
         "Many distinct values create many sheets — check the split column first.",
         "Re-running adds new sheets; delete old output sheets before a clean rerun.",
+        "Output sheets keep the source fonts, borders, number formats, and text formats.",
     ]
 
     def args(self) -> list[VbaArg]:
@@ -274,9 +288,7 @@ class SplitByColumn(VbaTemplate):
     Dim c As Long
     Dim rowList As Collection
     Dim rowIndex As Variant
-    Dim outData As Variant
-    Dim outRow As Long
-    Dim r As Long
+    Dim keepSet As Object
     Dim keepHeader As Boolean
     Dim sourceName As String
     Dim colLetter As String
@@ -329,23 +341,26 @@ class SplitByColumn(VbaTemplate):
         baseName = Clara_SafeSheetName(CStr(key))
         Set dst = wb.Worksheets.Add(After:=wb.Worksheets(wb.Worksheets.Count))
         Clara_UniqueSheetName dst, baseName
-        outRow = 1
-        If keepHeader Then
-            For c = 1 To UBound(data, 2)
-                dst.Cells(1, c).Value = data(1, c)
-            Next c
-            outRow = 2
-        End If
+        ' Copy the whole used range, then drop other groups' rows bottom-up:
+        ' values, number formats, fonts, borders and text formats stay identical.
+        src.UsedRange.Copy
+        dst.Cells(1, 1).PasteSpecial Paste:=xlPasteValuesAndNumberFormats
+        dst.Cells(1, 1).PasteSpecial Paste:=xlPasteFormats
+        Application.CutCopyMode = False
+        For c = 1 To UBound(data, 2)
+            dst.Columns(c).ColumnWidth = src.Columns(src.UsedRange.Column + c - 1).ColumnWidth
+        Next c
+        For i = 1 To UBound(data, 1)
+            dst.Rows(i).RowHeight = src.Rows(src.UsedRange.Row + i - 1).RowHeight
+        Next i
         Set rowList = dict(key)
-        ReDim outData(1 To rowList.Count, 1 To UBound(data, 2))
-        r = 1
+        Set keepSet = CreateObject("Scripting.Dictionary")
         For Each rowIndex In rowList
-            For c = 1 To UBound(data, 2)
-                outData(r, c) = data(CLng(rowIndex), c)
-            Next c
-            r = r + 1
+            keepSet(CLng(rowIndex)) = True
         Next rowIndex
-        dst.Range(dst.Cells(outRow, 1), dst.Cells(outRow + rowList.Count - 1, UBound(data, 2))).Value = outData
+        For i = UBound(data, 1) To firstRow Step -1
+            If Not keepSet.Exists(i) Then dst.Rows(i).Delete
+        Next i
     Next key
 
     Application.ScreenUpdating = True
@@ -1296,8 +1311,7 @@ class SplitToWorkbooks(VbaTemplate):
     Dim rowIndex As Variant
     Dim outWb As Workbook
     Dim dst As Worksheet
-    Dim outData As Variant
-    Dim outRow As Long
+    Dim keepSet As Object
     Dim r As Long
     Dim outDir As String
     Dim prefixText As String
@@ -1373,26 +1387,25 @@ class SplitToWorkbooks(VbaTemplate):
         Loop
         Set outWb = Workbooks.Add
         Set dst = outWb.Worksheets(1)
-        If headerRows > 0 Then
-            For r = 1 To headerRows
-                For c = 1 To UBound(data, 2)
-                    dst.Cells(r, c).Value = data(r, c)
-                Next c
-            Next r
-        End If
+        ' Keep the original values and cell formats; delete the other groups bottom-up.
+        src.UsedRange.Copy
+        dst.Cells(1, 1).PasteSpecial Paste:=xlPasteValuesAndNumberFormats
+        dst.Cells(1, 1).PasteSpecial Paste:=xlPasteFormats
+        Application.CutCopyMode = False
+        For c = 1 To UBound(data, 2)
+            dst.Columns(c).ColumnWidth = src.Columns(src.UsedRange.Column + c - 1).ColumnWidth
+        Next c
+        For r = 1 To UBound(data, 1)
+            dst.Rows(r).RowHeight = src.Rows(src.UsedRange.Row + r - 1).RowHeight
+        Next r
         Set rowList = dict(key)
-        If rowList.Count > 0 Then
-            ReDim outData(1 To rowList.Count, 1 To UBound(data, 2))
-            r = 1
-            For Each rowIndex In rowList
-                For c = 1 To UBound(data, 2)
-                    outData(r, c) = data(CLng(rowIndex), c)
-                Next c
-                r = r + 1
-            Next rowIndex
-            outRow = headerRows + 1
-            dst.Range(dst.Cells(outRow, 1), dst.Cells(outRow + rowList.Count - 1, UBound(data, 2))).Value = outData
-        End If
+        Set keepSet = CreateObject("Scripting.Dictionary")
+        For Each rowIndex In rowList
+            keepSet(CLng(rowIndex)) = True
+        Next rowIndex
+        For r = UBound(data, 1) To firstRow Step -1
+            If Not keepSet.Exists(r) Then dst.Rows(r).Delete
+        Next r
         Clara_SplitSetSheetName dst, Clara_SplitSafe(CStr(key))
         outWb.SaveAs FileName:=outDir & "\" & fileName, FileFormat:=51
         outWb.Close SaveChanges:=False
@@ -1483,10 +1496,12 @@ class DedupeRows(VbaTemplate):
     zh_tips = [
         "留空关键列时按整行内容判断重复。",
         "结果写入新表，原数据保持不变；目标表已存在时会先清空。",
+        "结果表保留原表的字体、边框、数字与文本格式，身份证号等文本列不会变形。",
     ]
     en_tips = [
         "Leave the key columns blank to compare whole rows.",
         "Results go to a new sheet; the source stays untouched and an existing target is cleared.",
+        "The result keeps source fonts, borders, number formats, and text formats, so ID text stays text.",
     ]
 
     def args(self) -> list[VbaArg]:
@@ -1581,10 +1596,7 @@ class DedupeRows(VbaTemplate):
     Dim targetName As String
     Dim sourceName As String
     Dim i As Long
-    Dim r As Long
     Dim c As Long
-    Dim outRow As Long
-    Dim outCount As Long
     Dim colIndex As Long
     Dim message As String
 
@@ -1669,25 +1681,27 @@ class DedupeRows(VbaTemplate):
     dst.Cells.UnMerge
     dst.Cells.Clear
 
-    For r = 1 To headerRows
-        For c = 1 To lastCol
-            dst.Cells(r, c).Value = data(r, c)
-        Next c
-    Next r
-    outRow = headerRows + 1
-    outCount = 0
-    For i = headerRows + 1 To lastRow
+    ' Copy values with their original number formats, then the cell formats,
+    ' so text codes such as ID numbers keep the exact look of the source.
+    src.UsedRange.Copy
+    dst.Cells(1, 1).PasteSpecial Paste:=xlPasteValuesAndNumberFormats
+    dst.Cells(1, 1).PasteSpecial Paste:=xlPasteFormats
+    Application.CutCopyMode = False
+    For c = 1 To lastCol
+        dst.Columns(c).ColumnWidth = src.Columns(src.UsedRange.Column + c - 1).ColumnWidth
+    Next c
+    For i = 1 To lastRow
+        dst.Rows(i).RowHeight = src.Rows(src.UsedRange.Row + i - 1).RowHeight
+    Next i
+
+    ' Remove every row that is not the kept occurrence, bottom-up.
+    For i = lastRow To headerRows + 1 Step -1
         keyText = Clara_DedupeKey(data, i, keyCols, keyCount)
-        If CLng(dict(keyText)) = i Then
-            For c = 1 To lastCol
-                dst.Cells(outRow, c).Value = data(i, c)
-            Next c
-            outRow = outRow + 1
-            outCount = outCount + 1
+        If CLng(dict(keyText)) <> i Then
+            dst.Rows(i).Delete
         End If
     Next i
 
-    dst.Columns.AutoFit
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
@@ -4494,12 +4508,12 @@ class PaySlips(VbaTemplate):
     zh_tips = [
         "表头行数可设为 1 或更多，多行表头会为每条记录完整重复。",
         "结果表每次运行都会先清空再写入，重复执行不会累积旧内容。",
-        "只复制值，不复制原表格式；完全空白的数据行会被跳过。",
+        "结果表保留原表的字体、边框和文本/数字格式；完全空白的数据行会被跳过。",
     ]
     en_tips = [
         "Header rows can be one or more; multi-row headers are repeated for every record.",
         "The target sheet is cleared on every run, so old output never piles up.",
-        "Values are copied without source formatting; entirely blank rows are skipped.",
+        "Output keeps source fonts, borders, and text/number formats; blank rows are skipped.",
     ]
 
     def args(self) -> list[VbaArg]:
@@ -4575,6 +4589,7 @@ class PaySlips(VbaTemplate):
     Dim r As Long
     Dim t As Long
     Dim h As Long
+    Dim c As Long
     Dim count As Long
     Dim message As String
 
@@ -4628,18 +4643,24 @@ class PaySlips(VbaTemplate):
     For r = firstRow To lastRow
         If Application.WorksheetFunction.CountA(src.Cells(r, firstCol).Resize(1, colCount)) > 0 Then
             For h = 1 To headerRows
-                dst.Cells(t, 1).Resize(1, colCount).Value = _
-                    src.Cells(h, firstCol).Resize(1, colCount).Value
+                src.Cells(h, firstCol).Resize(1, colCount).Copy
+                dst.Cells(t, 1).PasteSpecial Paste:=xlPasteValuesAndNumberFormats
+                dst.Cells(t, 1).PasteSpecial Paste:=xlPasteFormats
+                dst.Rows(t).RowHeight = src.Rows(h).RowHeight
                 t = t + 1
             Next h
-            dst.Cells(t, 1).Resize(1, colCount).Value = _
-                src.Cells(r, firstCol).Resize(1, colCount).Value
+            src.Cells(r, firstCol).Resize(1, colCount).Copy
+            dst.Cells(t, 1).PasteSpecial Paste:=xlPasteValuesAndNumberFormats
+            dst.Cells(t, 1).PasteSpecial Paste:=xlPasteFormats
+            dst.Rows(t).RowHeight = src.Rows(r).RowHeight
             t = t + 2
             count = count + 1
         End If
     Next r
-
-    dst.UsedRange.Columns.AutoFit
+    Application.CutCopyMode = False
+    For c = 1 To colCount
+        dst.Columns(c).ColumnWidth = src.Columns(firstCol + c - 1).ColumnWidth
+    Next c
     message = CStr(count) & " pay slip(s) written to " & targetName
     Application.StatusBar = "ClaraEasyExcel: " & message
     Application.ScreenUpdating = True
