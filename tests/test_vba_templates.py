@@ -18,6 +18,7 @@ EXPECTED_ORDER = [
     "RECONCILESHEETS",
     "SUBTOTALBYGROUP",
     "BATCHCONVERTFORMAT",
+    "FOLDERPIPELINE",
 ]
 
 
@@ -341,3 +342,49 @@ def test_batch_convert_builds_pattern_and_file_format(tmp_path):
     assert template.validate(
         {"folder": str(tmp_path), "source_type": "all", "target_format": "pdf", "output_folder": ""}
     )
+
+
+def test_folder_pipeline_combines_steps_and_saves_copies(tmp_path):
+    template = get_template("FolderPipeline")
+    code = template.build(
+        folder=str(tmp_path),
+        output_folder="",
+        report_sheet="处理报告",
+        delete_blank_rows="yes",
+        clean_text="yes",
+        remove_blank_sheets="no",
+        recalc="yes",
+    )
+    assert 'reportName = "处理报告"' in code
+    assert "doRows = True" in code
+    assert "doText = True" in code
+    assert "doSheets = False" in code
+    assert "doCalc = True" in code
+    assert "Clara_PipelineBlankRows" in code
+    assert "Clara_PipelineCleanText" in code
+    assert "Clara_PipelineBlankSheets" in code
+    assert "AutomationSecurity" in code
+    assert "Set names = New Collection" in code
+    assert template.validate(
+        {
+            "folder": str(tmp_path),
+            "output_folder": "",
+            "report_sheet": "处理报告",
+            "delete_blank_rows": "yes",
+            "clean_text": "yes",
+            "remove_blank_sheets": "yes",
+            "recalc": "yes",
+        }
+    ) == []
+    assert template.validate({"folder": "", "report_sheet": "处理报告"})
+    assert template.validate(
+        {
+            "folder": str(tmp_path),
+            "report_sheet": "处理报告",
+            "delete_blank_rows": "no",
+            "clean_text": "no",
+            "remove_blank_sheets": "no",
+            "recalc": "no",
+        }
+    )
+    assert template.validate({"folder": str(tmp_path), "report_sheet": "报告[1]"})

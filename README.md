@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.17.8-blue)
+![Version](https://img.shields.io/badge/version-1.17.9-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -102,7 +102,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.17.8 — fifteen macros)
+### VBA automation (v1.17.9 — sixteen macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -127,6 +127,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Reconcile two sheets | Sheets A/B, key columns, value columns, header rows, scope | Lists only-A, only-B, and value differences; can include matches |
 | Subtotal by group | Group columns, value column, function, header rows, result name | Sum/average/count/min/max, one row per group |
 | Batch-convert file formats | Source folder, source type, target format, output folder | Saves xls/xlsx/xlsm as xlsx, xls, or csv into a separate folder; duplicates get `_2`, `_3` |
+| Folder pipeline | Folder, output folder, four step toggles, report sheet | Deletes blank rows, cleans text, drops blank sheets, recalculates, then saves copies |
 
 Safety: no `MsgBox`, `Shell`, external programs, or file deletion in any template. Screen updating, alerts, and events are restored on both the success and failure paths. Before insertion the code is checked for `Option Explicit`, balanced blocks, dangerous APIs, unrestored Excel state, and hard-coded paths. Replacing an existing module exports a `.bas` backup first.
 
@@ -267,7 +268,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.17.8 (2026-12-07)
+### Latest — v1.17.9 (2026-12-07)
+
+- **New: folder pipeline.** Runs blank-row removal, text cleaning, blank-sheet removal, and recalculation on every workbook in a folder, then saves copies to a separate output folder; each step can be switched off.
+- Files are opened read-only with macros force-disabled for the run, macro workbooks keep their format, and a report sheet records what changed in each file.
+- **Verified on real Excel 16**: a two-sheet `.xlsx` lost its blank row and blank sheet with text cleaned, a `.xls` kept its format, and both originals were unchanged; Ruff and **208 tests** pass.
+
+### v1.17.8 (2026-12-07)
 
 - **New: batch-convert file formats.** Point at a folder and convert every xls/xlsx/xlsm file to xlsx, xls, or csv in a separate output folder; the originals are never modified.
 - File names are collected before processing, so duplicate-name checks can't interrupt the folder scan; duplicates get `_2`, `_3`, and csv output saves the active sheet only.

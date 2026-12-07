@@ -3191,3 +3191,435 @@ End Sub'''
             procedure="Clara_BatchConvertFormat",
             body=body,
         )
+
+
+@register("FolderPipeline")
+class FolderPipeline(VbaTemplate):
+    name = "FolderPipeline"
+    level = "advanced"
+    popularity = 700
+    zh_title = "文件夹批处理流水线"
+    en_title = "Batch-clean every workbook in a folder"
+    zh_desc = (
+        "对文件夹里的每个工作簿依次执行删除空白行、文本清洗、删除空白工作表、重算，"
+        "再把处理后的副本另存到独立文件夹，原文件保持不变。"
+    )
+    en_desc = (
+        "Runs blank-row removal, text cleaning, blank-sheet removal, and recalculation "
+        "on every workbook in a folder, then saves copies to a separate folder; "
+        "the originals are never modified."
+    )
+    zh_tips = [
+        "四项处理可单独关闭，至少要启用一项；关掉不需要的步骤可以明显加快速度。",
+        "结果默认保存到源文件夹下的「批处理结果」子文件夹，同名文件自动追加 _2。",
+        "处理报告会写入当前工作簿的指定工作表，同名表会被覆盖。",
+    ]
+    en_tips = [
+        "Each step can be switched off; keep at least one. Fewer steps run faster.",
+        "Copies go to a 批处理结果 subfolder by default; duplicates get _2.",
+        "The report is written to the chosen sheet in the current workbook and overwrites it.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "folder",
+                "源文件夹",
+                "Source folder",
+                required=True,
+                zh_hint="例如 D:\\每月报表",
+                en_hint="e.g. D:\\monthly-reports",
+            ),
+            VbaArg(
+                "output_folder",
+                "输出文件夹",
+                "Output folder",
+                zh_hint="留空表示源文件夹下的「批处理结果」",
+                en_hint="Leave blank for a 批处理结果 subfolder in the source folder",
+            ),
+            VbaArg(
+                "delete_blank_rows",
+                "删除空白行",
+                "Delete blank rows",
+                kind="choice",
+                default="yes",
+                choices=[
+                    ("yes", "删除整行为空的记录", "Delete rows that are entirely blank"),
+                    ("no", "不处理空白行", "Keep blank rows"),
+                ],
+            ),
+            VbaArg(
+                "clean_text",
+                "文本清洗",
+                "Clean text",
+                kind="choice",
+                default="yes",
+                choices=[
+                    ("yes", "去除多余空格、换行和不可见字符", "Trim spaces, breaks, invisible characters"),
+                    ("no", "不改文本", "Leave text unchanged"),
+                ],
+            ),
+            VbaArg(
+                "remove_blank_sheets",
+                "删除空白工作表",
+                "Delete blank worksheets",
+                kind="choice",
+                default="yes",
+                choices=[
+                    ("yes", "删除完全空白且可见的表", "Delete visible sheets with no data"),
+                    ("no", "保留所有工作表", "Keep every worksheet"),
+                ],
+            ),
+            VbaArg(
+                "recalc",
+                "重新计算",
+                "Recalculate",
+                kind="choice",
+                default="yes",
+                choices=[
+                    ("yes", "保存前重算公式", "Recalculate before saving"),
+                    ("no", "不重算", "Do not recalculate"),
+                ],
+            ),
+            VbaArg(
+                "report_sheet",
+                "处理报告表名",
+                "Report sheet name",
+                default="批处理报告",
+                required=True,
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        folder = str(values.get("folder", "")).strip()
+        if not folder:
+            errors.append("请填写源文件夹路径 / Provide the source folder")
+        elif not Path(folder).is_dir():
+            errors.append("找不到这个文件夹 / This folder does not exist")
+        output = str(values.get("output_folder", "")).strip()
+        if output and any(ch in output for ch in '<>"|?*'):
+            errors.append("输出路径含非法字符 / The output path contains invalid characters")
+        report = str(values.get("report_sheet", "")).strip()
+        if _bad_sheet_name(report):
+            errors.append(
+                "报告表名称不能为空、不能含 \\ / ? * [ ] :，且不超过 28 个字符 / "
+                "Use a non-empty name without \\ / ? * [ ] : and no more than 28 characters"
+            )
+        if not any(
+            _yes(values, key)
+            for key in ("delete_blank_rows", "clean_text", "remove_blank_sheets", "recalc")
+        ):
+            errors.append("请至少启用一项处理 / Enable at least one operation")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        folder = str(kwargs.get("folder", "")).strip()
+        output_folder = str(kwargs.get("output_folder", "")).strip()
+        report_sheet = str(kwargs.get("report_sheet", "")).strip() or "批处理报告"
+        do_rows = _yes(kwargs, "delete_blank_rows")
+        do_text = _yes(kwargs, "clean_text")
+        do_sheets = _yes(kwargs, "remove_blank_sheets")
+        do_calc = _yes(kwargs, "recalc")
+        body = rf'''Public Sub Clara_FolderPipeline()
+    Dim app As Application
+    Dim folderPath As String
+    Dim outDir As String
+    Dim reportName As String
+    Dim fileName As String
+    Dim baseName As String
+    Dim srcExt As String
+    Dim outName As String
+    Dim outPath As String
+    Dim dotPos As Long
+    Dim fileFormat As Long
+    Dim suffix As Long
+    Dim wb As Workbook
+    Dim report As Worksheet
+    Dim names As Collection
+    Dim i As Long
+    Dim repRow As Long
+    Dim processed As Long
+    Dim skipped As Long
+    Dim removedRows As Long
+    Dim cleanedCells As Long
+    Dim removedSheets As Long
+    Dim notes As String
+    Dim oldSecurity As Long
+    Dim doRows As Boolean
+    Dim doText As Boolean
+    Dim doSheets As Boolean
+    Dim doCalc As Boolean
+    Dim message As String
+
+    folderPath = {vba_literal(folder)}
+    outDir = {vba_literal(output_folder)}
+    reportName = {vba_literal(report_sheet)}
+    doRows = {do_rows}
+    doText = {do_text}
+    doSheets = {do_sheets}
+    doCalc = {do_calc}
+
+    On Error GoTo Failed
+    Set app = Application
+    oldSecurity = app.AutomationSecurity
+    app.AutomationSecurity = 1
+    app.ScreenUpdating = False
+    app.DisplayAlerts = False
+    app.EnableEvents = False
+    app.StatusBar = "ClaraEasyExcel: starting..."
+
+    If Len(folderPath) = 0 Then
+        Err.Raise vbObjectError + 660, "Clara_FolderPipeline", "Please choose a folder"
+    End If
+    If Right$(folderPath, 1) = "\" Then folderPath = Left$(folderPath, Len(folderPath) - 1)
+    If Dir(folderPath, vbDirectory) = "" Then
+        Err.Raise vbObjectError + 661, "Clara_FolderPipeline", "Folder not found: " & folderPath
+    End If
+    If Len(outDir) = 0 Then outDir = folderPath & "\批处理结果"
+    If Right$(outDir, 1) = "\" Then outDir = Left$(outDir, Len(outDir) - 1)
+    If Dir(outDir, vbDirectory) = "" Then MkDir outDir
+
+    Set names = New Collection
+    fileName = Dir(folderPath & "\*.xls*")
+    Do While Len(fileName) > 0
+        If Left$(fileName, 2) <> "~$" Then
+            If StrComp(folderPath & "\" & fileName, ThisWorkbook.FullName, vbTextCompare) <> 0 Then
+                names.Add fileName
+            End If
+        End If
+        fileName = Dir()
+    Loop
+
+    Set report = Nothing
+    On Error Resume Next
+    Set report = ThisWorkbook.Worksheets(reportName)
+    On Error GoTo Failed
+    If report Is Nothing Then
+        Set report = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
+        report.Name = reportName
+    End If
+    report.Cells.Clear
+    report.Cells(1, 1).Value = "文件"
+    report.Cells(1, 2).Value = "状态"
+    report.Cells(1, 3).Value = "处理说明"
+    repRow = 2
+    processed = 0
+    skipped = 0
+
+    For i = 1 To names.Count
+        fileName = names(i)
+        dotPos = InStrRev(fileName, ".")
+        If dotPos > 1 Then
+            srcExt = LCase$(Mid$(fileName, dotPos + 1))
+            If srcExt = "xls" Or srcExt = "xlsx" Or srcExt = "xlsm" Or srcExt = "xlsb" Then
+                baseName = Left$(fileName, dotPos - 1)
+                outName = fileName
+                suffix = 0
+                Do While Dir(outDir & "\" & outName) <> ""
+                    suffix = suffix + 1
+                    outName = baseName & "_" & CStr(suffix) & "." & srcExt
+                Loop
+                fileFormat = Clara_PipelineFormat(srcExt)
+                Set wb = Nothing
+                On Error Resume Next
+                Set wb = app.Workbooks.Open( _
+                    FileName:=folderPath & "\" & fileName, ReadOnly:=True, UpdateLinks:=0)
+                On Error GoTo Failed
+                If wb Is Nothing Then
+                    report.Cells(repRow, 1).Value = fileName
+                    report.Cells(repRow, 2).Value = "跳过"
+                    report.Cells(repRow, 3).Value = "无法打开"
+                    repRow = repRow + 1
+                    skipped = skipped + 1
+                Else
+                    notes = ""
+                    If doCalc Then
+                        app.Calculate
+                        notes = notes & "重算 "
+                    End If
+                    If doRows Then
+                        removedRows = Clara_PipelineBlankRows(wb)
+                        If removedRows > 0 Then notes = notes & "删除空行" & CStr(removedRows) & " "
+                    End If
+                    If doText Then
+                        cleanedCells = Clara_PipelineCleanText(wb)
+                        If cleanedCells > 0 Then notes = notes & "清洗单元格" & CStr(cleanedCells) & " "
+                    End If
+                    If doSheets Then
+                        removedSheets = Clara_PipelineBlankSheets(wb)
+                        If removedSheets > 0 Then notes = notes & "删除空表" & CStr(removedSheets) & " "
+                    End If
+                    If Len(notes) = 0 Then notes = "无变化"
+                    outPath = outDir & "\" & outName
+                    wb.SaveAs FileName:=outPath, FileFormat:=fileFormat
+                    wb.Close SaveChanges:=False
+                    Set wb = Nothing
+                    report.Cells(repRow, 1).Value = fileName
+                    report.Cells(repRow, 2).Value = "已处理"
+                    report.Cells(repRow, 3).Value = notes
+                    repRow = repRow + 1
+                    processed = processed + 1
+                    app.StatusBar = "ClaraEasyExcel: processed " & CStr(processed) & " file(s)"
+                End If
+            End If
+        End If
+    Next i
+
+    report.Columns.AutoFit
+    app.StatusBar = "ClaraEasyExcel: processed " & CStr(processed) & " file(s), skipped " & CStr(skipped)
+    app.AutomationSecurity = oldSecurity
+    app.ScreenUpdating = True
+    app.DisplayAlerts = True
+    app.EnableEvents = True
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    On Error Resume Next
+    If Not wb Is Nothing Then wb.Close SaveChanges:=False
+    Set wb = Nothing
+    app.AutomationSecurity = oldSecurity
+    app.ScreenUpdating = True
+    app.DisplayAlerts = True
+    app.EnableEvents = True
+    On Error GoTo 0
+    Err.Raise vbObjectError + 669, "Clara_FolderPipeline", message
+End Sub
+
+Private Function Clara_PipelineFormat(ByVal ext As String) As Long
+    If ext = "xlsm" Then
+        Clara_PipelineFormat = 52
+    ElseIf ext = "xlsb" Then
+        Clara_PipelineFormat = 50
+    ElseIf ext = "xls" Then
+        Clara_PipelineFormat = 56
+    Else
+        Clara_PipelineFormat = 51
+    End If
+End Function
+
+Private Function Clara_PipelineBlankRows(ByVal wb As Workbook) As Long
+    Dim ws As Worksheet
+    Dim src As Range
+    Dim r As Long
+    Dim firstRow As Long
+    Dim lastRow As Long
+    Dim colCount As Long
+    Dim removed As Long
+
+    For Each ws In wb.Worksheets
+        If ws.Type = xlWorksheet Then
+            If Not ws.ProtectContents Then
+                Set src = ws.UsedRange
+                If src.Cells.Count > 1 Then
+                    firstRow = src.Row
+                    lastRow = firstRow + src.Rows.Count - 1
+                    colCount = src.Columns.Count
+                    For r = lastRow To firstRow Step -1
+                        If Application.WorksheetFunction.CountA(ws.Cells(r, 1).Resize(1, colCount)) = 0 Then
+                            ws.Rows(r).Delete
+                            removed = removed + 1
+                        End If
+                    Next r
+                End If
+            End If
+        End If
+    Next ws
+    Clara_PipelineBlankRows = removed
+End Function
+
+Private Function Clara_PipelineCleanText(ByVal wb As Workbook) As Long
+    Dim ws As Worksheet
+    Dim texts As Range
+    Dim c As Range
+    Dim txt As String
+    Dim cleaned As Long
+
+    For Each ws In wb.Worksheets
+        If ws.Type = xlWorksheet Then
+            If Not ws.ProtectContents Then
+                Set texts = Nothing
+                On Error Resume Next
+                Set texts = ws.UsedRange.SpecialCells(xlCellTypeConstants, xlTextValues)
+                On Error GoTo 0
+                If Not texts Is Nothing Then
+                    For Each c In texts
+                        txt = Clara_PipelineText(CStr(c.Value))
+                        If StrComp(txt, CStr(c.Value), vbBinaryCompare) <> 0 Then
+                            c.Value = txt
+                            cleaned = cleaned + 1
+                        End If
+                    Next c
+                End If
+            End If
+        End If
+    Next ws
+    Clara_PipelineCleanText = cleaned
+End Function
+
+Private Function Clara_PipelineText(ByVal text As String) As String
+    Dim i As Long
+    Dim ch As String
+    Dim code As Long
+    Dim cleaned As String
+
+    text = Replace(text, ChrW$(160), " ")
+    text = Replace(text, ChrW$(12288), " ")
+    cleaned = ""
+    For i = 1 To Len(text)
+        ch = Mid$(text, i, 1)
+        code = AscW(ch)
+        If code < 0 Then code = code + 65536
+        If code >= 32 Or code = 9 Or code = 10 Or code = 13 Then
+            cleaned = cleaned & ch
+        End If
+    Next i
+    text = cleaned
+    text = Replace(text, vbCrLf, " ")
+    text = Replace(text, vbCr, " ")
+    text = Replace(text, vbLf, " ")
+    text = Replace(text, vbTab, " ")
+    text = Trim$(text)
+    Do While InStr(text, "  ") > 0
+        text = Replace(text, "  ", " ")
+    Loop
+    Clara_PipelineText = text
+End Function
+
+Private Function Clara_PipelineBlankSheets(ByVal wb As Workbook) As Long
+    Dim ws As Worksheet
+    Dim removed As Long
+
+    For Each ws In wb.Worksheets
+        If ws.Type = xlWorksheet Then
+            If ws.Visible = xlSheetVisible Then
+                If Not ws.ProtectContents Then
+                    If Clara_PipelineVisibleCount(wb) > 1 Then
+                        If Application.WorksheetFunction.CountA(ws.UsedRange) = 0 Then
+                            ws.Delete
+                            removed = removed + 1
+                        End If
+                    End If
+                End If
+            End If
+        End If
+    Next ws
+    Clara_PipelineBlankSheets = removed
+End Function
+
+Private Function Clara_PipelineVisibleCount(ByVal wb As Workbook) As Long
+    Dim ws As Worksheet
+    Dim total As Long
+
+    For Each ws In wb.Worksheets
+        If ws.Visible = xlSheetVisible Then total = total + 1
+    Next ws
+    Clara_PipelineVisibleCount = total
+End Function'''
+        return module_code(
+            subtitle_zh=f"批处理「{folder or '所选文件夹'}」里的工作簿并另存副本",
+            subtitle_en=f"Batch-clean workbooks in {folder or 'the chosen folder'} and save copies",
+            procedure="Clara_FolderPipeline",
+            body=body,
+        )
