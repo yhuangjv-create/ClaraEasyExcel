@@ -359,6 +359,22 @@ def test_vba_setup_fills_focused_box_from_excel_selection(app, monkeypatch):
     win.close()
 
 
+def test_dedupe_occurrence_enabled_only_for_nth(app):
+    win = _new_window(app)
+    win._open_vba("DedupeRows")
+    app.processEvents()
+    setup = win.vba_setup
+    keep_box = setup._fields["keep"]
+    occurrence_box = setup._fields["occurrence"]
+
+    assert occurrence_box.isEnabled() is False
+    keep_box.setCurrentIndex(keep_box.findData("nth"))
+    assert occurrence_box.isEnabled() is True
+    keep_box.setCurrentIndex(keep_box.findData("first"))
+    assert occurrence_box.isEnabled() is False
+    win.close()
+
+
 def test_source_sheet_box_shows_active_sheet_and_workbook(app, monkeypatch):
     import mkr.vba_gui as vba_gui
 

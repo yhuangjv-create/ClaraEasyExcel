@@ -315,6 +315,16 @@ class VbaSetupScreen(QWidget):
             self.form_layout.addWidget(widget)
             self._fields[arg.key] = widget
 
+        keep_box = self._fields.get("keep")
+        occurrence_box = self._fields.get("occurrence")
+        if isinstance(keep_box, QComboBox) and isinstance(occurrence_box, QLineEdit):
+            # The Nth-occurrence value only matters for the "nth" choice.
+            def _sync_occurrence(*_args) -> None:
+                occurrence_box.setEnabled(keep_box.currentData() == "nth")
+
+            keep_box.currentIndexChanged.connect(_sync_occurrence)
+            _sync_occurrence()
+
             hint_text = arg.zh_hint if lang == "zh" else arg.en_hint
             if hint_text:
                 hint = QLabel(hint_text)

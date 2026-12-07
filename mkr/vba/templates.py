@@ -1487,19 +1487,21 @@ class DedupeRows(VbaTemplate):
     en_title = "Remove duplicate rows by multiple columns"
     zh_desc = (
         "按一个或多个关键列的组合判断重复，把保留的行写入一张新表。"
-        "可以选择保留第一次出现还是最后一次出现的记录。"
+        "可以选择保留第一次、最后一次或第 N 次出现的记录。"
     )
     en_desc = (
         "Treats rows as duplicates when the chosen key columns all match, "
-        "and writes the kept rows to a new sheet. Keep the first or the last occurrence."
+        "and writes the kept rows to a new sheet. Keep the first, the last, or the Nth occurrence."
     )
     zh_tips = [
         "留空关键列时按整行内容判断重复。",
+        "选择“保留第 N 次出现”时，出现次数不足 N 的分组不会保留。",
         "结果写入新表，原数据保持不变；目标表已存在时会先清空。",
         "结果表保留原表的字体、边框、数字与文本格式，身份证号等文本列不会变形。",
     ]
     en_tips = [
         "Leave the key columns blank to compare whole rows.",
+        "With “keep the Nth occurrence”, groups that appear fewer than N times are dropped.",
         "Results go to a new sheet; the source stays untouched and an existing target is cleared.",
         "The result keeps source fonts, borders, number formats, and text formats, so ID text stays text.",
     ]
@@ -1529,7 +1531,16 @@ class DedupeRows(VbaTemplate):
                 choices=[
                     ("first", "保留第一次出现的记录", "Keep the first occurrence"),
                     ("last", "保留最后一次出现的记录", "Keep the last occurrence"),
+                    ("nth", "保留第 N 次出现的结果", "Keep the Nth occurrence"),
                 ],
+            ),
+            VbaArg(
+                "occurrence",
+                "N 的值（第几次出现）",
+                "Nth occurrence (N)",
+                default="1",
+                zh_hint="仅在选择“保留第 N 次出现的结果”时生效",
+                en_hint="Only used with “Keep the Nth occurrence”",
             ),
             VbaArg(
                 "header_rows",
@@ -1566,12 +1577,24 @@ class DedupeRows(VbaTemplate):
             errors.append("工作表名称不合法 / Invalid worksheet name")
         if sheet and target and sheet.lower() == target.lower():
             errors.append("结果表不能与源工作表同名 / The result sheet must differ from the source sheet")
+        if str(values.get("keep", "first")).strip().lower() == "nth":
+            occurrence = str(values.get("occurrence", "1")).strip()
+            if not re.fullmatch(r"\d{1,4}", occurrence) or int(occurrence) < 1:
+                errors.append("第几次出现必须是 1–9999 的整数 / Occurrence must be an integer from 1 to 9999")
         return errors
 
     def build(self, **kwargs) -> str:
         sheet = str(kwargs.get("sheet", "")).strip()
         keys = str(kwargs.get("key_columns", "")).replace("，", ",").strip()
-        keep_last = str(kwargs.get("keep", "first")).strip().lower() == "last"
+        keep_value = str(kwargs.get("keep", "first")).strip().lower()
+        keep_last = keep_value == "last"
+        keep_nth = keep_value == "nth"
+        try:
+            nth_keep = int(str(kwargs.get("occurrence", "1")).strip() or "1")
+        except ValueError:
+            nth_keep = 1
+        if nth_keep < 1:
+            nth_keep = 1
         target = str(kwargs.get("target", "")).strip() or "去重结果"
         try:
             header_rows = int(str(kwargs.get("header_rows", "1")).strip() or "1")
@@ -1583,6 +1606,7 @@ class DedupeRows(VbaTemplate):
     Dim dst As Worksheet
     Dim data As Variant
     Dim dict As Object
+    Dim kept As Object
     Dim keysText As String
     Dim keyParts() As String
     Dim keyCols() As Long
@@ -1593,6 +1617,8 @@ class DedupeRows(VbaTemplate):
     Dim lastCol As Long
     Dim headerRows As Long
     Dim keepLast As Boolean
+    Dim keepNth As Boolean
+    Dim nthKeep As Long
     Dim targetName As String
     Dim sourceName As String
     Dim i As Long
@@ -1605,6 +1631,8 @@ class DedupeRows(VbaTemplate):
     targetName = {vba_literal(target)}
     headerRows = {header_rows}
     keepLast = {keep_last}
+    keepNth = {keep_nth}
+    nthKeep = {nth_keep}
 
     On Error GoTo Failed
     Application.ScreenUpdating = False
@@ -1661,12 +1689,24 @@ class DedupeRows(VbaTemplate):
     End If
 
     Set dict = CreateObject("Scripting.Dictionary")
+    If keepNth Then Set kept = CreateObject("Scripting.Dictionary")
     For i = headerRows + 1 To lastRow
         keyText = Clara_DedupeKey(data, i, keyCols, keyCount)
-        If dict.Exists(keyText) Then
-            If keepLast Then dict(keyText) = i
+        If keepNth Then
+            If dict.Exists(keyText) Then
+                dict(keyText) = CLng(dict(keyText)) + 1
+            Else
+                dict.Add keyText, 1
+            End If
+            If CLng(dict(keyText)) = nthKeep Then kept(keyText) = i
+        ElseIf keepLast Then
+            If dict.Exists(keyText) Then
+                dict(keyText) = i
+            Else
+                dict.Add keyText, i
+            End If
         Else
-            dict.Add keyText, i
+            If Not dict.Exists(keyText) Then dict.Add keyText, i
         End If
     Next i
 
@@ -1697,8 +1737,16 @@ class DedupeRows(VbaTemplate):
     ' Remove every row that is not the kept occurrence, bottom-up.
     For i = lastRow To headerRows + 1 Step -1
         keyText = Clara_DedupeKey(data, i, keyCols, keyCount)
-        If CLng(dict(keyText)) <> i Then
-            dst.Rows(i).Delete
+        If keepNth Then
+            If kept.Exists(keyText) Then
+                If CLng(kept(keyText)) <> i Then dst.Rows(i).Delete
+            Else
+                dst.Rows(i).Delete
+            End If
+        Else
+            If CLng(dict(keyText)) <> i Then
+                dst.Rows(i).Delete
+            End If
         End If
     Next i
 

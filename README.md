@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.17.18-blue)
+![Version](https://img.shields.io/badge/version-1.17.19-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.17.18 (2026-12-07)
+### Latest — v1.17.19 (2026-12-07)
+
+- **Dedupe now supports keeping the Nth occurrence.** “Which row to keep” gains “Keep the Nth occurrence”, with an editable N box (1–9999) that is enabled only for that choice. Groups appearing fewer than N times are dropped; a blank N falls back to 1.
+- Verified in real Excel 16 (N=1, N=2, and N larger than every group).
+- Ruff and **216 tests** pass.
+
+### v1.17.18 (2026-12-07)
 
 - **The source-sheet box now shows the live worksheet.** For every macro with a source-sheet field (dedupe, split, text cleanup, fill blanks, pay slips, reconcile, …), leaving the box blank displays a grey “Active sheet: Sheet2 (workbook: xxx.xlsm)” placeholder, refreshed when the panel opens or the box gets focus. Selecting a cell in Excel fills the real sheet name; a blank box still means “active sheet at run time”.
 - Picking a cell in Reconcile now fills the A/B sheet boxes with the worksheet name instead of a cell value.

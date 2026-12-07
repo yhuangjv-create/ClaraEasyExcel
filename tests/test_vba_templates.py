@@ -206,6 +206,13 @@ def test_dedupe_builds_first_or_last_and_validates_keys():
     assert 'targetName = "去重"' in first
     last = template.build(keep="last")
     assert "keepLast = True" in last
+    nth = template.build(key_columns="J,K", keep="nth", occurrence="3")
+    assert "keepLast = False" in nth
+    assert "keepNth = True" in nth
+    assert "nthKeep = 3" in nth
+    assert "kept.Exists(keyText)" in nth
+    assert "If CLng(dict(keyText)) <> i Then" in nth
+    assert template.build(keep="first", occurrence="x").count("nthKeep = 1") == 1
     assert "Paste:=xlPasteValuesAndNumberFormats" in first
     assert "Paste:=xlPasteFormats" in first
     assert "dst.Columns(c).ColumnWidth = src.Columns" in first
@@ -216,6 +223,19 @@ def test_dedupe_builds_first_or_last_and_validates_keys():
     assert template.validate({"key_columns": "A1", "header_rows": "1", "target": "去重"})
     assert template.validate({"key_columns": "", "header_rows": "x", "target": "去重"})
     assert template.validate({"key_columns": "", "header_rows": "1", "sheet": "数据", "target": "数据"})
+    assert template.validate(
+        {"key_columns": "J,K", "header_rows": "1", "target": "去重", "keep": "nth", "occurrence": "2"}
+    ) == []
+    assert template.validate(
+        {"key_columns": "J,K", "header_rows": "1", "target": "去重", "keep": "nth", "occurrence": "0"}
+    )
+    assert template.validate(
+        {"key_columns": "J,K", "header_rows": "1", "target": "去重", "keep": "nth", "occurrence": "x"}
+    )
+    # The N value is irrelevant unless "nth" is chosen.
+    assert template.validate(
+        {"key_columns": "J,K", "header_rows": "1", "target": "去重", "keep": "first", "occurrence": "x"}
+    ) == []
 
 
 def test_unmerge_fill_intersects_used_range_and_fills_areas():
