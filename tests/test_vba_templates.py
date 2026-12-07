@@ -19,6 +19,7 @@ EXPECTED_ORDER = [
     "SUBTOTALBYGROUP",
     "BATCHCONVERTFORMAT",
     "FOLDERPIPELINE",
+    "SHEETMANAGER",
 ]
 
 
@@ -388,3 +389,26 @@ def test_folder_pipeline_combines_steps_and_saves_copies(tmp_path):
         }
     )
     assert template.validate({"folder": str(tmp_path), "report_sheet": "报告[1]"})
+
+
+def test_sheet_manager_sorts_and_keeps_a_visible_sheet():
+    template = get_template("SheetManager")
+    asc = template.build(action="sort_asc", prefix="")
+    desc = template.build(action="sort_desc", prefix="")
+    hide = template.build(action="hide_prefix", prefix="临时")
+    delete = template.build(action="delete_prefix", prefix="临时")
+    show = template.build(action="show_all", prefix="")
+    assert 'actionName = "sort_asc"' in asc
+    assert "Clara_SheetOutOfOrder" in asc
+    assert "secondWs.Move Before:=firstWs" in asc
+    assert 'actionName = "sort_desc"' in desc
+    assert 'prefixText = "临时"' in hide
+    assert "visibleCount > 1" in hide
+    assert "ws.Visible = xlSheetHidden" in hide
+    assert "ws.Delete" in delete
+    assert "ws.Visible = xlSheetVisible" in show
+    assert template.validate({"action": "sort_asc", "prefix": ""}) == []
+    assert template.validate({"action": "hide_prefix", "prefix": "临时"}) == []
+    assert template.validate({"action": "hide_prefix", "prefix": ""})
+    assert template.validate({"action": "delete_prefix", "prefix": ""})
+    assert template.validate({"action": "explode", "prefix": ""})

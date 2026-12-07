@@ -3623,3 +3623,234 @@ End Function'''
             procedure="Clara_FolderPipeline",
             body=body,
         )
+
+
+@register("SheetManager")
+class SheetManager(VbaTemplate):
+    name = "SheetManager"
+    level = "advanced"
+    popularity = 720
+    zh_title = "工作表整理：排序、隐藏与删除"
+    en_title = "Tidy worksheets: sort, hide, or delete"
+    zh_desc = (
+        "按名称把所有工作表升序或降序排序；也可以按名字前缀批量隐藏、恢复显示或删除工作表，"
+        "并始终保留至少一个可见工作表。"
+    )
+    en_desc = (
+        "Sorts every worksheet by name in ascending or descending order, or hides, shows, "
+        "and deletes sheets by a name prefix while always keeping one visible worksheet."
+    )
+    zh_tips = [
+        "排序会移动工作表位置，依赖表顺序的公式或外部引用请先备份。",
+        "隐藏和删除按名称前缀匹配；删除动作无法撤销，建议先另存副本。",
+        "为免 Excel 报错，始终至少保留一个可见工作表。",
+    ]
+    en_tips = [
+        "Sorting moves sheets; back up first if formulas depend on sheet order.",
+        "Hide and delete match by name prefix; deletion cannot be undone.",
+        "At least one visible worksheet is always kept so Excel stays valid.",
+    ]
+
+    _ACTION_LABELS = {
+        "sort_asc": ("按名称升序排序工作表", "Sort worksheets by name (A to Z)"),
+        "sort_desc": ("按名称降序排序工作表", "Sort worksheets by name (Z to A)"),
+        "show_all": ("显示所有工作表", "Show every worksheet"),
+    }
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "action",
+                "操作",
+                "Action",
+                kind="choice",
+                default="sort_asc",
+                choices=[
+                    ("sort_asc", "按名称升序排序", "Sort by name (A to Z)"),
+                    ("sort_desc", "按名称降序排序", "Sort by name (Z to A)"),
+                    ("hide_prefix", "隐藏指定前缀的工作表", "Hide sheets with a prefix"),
+                    ("show_all", "显示所有工作表", "Show every worksheet"),
+                    ("delete_prefix", "删除指定前缀的工作表", "Delete sheets with a prefix"),
+                ],
+            ),
+            VbaArg(
+                "prefix",
+                "工作表名前缀",
+                "Sheet name prefix",
+                zh_hint="隐藏或删除时必填，例如「临时」",
+                en_hint="Required for hide/delete, e.g. temp",
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        action = str(values.get("action", "sort_asc")).strip().lower()
+        if action not in (
+            "sort_asc",
+            "sort_desc",
+            "hide_prefix",
+            "show_all",
+            "delete_prefix",
+        ):
+            errors.append("请选择有效的操作 / Choose a valid action")
+        prefix = str(values.get("prefix", "")).strip()
+        if action in ("hide_prefix", "delete_prefix") and not prefix:
+            errors.append(
+                "按前缀隐藏或删除时请填写工作表名前缀 / "
+                "Provide a sheet-name prefix for hide/delete"
+            )
+        return errors
+
+    def build(self, **kwargs) -> str:
+        action = str(kwargs.get("action", "sort_asc")).strip().lower()
+        if action not in (
+            "sort_asc",
+            "sort_desc",
+            "hide_prefix",
+            "show_all",
+            "delete_prefix",
+        ):
+            action = "sort_asc"
+        prefix = str(kwargs.get("prefix", "")).strip()
+        if action == "hide_prefix":
+            zh_action = f"隐藏以「{prefix}」开头的工作表"
+            en_action = f"Hide worksheets whose name starts with {prefix}"
+        elif action == "delete_prefix":
+            zh_action = f"删除以「{prefix}」开头的工作表"
+            en_action = f"Delete worksheets whose name starts with {prefix}"
+        else:
+            zh_action, en_action = self._ACTION_LABELS[action]
+        body = rf'''Public Sub Clara_SheetManager()
+    Dim wb As Workbook
+    Dim ws As Worksheet
+    Dim firstWs As Worksheet
+    Dim secondWs As Worksheet
+    Dim actionName As String
+    Dim prefixText As String
+    Dim i As Long
+    Dim j As Long
+    Dim total As Long
+    Dim visibleCount As Long
+    Dim changed As Long
+    Dim message As String
+
+    actionName = {vba_literal(action)}
+    prefixText = {vba_literal(prefix)}
+
+    On Error GoTo Failed
+    Set wb = ThisWorkbook
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+    Application.StatusBar = "ClaraEasyExcel: tidying worksheets..."
+
+    total = wb.Worksheets.Count
+    If total = 0 Then
+        Err.Raise vbObjectError + 670, "Clara_SheetManager", "The workbook has no worksheets"
+    End If
+    visibleCount = Clara_SheetVisibleCount(wb)
+
+    If actionName = "sort_asc" Or actionName = "sort_desc" Then
+        If total > 1 Then
+            For i = 1 To total - 1
+                For j = 1 To total - i
+                    Set firstWs = wb.Worksheets(j)
+                    Set secondWs = wb.Worksheets(j + 1)
+                    If Clara_SheetOutOfOrder(firstWs.Name, secondWs.Name, actionName) Then
+                        secondWs.Move Before:=firstWs
+                        changed = changed + 1
+                    End If
+                Next j
+            Next i
+        End If
+    ElseIf actionName = "hide_prefix" Then
+        If Len(prefixText) = 0 Then
+            Err.Raise vbObjectError + 671, "Clara_SheetManager", "Please provide a sheet name prefix"
+        End If
+        For i = total To 1 Step -1
+            Set ws = wb.Worksheets(i)
+            If Left$(ws.Name, Len(prefixText)) = prefixText Then
+                If ws.Visible = xlSheetVisible Then
+                    If visibleCount > 1 Then
+                        ws.Visible = xlSheetHidden
+                        visibleCount = visibleCount - 1
+                        changed = changed + 1
+                    End If
+                End If
+            End If
+        Next i
+    ElseIf actionName = "show_all" Then
+        For i = 1 To total
+            Set ws = wb.Worksheets(i)
+            If ws.Visible <> xlSheetVisible Then
+                ws.Visible = xlSheetVisible
+                changed = changed + 1
+            End If
+        Next i
+    ElseIf actionName = "delete_prefix" Then
+        If Len(prefixText) = 0 Then
+            Err.Raise vbObjectError + 672, "Clara_SheetManager", "Please provide a sheet name prefix"
+        End If
+        For i = total To 1 Step -1
+            Set ws = wb.Worksheets(i)
+            If Left$(ws.Name, Len(prefixText)) = prefixText Then
+                If wb.Worksheets.Count > 1 Then
+                    If ws.Visible = xlSheetVisible Then
+                        If visibleCount > 1 Then
+                            ws.Delete
+                            visibleCount = visibleCount - 1
+                            changed = changed + 1
+                        End If
+                    Else
+                        ws.Delete
+                        changed = changed + 1
+                    End If
+                End If
+            End If
+        Next i
+    Else
+        Err.Raise vbObjectError + 673, "Clara_SheetManager", "Unknown action: " & actionName
+    End If
+
+    message = "ClaraEasyExcel: " & CStr(changed) & " worksheet change(s)"
+    Application.StatusBar = message
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    On Error GoTo 0
+    Err.Raise vbObjectError + 679, "Clara_SheetManager", message
+End Sub
+
+Private Function Clara_SheetOutOfOrder(ByVal aName As String, ByVal bName As String, ByVal mode As String) As Boolean
+    Dim diff As Long
+
+    diff = StrComp(aName, bName, vbTextCompare)
+    If mode = "sort_desc" Then
+        Clara_SheetOutOfOrder = (diff < 0)
+    Else
+        Clara_SheetOutOfOrder = (diff > 0)
+    End If
+End Function
+
+Private Function Clara_SheetVisibleCount(ByVal wb As Workbook) As Long
+    Dim ws As Worksheet
+    Dim total As Long
+
+    For Each ws In wb.Worksheets
+        If ws.Visible = xlSheetVisible Then total = total + 1
+    Next ws
+    Clara_SheetVisibleCount = total
+End Function'''
+        return module_code(
+            subtitle_zh=zh_action,
+            subtitle_en=en_action,
+            procedure="Clara_SheetManager",
+            body=body,
+        )

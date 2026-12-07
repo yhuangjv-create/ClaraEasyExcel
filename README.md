@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.17.9-blue)
+![Version](https://img.shields.io/badge/version-1.17.10-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -102,7 +102,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.17.9 — sixteen macros)
+### VBA automation (v1.17.10 — seventeen macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -128,6 +128,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Subtotal by group | Group columns, value column, function, header rows, result name | Sum/average/count/min/max, one row per group |
 | Batch-convert file formats | Source folder, source type, target format, output folder | Saves xls/xlsx/xlsm as xlsx, xls, or csv into a separate folder; duplicates get `_2`, `_3` |
 | Folder pipeline | Folder, output folder, four step toggles, report sheet | Deletes blank rows, cleans text, drops blank sheets, recalculates, then saves copies |
+| Tidy worksheets | Action (sort/hide/show/delete), name prefix | Sorts sheets by name or hides/deletes them by prefix; always keeps one visible sheet |
 
 Safety: no `MsgBox`, `Shell`, external programs, or file deletion in any template. Screen updating, alerts, and events are restored on both the success and failure paths. Before insertion the code is checked for `Option Explicit`, balanced blocks, dangerous APIs, unrestored Excel state, and hard-coded paths. Replacing an existing module exports a `.bas` backup first.
 
@@ -268,7 +269,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.17.9 (2026-12-07)
+### Latest — v1.17.10 (2026-12-07)
+
+- **New: tidy worksheets.** Sorts every sheet by name (A→Z or Z→A), or hides, shows, and deletes sheets by a name prefix, while always keeping at least one visible worksheet.
+- Deletion walks backwards by index and re-checks the visible count, so Excel never rejects the operation.
+- **Verified on real Excel 16**: ascending/descending sort, hide/show by prefix, prefix deletion, and deleting every matching sheet left exactly one sheet; Ruff and **209 tests** pass.
+
+### v1.17.9 (2026-12-07)
 
 - **New: folder pipeline.** Runs blank-row removal, text cleaning, blank-sheet removal, and recalculation on every workbook in a folder, then saves copies to a separate output folder; each step can be switched off.
 - Files are opened read-only with macros force-disabled for the run, macro workbooks keep their format, and a report sheet records what changed in each file.
