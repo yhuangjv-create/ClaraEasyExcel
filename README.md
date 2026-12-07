@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.18.0-blue)
+![Version](https://img.shields.io/badge/version-1.18.1-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.18.0 (2026-12-07)
+### Latest — v1.18.1 (2026-12-07)
+
+- **Fixed the disappearing dropdown arrow.** Custom combo sub-control rules in v1.18.0 hid the native arrow; they are gone now, so “Keep which row” and every other dropdown shows its arrow again.
+- The home prompt now wraps instead of being clipped, and disabled buttons got a more readable muted palette.
+- Ruff and **216 tests** pass.
+
+### v1.18.0 (2026-12-07)
 
 - **Premium visual refresh.** Rounded 16px shell with a soft gradient and drop shadow, layered cards with a subtle sheen and accent hover borders, gradient primary buttons, ghost buttons that light up on hover, hover/focus rings on inputs, slimmer scrollbars, and themed combo popups, menus, tooltips and message boxes. Cards use a pointer cursor. Works in both dark and light themes.
 - Ruff and **216 tests** pass.

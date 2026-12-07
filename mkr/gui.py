@@ -241,7 +241,7 @@ _ON_ACCENT = "#FFFFFF"
 def _rebuild_style() -> None:
     global _ACCENT_SOFT, _SURFACE_HOVER, _BORDER_SOFT, _BG_TOP, _ON_ACCENT
     _ACCENT_SOFT = _mix(_BG_CARD, _ACCENT, 0.22)
-    _SURFACE_HOVER = _mix(_BG_CARD, _ACCENT, 0.13)
+    _SURFACE_HOVER = _mix(_BG_CARD, _ACCENT_HOVER, 0.18)
     _BORDER_SOFT = _mix(_BORDER, _BG, 0.55)
     _BG_TOP = _mix(_BG, "#FFFFFF", 0.07)
     _ON_ACCENT = "#FFFFFF" if _luminance(_ACCENT) < 0.55 else "#111318"
@@ -301,8 +301,8 @@ def _rebuild_style() -> None:
         }}
         QPushButton:pressed {{ background: {_mix(_ACCENT, "#000000", 0.18)};
                                border-color: {_mix(_ACCENT, "#000000", 0.30)}; }}
-        QPushButton:disabled {{ background: {_BORDER_SOFT}; color: {_TEXT_DIM};
-                                border-color: transparent; }}
+        QPushButton:disabled {{ background: {_mix(_BG_DEEP, _BG, 0.35)}; color: {_TEXT_DIM};
+                                border: 1px solid {_BORDER_SOFT}; }}
         QPushButton:focus {{ border: 1px solid {_TEXT}; }}
     """
     Style.BTN_GHOST = f"""
@@ -337,7 +337,6 @@ def _rebuild_style() -> None:
             border: 2px solid {_ACCENT_HOVER}; padding: 5px 8px;
             background: {_mix(_BG_DEEP, _BG_CARD, 0.25)};
         }}
-        QComboBox::drop-down {{ border: none; width: 22px; }}
         QLineEdit:disabled, QComboBox:disabled, QPlainTextEdit:disabled {{
             color: {_TEXT_DIM}; background: {_mix(_BG_DEEP, _BG, 0.40)};
         }}
@@ -439,6 +438,7 @@ class HomeScreen(QWidget):
         v.setSpacing(5)
 
         self.prompt_label = QLabel()
+        self.prompt_label.setWordWrap(True)
         self.prompt_label.setStyleSheet(Style.LABEL_TITLE)
         v.addWidget(self.prompt_label)
 

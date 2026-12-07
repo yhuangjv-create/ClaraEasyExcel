@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.18.0-blue)
+![版本](https://img.shields.io/badge/version-1.18.1-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,13 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.18.0（2026-12-07）
+### 最新 — v1.18.1（2026-12-07）
+
+- **修复下拉箭头消失。** v1.18.0 自定义的下拉子控件样式覆盖了原生箭头，现已移除，“保留哪一条”及其他所有下拉框恢复正常箭头。
+- 首页提示语改为自动换行，不再被截断；禁用按钮改为更易读的暗色配色。
+- Ruff 与 **216 项测试**通过。
+
+### v1.18.0（2026-12-07）
 
 - **界面整体升级。** 16px 圆角外壳配柔和渐变与投影；卡片带细腻高光渐变，悬停时描边高亮；主按钮使用渐变色，次按钮悬停明显突出；输入框悬停/聚焦有描边反馈；滚动条更纤细，下拉列表、菜单、提示框和消息框统一主题；卡片鼠标变为手型。深色与浅色主题均适配。
 - Ruff 与 **216 项测试**通过。
