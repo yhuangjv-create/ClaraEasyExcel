@@ -2066,3 +2066,213 @@ End Function'''
             procedure="Clara_FillBlanks",
             body=body,
         )
+
+
+@register("CleanText")
+class CleanText(VbaTemplate):
+    name = "CleanText"
+    level = "simple"
+    popularity = 100
+    zh_title = "文本清洗（空格 / 换行 / 不可见字符）"
+    en_title = "Clean text (spaces, line breaks, invisible characters)"
+    zh_desc = (
+        "清理选定区域里的文本：去掉首尾空格并合并连续空格、把换行和制表符变成空格、"
+        "删除除不掉的不可见控制字符。数字和日期不会被改动。"
+    )
+    en_desc = (
+        "Cleans text in the chosen range: trims and collapses spaces, turns line breaks "
+        "and tabs into spaces, and removes invisible control characters. Numbers and dates stay as they are."
+    )
+    zh_tips = [
+        "只处理文本单元格；数字、日期和公式保持不变。",
+        "不区分全角/半角，也不会改写中文字符。",
+    ]
+    en_tips = [
+        "Only text cells are changed; numbers, dates, and formulas are left alone.",
+        "Full-width and half-width characters are not converted; Chinese text is untouched.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "sheet",
+                "工作表名称",
+                "Worksheet",
+                zh_hint="留空表示当前活动工作表",
+                en_hint="Leave blank to use the active worksheet",
+            ),
+            VbaArg(
+                "range",
+                "处理区域",
+                "Range",
+                zh_hint="如 A2:D500；留空表示整张已用区域",
+                en_hint="e.g. A2:D500; leave blank for the whole used range",
+            ),
+            VbaArg(
+                "trim_spaces",
+                "清理空格",
+                "Trim spaces",
+                kind="choice",
+                default="yes",
+                choices=[
+                    ("yes", "去首尾空格并合并连续空格", "Trim and collapse spaces"),
+                    ("no", "不处理空格", "Leave spaces"),
+                ],
+            ),
+            VbaArg(
+                "remove_breaks",
+                "换行/制表符换成空格",
+                "Turn line breaks and tabs into spaces",
+                kind="choice",
+                default="yes",
+                choices=[
+                    ("yes", "换行和制表符变成空格", "Replace with spaces"),
+                    ("no", "保留换行", "Keep line breaks"),
+                ],
+            ),
+            VbaArg(
+                "remove_invisible",
+                "删除不可见字符",
+                "Remove invisible characters",
+                kind="choice",
+                default="yes",
+                choices=[
+                    ("yes", "删除控制字符", "Remove control characters"),
+                    ("no", "保留", "Keep them"),
+                ],
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        address = str(values.get("range", "")).strip()
+        if address and not re.fullmatch(_RANGE_PATTERN, address):
+            errors.append("区域请写成 A1、A1:D200 或 J:J / Use A1, A1:D200 or J:J")
+        sheet = str(values.get("sheet", "")).strip()
+        if sheet and _bad_sheet_name(sheet):
+            errors.append("工作表名称不合法 / Invalid worksheet name")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        sheet = str(kwargs.get("sheet", "")).strip()
+        address = str(kwargs.get("range", "")).strip().upper()
+        trim_spaces = _yes(kwargs, "trim_spaces")
+        remove_breaks = _yes(kwargs, "remove_breaks")
+        remove_invisible = _yes(kwargs, "remove_invisible")
+        body = rf'''Public Sub Clara_CleanText()
+    Dim wb As Workbook
+    Dim ws As Worksheet
+    Dim target As Range
+    Dim data As Variant
+    Dim lastRow As Long
+    Dim lastCol As Long
+    Dim r As Long
+    Dim c As Long
+    Dim sourceName As String
+    Dim address As String
+    Dim trimSpaces As Boolean
+    Dim removeBreaks As Boolean
+    Dim removeInvisible As Boolean
+    Dim message As String
+
+    sourceName = {vba_literal(sheet)}
+    address = {vba_literal(address)}
+    trimSpaces = {trim_spaces}
+    removeBreaks = {remove_breaks}
+    removeInvisible = {remove_invisible}
+
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+
+    Set wb = ThisWorkbook
+    If Len(sourceName) = 0 Then
+        Set ws = wb.ActiveSheet
+    Else
+        Set ws = wb.Worksheets(sourceName)
+    End If
+    If Len(address) = 0 Then
+        Set target = ws.UsedRange
+    Else
+        Set target = ws.Range(address)
+    End If
+    Set target = Application.Intersect(target, ws.UsedRange)
+    If target Is Nothing Then GoTo Done
+
+    data = target.Value
+    If Not IsArray(data) Then
+        If VarType(data) = vbString Then
+            target.Value = Clara_CleanTextValue(CStr(data), trimSpaces, removeBreaks, removeInvisible)
+        End If
+        GoTo Done
+    End If
+    lastRow = UBound(data, 1)
+    lastCol = UBound(data, 2)
+    For r = 1 To lastRow
+        For c = 1 To lastCol
+            If VarType(data(r, c)) = vbString Then
+                data(r, c) = Clara_CleanTextValue(CStr(data(r, c)), trimSpaces, removeBreaks, removeInvisible)
+            End If
+        Next c
+    Next r
+    target.Value = data
+
+Done:
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Err.Raise vbObjectError + 620, "Clara_CleanText", message
+End Sub
+
+Private Function Clara_CleanTextValue( _
+    ByVal text As String, _
+    ByVal trimSpaces As Boolean, _
+    ByVal removeBreaks As Boolean, _
+    ByVal removeInvisible As Boolean) As String
+    Dim i As Long
+    Dim ch As String
+    Dim code As Long
+    Dim cleaned As String
+
+    text = Replace(text, ChrW$(160), " ")
+    text = Replace(text, ChrW$(12288), " ")
+    If removeInvisible Then
+        cleaned = ""
+        For i = 1 To Len(text)
+            ch = Mid$(text, i, 1)
+            code = AscW(ch)
+            If code < 0 Then code = code + 65536
+            If code >= 32 Or code = 9 Or code = 10 Or code = 13 Then
+                cleaned = cleaned & ch
+            End If
+        Next i
+        text = cleaned
+    End If
+    If removeBreaks Then
+        text = Replace(text, vbCrLf, " ")
+        text = Replace(text, vbCr, " ")
+        text = Replace(text, vbLf, " ")
+        text = Replace(text, vbTab, " ")
+    End If
+    If trimSpaces Then
+        text = Trim$(text)
+        Do While InStr(text, "  ") > 0
+            text = Replace(text, "  ", " ")
+        Loop
+    End If
+    Clara_CleanTextValue = text
+End Function'''
+        return module_code(
+            subtitle_zh="清理选中区域的文本空格与不可见字符",
+            subtitle_en="Clean spaces and invisible characters in the chosen range",
+            procedure="Clara_CleanText",
+            body=body,
+        )

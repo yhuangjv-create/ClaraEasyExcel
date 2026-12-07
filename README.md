@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.17.4-blue)
+![Version](https://img.shields.io/badge/version-1.17.5-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -102,7 +102,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.17.4 — eleven macros)
+### VBA automation (v1.17.5 — twelve macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -123,6 +123,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | De-duplicate by multiple columns | Source sheet, key columns, keep first/last, header rows, result name | Writes to a new sheet; blank key columns compare whole rows |
 | Unmerge and fill down | Worksheet, range | Each former merged area is filled with its top-left value |
 | Fill blank cells | Worksheet, range, method, constant | Fill down, fill up, or one constant; whole-column picks are clipped to the used range |
+| Clean text | Worksheet, range, space/break/invisible toggles | Text cells only; handles full-width and non-breaking spaces |
 
 Safety: no `MsgBox`, `Shell`, external programs, or file deletion in any template. Screen updating, alerts, and events are restored on both the success and failure paths. Before insertion the code is checked for `Option Explicit`, balanced blocks, dangerous APIs, unrestored Excel state, and hard-coded paths. Replacing an existing module exports a `.bas` backup first.
 
@@ -263,7 +264,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.17.4 (2026-12-07)
+### Latest — v1.17.5 (2026-12-07)
+
+- **New: clean text.** Trim and collapse spaces, turn line breaks/tabs into spaces, and drop invisible control characters — text cells only, so numbers and dates are untouched.
+- Recognizes full-width (U+3000) and non-breaking (U+00A0) spaces, which is useful for text exported from websites and ERP systems.
+- **Verified on real Excel 16**: six samples (padding, line break, full-width/NBSP, control char, number, tab) all cleaned correctly; Ruff and **204 tests** pass.
+
+### v1.17.4 (2026-12-07)
 
 - **New: fill blank cells.** Fill down from the row above, fill up from the row below, or fill every blank with one constant (numeric constants are stored as numbers).
 - Only blank cells change. Whole-column and whole-row picks are intersected with the used range, while explicit ranges are handled as selected so blanks at the end are not skipped.

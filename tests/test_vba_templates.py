@@ -12,6 +12,7 @@ EXPECTED_ORDER = [
     "DEDUPEROWS",
     "UNMERGEANDFILL",
     "FILLBLANKS",
+    "CLEANTEXT",
     "MERGEFOLDERWORKBOOKS",
     "SPLITTOWORKBOOKS",
 ]
@@ -221,3 +222,19 @@ def test_fill_blanks_supports_down_up_and_constant():
     assert template.validate({"range": "", "method": "constant", "constant": ""})
     assert template.validate({"range": "A1:", "method": "down"})
     assert template.validate({"range": "", "method": "sideways"})
+
+
+def test_clean_text_only_touches_strings_and_handles_unicode_spaces():
+    template = get_template("CleanText")
+    code = template.build(sheet="数据", range="A2:D500")
+    assert "trimSpaces = True" in code
+    assert "removeBreaks = True" in code
+    assert "removeInvisible = True" in code
+    assert "VarType(data(r, c)) = vbString" in code
+    assert "ChrW$(160)" in code
+    assert "ChrW$(12288)" in code
+    no_trim = template.build(trim_spaces="no")
+    assert "trimSpaces = False" in no_trim
+    assert template.validate({"sheet": "数据", "range": "A2:D500"}) == []
+    assert template.validate({"sheet": "", "range": "J:J"}) == []
+    assert template.validate({"sheet": "", "range": "A2:"})
