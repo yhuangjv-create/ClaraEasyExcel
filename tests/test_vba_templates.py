@@ -10,6 +10,7 @@ EXPECTED_ORDER = [
     "REPLACEINRANGE",
     "EXPORTPDF",
     "MERGEFOLDERWORKBOOKS",
+    "SPLITTOWORKBOOKS",
 ]
 
 
@@ -145,3 +146,23 @@ def test_merge_folder_workbooks_opens_read_only_and_closes(tmp_path):
     assert template.validate({"folder": str(tmp_path), "target": "汇总", "header_rows": "1"}) == []
     assert template.validate({"folder": "", "target": "汇总", "header_rows": "1"})
     assert template.validate({"folder": str(tmp_path), "target": "汇总", "header_rows": "11"})
+
+
+def test_split_to_workbooks_validates_and_writes_xlsx():
+    template = get_template("SplitToWorkbooks")
+    code = template.build(
+        sheet="数据",
+        column="B",
+        header_rows="1",
+        prefix="订单",
+        folder=r"D:\输出",
+    )
+    assert 'colLetter = "B"' in code
+    assert 'prefixText = "订单"' in code
+    assert 'outDir = "D:\\输出"' in code
+    assert "FileFormat:=51" in code
+    assert "Clara_SplitSetSheetName" in code
+    assert template.validate({"column": "A", "header_rows": "1", "prefix": "拆分", "folder": ""}) == []
+    assert template.validate({"column": "1", "header_rows": "1", "prefix": "拆分", "folder": ""})
+    assert template.validate({"column": "A", "header_rows": "x", "prefix": "拆分", "folder": ""})
+    assert template.validate({"column": "A", "header_rows": "1", "prefix": "a/b", "folder": ""})

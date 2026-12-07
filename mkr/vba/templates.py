@@ -1186,3 +1186,283 @@ End Function'''
             procedure="Clara_MergeFolderWorkbooks",
             body=body,
         )
+
+
+@register("SplitToWorkbooks")
+class SplitToWorkbooks(VbaTemplate):
+    name = "SplitToWorkbooks"
+    level = "intermediate"
+    popularity = 520
+    zh_title = "按一列拆分成多个独立工作簿"
+    en_title = "Split a sheet into separate workbooks"
+    zh_desc = (
+        "按某一列的不同取值，把当前工作表的数据分别保存成独立的 .xlsx 文件，"
+        "每个文件只包含一个分组；可指定输出文件夹和文件名前缀。"
+    )
+    en_desc = (
+        "Splits one worksheet into one .xlsx file per distinct value in a column, "
+        "each holding a single group. Output folder and file-name prefix are optional."
+    )
+    zh_tips = [
+        "输出文件名会自动清理非法字符，重名时追加 _2、_3。",
+        "重复执行会生成新文件；需要重跑时请先清理输出文件夹。",
+        "工作簿必须先保存，否则无法确定默认输出目录。",
+    ]
+    en_tips = [
+        "Illegal characters are cleaned from file names; duplicates get _2, _3.",
+        "Re-running creates new files; clear the output folder for a clean rerun.",
+        "Save the workbook first so a default output folder can be derived.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "sheet",
+                "源工作表名称",
+                "Source worksheet",
+                zh_hint="留空表示当前活动工作表",
+                en_hint="Leave blank to use the active worksheet",
+            ),
+            VbaArg(
+                "column",
+                "拆分依据列",
+                "Split by column",
+                default="A",
+                required=True,
+                zh_hint="填列字母，如 A、B、AB",
+                en_hint="Use a column letter such as A, B, or AB",
+            ),
+            VbaArg(
+                "header_rows",
+                "表头行数",
+                "Header rows",
+                default="1",
+                zh_hint="填 0 表示没有表头",
+                en_hint="Use 0 when there is no header",
+            ),
+            VbaArg(
+                "prefix",
+                "输出文件名前缀",
+                "File-name prefix",
+                default="拆分",
+            ),
+            VbaArg(
+                "folder",
+                "输出文件夹",
+                "Output folder",
+                zh_hint="留空表示工作簿目录下的「拆分结果」文件夹",
+                en_hint="Leave blank for a 拆分结果 folder beside the workbook",
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        column_error = _column_error(str(values.get("column", "")).strip())
+        if column_error:
+            errors.append(column_error)
+        header = str(values.get("header_rows", "1")).strip()
+        if not re.fullmatch(r"\d{1,2}", header) or int(header) > 10:
+            errors.append("表头行数必须是 0–10 的整数 / Header rows must be 0 to 10")
+        folder = str(values.get("folder", "")).strip()
+        if folder and any(ch in folder for ch in '<>"|?*'):
+            errors.append("输出路径含非法字符 / The output path contains invalid characters")
+        prefix = str(values.get("prefix", "拆分")).strip() or "拆分"
+        if any(ch in prefix for ch in '\\/:*?"<>|'):
+            errors.append("文件名前缀不能含 \\ / : * ? \" < > | / Remove illegal characters from the prefix")
+        sheet = str(values.get("sheet", "")).strip()
+        if sheet and not re.fullmatch(r"[^\\/?*\[\]:]{1,31}", sheet):
+            errors.append("工作表名称不合法 / Invalid worksheet name")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        sheet = str(kwargs.get("sheet", "")).strip()
+        column = str(kwargs.get("column", "")).strip().upper() or "A"
+        folder = str(kwargs.get("folder", "")).strip()
+        prefix = str(kwargs.get("prefix", "拆分")).strip() or "拆分"
+        try:
+            header_rows = int(str(kwargs.get("header_rows", "1")).strip() or "1")
+        except ValueError:
+            header_rows = 1
+        body = rf'''Public Sub Clara_SplitToWorkbooks()
+    Dim wb As Workbook
+    Dim src As Worksheet
+    Dim data As Variant
+    Dim dict As Object
+    Dim key As Variant
+    Dim keyText As String
+    Dim keyCol As Long
+    Dim headerRows As Long
+    Dim firstRow As Long
+    Dim i As Long
+    Dim c As Long
+    Dim rowList As Collection
+    Dim rowIndex As Variant
+    Dim outWb As Workbook
+    Dim dst As Worksheet
+    Dim outData As Variant
+    Dim outRow As Long
+    Dim r As Long
+    Dim outDir As String
+    Dim prefixText As String
+    Dim baseName As String
+    Dim fileName As String
+    Dim suffix As Long
+    Dim message As String
+    Dim sourceName As String
+    Dim colLetter As String
+
+    sourceName = {vba_literal(sheet)}
+    colLetter = {vba_literal(column)}
+    outDir = {vba_literal(folder)}
+    prefixText = {vba_literal(prefix)}
+    headerRows = {header_rows}
+
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+    Application.CutCopyMode = False
+
+    Set wb = ThisWorkbook
+    If Len(sourceName) = 0 Then
+        Set src = wb.ActiveSheet
+    Else
+        Set src = wb.Worksheets(sourceName)
+    End If
+    If Len(wb.Path) = 0 Then
+        Err.Raise vbObjectError + 580, "Clara_SplitToWorkbooks", "Save the workbook before splitting"
+    End If
+    If Len(outDir) = 0 Then outDir = wb.Path & "\拆分结果"
+    If Right$(outDir, 1) = "\" Then outDir = Left$(outDir, Len(outDir) - 1)
+    If Dir(outDir, vbDirectory) = "" Then MkDir outDir
+
+    If src.UsedRange.Cells.Count < 2 Then
+        Err.Raise vbObjectError + 581, "Clara_SplitToWorkbooks", "No data on " & src.Name
+    End If
+    data = src.UsedRange.Value2
+    If Not IsArray(data) Then
+        Err.Raise vbObjectError + 582, "Clara_SplitToWorkbooks", "No data rows on " & src.Name
+    End If
+    keyCol = src.Range(colLetter & "1").Column - src.UsedRange.Column + 1
+    If keyCol < 1 Or keyCol > UBound(data, 2) Then
+        Err.Raise vbObjectError + 583, "Clara_SplitToWorkbooks", "Column " & colLetter & " is outside the used range"
+    End If
+    firstRow = headerRows + 1
+    If UBound(data, 1) < firstRow Then
+        Err.Raise vbObjectError + 584, "Clara_SplitToWorkbooks", "No data rows after the header"
+    End If
+
+    Set dict = CreateObject("Scripting.Dictionary")
+    For i = firstRow To UBound(data, 1)
+        keyText = Trim$(CStr(data(i, keyCol)))
+        If Len(keyText) = 0 Then keyText = "(空白)"
+        If Not dict.Exists(keyText) Then
+            Set rowList = New Collection
+            dict.Add keyText, rowList
+        End If
+        dict(keyText).Add i
+    Next i
+
+    For Each key In dict.Keys
+        baseName = Clara_SplitSafe(prefixText & "_" & CStr(key))
+        fileName = baseName & ".xlsx"
+        suffix = 1
+        Do While Dir(outDir & "\" & fileName) <> ""
+            suffix = suffix + 1
+            If suffix > 999 Then
+                Err.Raise vbObjectError + 585, "Clara_SplitToWorkbooks", "Too many files named " & baseName
+            End If
+            fileName = baseName & "_" & CStr(suffix) & ".xlsx"
+        Loop
+        Set outWb = Workbooks.Add
+        Set dst = outWb.Worksheets(1)
+        If headerRows > 0 Then
+            For r = 1 To headerRows
+                For c = 1 To UBound(data, 2)
+                    dst.Cells(r, c).Value = data(r, c)
+                Next c
+            Next r
+        End If
+        Set rowList = dict(key)
+        If rowList.Count > 0 Then
+            ReDim outData(1 To rowList.Count, 1 To UBound(data, 2))
+            r = 1
+            For Each rowIndex In rowList
+                For c = 1 To UBound(data, 2)
+                    outData(r, c) = data(CLng(rowIndex), c)
+                Next c
+                r = r + 1
+            Next rowIndex
+            outRow = headerRows + 1
+            dst.Range(dst.Cells(outRow, 1), dst.Cells(outRow + rowList.Count - 1, UBound(data, 2))).Value = outData
+        End If
+        Clara_SplitSetSheetName dst, Clara_SplitSafe(CStr(key))
+        outWb.SaveAs FileName:=outDir & "\" & fileName, FileFormat:=51
+        outWb.Close SaveChanges:=False
+        Set outWb = Nothing
+    Next key
+
+    Application.CutCopyMode = False
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    On Error Resume Next
+    If Not outWb Is Nothing Then outWb.Close SaveChanges:=False
+    Set outWb = Nothing
+    On Error GoTo 0
+    Application.CutCopyMode = False
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Err.Raise vbObjectError + 586, "Clara_SplitToWorkbooks", message
+End Sub
+
+Private Function Clara_SplitSafe(ByVal value As String) As String
+    Dim bad As Variant
+    Dim i As Long
+    bad = Array("\", "/", ":", "*", "?", """", "<", ">", "|")
+    For i = LBound(bad) To UBound(bad)
+        value = Replace(value, CStr(bad(i)), "_")
+    Next i
+    value = Replace(Replace(Replace(value, vbCr, " "), vbLf, " "), vbTab, " ")
+    value = Trim$(value)
+    Do While Len(value) > 0 And (Right$(value, 1) = "." Or Right$(value, 1) = " ")
+        value = Left$(value, Len(value) - 1)
+    Loop
+    If Len(value) = 0 Then value = "Sheet"
+    If Len(value) > 100 Then value = Left$(value, 100)
+    Clara_SplitSafe = value
+End Function
+
+Private Function Clara_SplitSetSheetName(ByVal dst As Worksheet, ByVal baseName As String) As String
+    Dim dup As Long
+    Dim candidate As String
+    dup = 1
+    candidate = baseName
+    Do
+        On Error Resume Next
+        dst.Name = candidate
+        If Err.Number = 0 Then
+            On Error GoTo 0
+            Clara_SplitSetSheetName = candidate
+            Exit Function
+        End If
+        Err.Clear
+        On Error GoTo 0
+        dup = dup + 1
+        If dup > 999 Then
+            Err.Raise vbObjectError + 587, "Clara_SplitToWorkbooks", "Could not name a sheet for " & baseName
+        End If
+        candidate = Left$(baseName, 31 - Len("_" & CStr(dup))) & "_" & CStr(dup)
+    Loop
+End Function'''
+        return module_code(
+            subtitle_zh=f"按 {column} 列拆分成独立工作簿",
+            subtitle_en=f"Split a worksheet into separate workbooks by column {column}",
+            procedure="Clara_SplitToWorkbooks",
+            body=body,
+        )
