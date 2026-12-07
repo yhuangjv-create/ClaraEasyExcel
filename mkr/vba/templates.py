@@ -15,6 +15,11 @@ from mkr.vba.base import VbaArg, VbaTemplate, register
 from mkr.vba.render import module_code, vba_literal
 
 _BAD_SHEET_CHARS = set('\\/?*[]:')
+_RANGE_PATTERN = (
+    r"(?:\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?"
+    r"|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}"
+    r"|\$?\d+:\$?\d+)"
+)
 
 
 def _bad_sheet_name(name: str) -> bool:
@@ -724,15 +729,7 @@ class ReplaceInRange(VbaTemplate):
         if not find:
             errors.append("查找内容不能为空 / Find text must not be empty")
         address = str(values.get("range", "")).strip()
-        cell = r"\$?[A-Za-z]{1,3}\$?\d+"
-        column = r"\$?[A-Za-z]{1,3}"
-        row = r"\$?\d+"
-        valid = (
-            rf"(?:{cell}(?::{cell})?"  # A1 or A1:D200
-            rf"|{column}:{column}"  # J:J or A:C
-            rf"|{row}:{row})"  # 3:9
-        )
-        if address and not re.fullmatch(valid, address):
+        if address and not re.fullmatch(_RANGE_PATTERN, address):
             errors.append(
                 "区域请写成 A1、A1:D200 或 J:J / Use A1, A1:D200 or J:J"
             )
@@ -1733,5 +1730,133 @@ End Function'''
             subtitle_zh=f"按关键列去重到「{target}」",
             subtitle_en=f"Remove duplicates into {target}",
             procedure="Clara_DedupeRows",
+            body=body,
+        )
+
+
+@register("UnmergeAndFill")
+class UnmergeAndFill(VbaTemplate):
+    name = "UnmergeAndFill"
+    level = "simple"
+    popularity = 80
+    zh_title = "取消合并并向下填充"
+    en_title = "Unmerge cells and fill them down"
+    zh_desc = (
+        "把指定区域里的合并单元格全部取消合并，并把合并区域左上角的值"
+        "填满原来的整个区域，方便后续筛选、排序和透视。"
+    )
+    en_desc = (
+        "Unmerges every merged cell in the chosen range and fills the whole former area "
+        "with its top-left value, so filtering, sorting, and pivoting work again."
+    )
+    zh_tips = [
+        "只处理所选区域；留空区域表示整张已用区域。",
+        "填充的是数值本身，不保留原本的边框和底纹样式。",
+    ]
+    en_tips = [
+        "Only the chosen range is processed; leave it blank for the used range.",
+        "Only values are filled; original borders and shading are not reapplied.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "sheet",
+                "工作表名称",
+                "Worksheet",
+                zh_hint="留空表示当前活动工作表",
+                en_hint="Leave blank to use the active worksheet",
+            ),
+            VbaArg(
+                "range",
+                "处理区域",
+                "Range",
+                zh_hint="如 A1:D200、J:J；留空表示整张已用区域",
+                en_hint="e.g. A1:D200 or J:J; leave blank for the whole used range",
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        address = str(values.get("range", "")).strip()
+        if address and not re.fullmatch(_RANGE_PATTERN, address):
+            errors.append("区域请写成 A1、A1:D200 或 J:J / Use A1, A1:D200 or J:J")
+        sheet = str(values.get("sheet", "")).strip()
+        if sheet and _bad_sheet_name(sheet):
+            errors.append("工作表名称不合法 / Invalid worksheet name")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        sheet = str(kwargs.get("sheet", "")).strip()
+        address = str(kwargs.get("range", "")).strip().upper()
+        body = rf'''Public Sub Clara_UnmergeAndFill()
+    Dim wb As Workbook
+    Dim ws As Worksheet
+    Dim target As Range
+    Dim cell As Range
+    Dim area As Range
+    Dim items As Collection
+    Dim pair As Variant
+    Dim i As Long
+    Dim sourceName As String
+    Dim address As String
+    Dim message As String
+
+    sourceName = {vba_literal(sheet)}
+    address = {vba_literal(address)}
+
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+
+    Set wb = ThisWorkbook
+    If Len(sourceName) = 0 Then
+        Set ws = wb.ActiveSheet
+    Else
+        Set ws = wb.Worksheets(sourceName)
+    End If
+    If Len(address) = 0 Then
+        Set target = ws.UsedRange
+    Else
+        Set target = ws.Range(address)
+    End If
+    Set target = Application.Intersect(target, ws.UsedRange)
+    If target Is Nothing Then GoTo Done
+
+    Set items = New Collection
+    For Each cell In target.Cells
+        If cell.MergeCells Then
+            Set area = cell.MergeArea
+            If StrComp(cell.Address, area.Cells(1, 1).Address, vbTextCompare) = 0 Then
+                items.Add Array(area.Address, area.Cells(1, 1).Value)
+            End If
+        End If
+    Next cell
+    If items.Count > 0 Then
+        target.UnMerge
+        For i = 1 To items.Count
+            pair = items(i)
+            ws.Range(CStr(pair(0))).Value = pair(1)
+        Next i
+    End If
+
+Done:
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Err.Raise vbObjectError + 600, "Clara_UnmergeAndFill", message
+End Sub'''
+        return module_code(
+            subtitle_zh=f"取消合并并填充 {address or '已用区域'}",
+            subtitle_en=f"Unmerge and fill {address or 'the used range'}",
+            procedure="Clara_UnmergeAndFill",
             body=body,
         )

@@ -10,6 +10,7 @@ EXPECTED_ORDER = [
     "REPLACEINRANGE",
     "EXPORTPDF",
     "DEDUPEROWS",
+    "UNMERGEANDFILL",
     "MERGEFOLDERWORKBOOKS",
     "SPLITTOWORKBOOKS",
 ]
@@ -185,3 +186,17 @@ def test_dedupe_builds_first_or_last_and_validates_keys():
     assert template.validate({"key_columns": "A1", "header_rows": "1", "target": "去重"})
     assert template.validate({"key_columns": "", "header_rows": "x", "target": "去重"})
     assert template.validate({"key_columns": "", "header_rows": "1", "sheet": "数据", "target": "数据"})
+
+
+def test_unmerge_fill_intersects_used_range_and_fills_areas():
+    template = get_template("UnmergeAndFill")
+    code = template.build(sheet="数据", range="A1:B9")
+    assert 'sourceName = "数据"' in code
+    assert 'address = "A1:B9"' in code
+    assert "Application.Intersect(target, ws.UsedRange)" in code
+    assert "target.UnMerge" in code
+    assert "ws.Range(CStr(pair(0))).Value = pair(1)" in code
+    assert template.validate({"sheet": "数据", "range": "A1:B9"}) == []
+    assert template.validate({"sheet": "", "range": "J:J"}) == []
+    assert template.validate({"sheet": "", "range": "A1:"})
+    assert template.validate({"sheet": "", "range": "not-a-range"})
