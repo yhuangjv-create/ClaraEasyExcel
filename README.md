@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.17.17-blue)
+![Version](https://img.shields.io/badge/version-1.17.18-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.17.17 (2026-12-07)
+### Latest — v1.17.18 (2026-12-07)
+
+- **The source-sheet box now shows the live worksheet.** For every macro with a source-sheet field (dedupe, split, text cleanup, fill blanks, pay slips, reconcile, …), leaving the box blank displays a grey “Active sheet: Sheet2 (workbook: xxx.xlsm)” placeholder, refreshed when the panel opens or the box gets focus. Selecting a cell in Excel fills the real sheet name; a blank box still means “active sheet at run time”.
+- Picking a cell in Reconcile now fills the A/B sheet boxes with the worksheet name instead of a cell value.
+- Ruff and **215 tests** pass.
+
+### v1.17.17 (2026-12-07)
 
 - **Fixed: generated sheets keep the source cell formats.** Dedupe, split-by-column, split-to-workbooks, merge, and pay-slip outputs now copy the used range and paste values with their original number formats, then the cell formats, column widths, and row heights. ID-number and other text columns stay text (`@`) instead of turning into scientific numbers.
 - Verified on real Excel 16 with a 5,223-row workbook: 460 unique J/K pairs kept in first-occurrence order, and every checked cell's number format, value type, font, fill, border, and row height matched the source. The source sheet was untouched.

@@ -357,3 +357,52 @@ def test_vba_setup_fills_focused_box_from_excel_selection(app, monkeypatch):
     setup._poll_excel_pick()
     assert keys_box.text() == "J,K"
     win.close()
+
+
+def test_source_sheet_box_shows_active_sheet_and_workbook(app, monkeypatch):
+    import mkr.vba_gui as vba_gui
+
+    monkeypatch.setattr(vba_gui, "_excel_is_foreground", lambda: True)
+    win = _new_window(app)
+    win._open_vba("DedupeRows")
+    app.processEvents()
+    setup = win.vba_setup
+    box = setup._fields["sheet"]
+
+    # Left blank, the box displays the active worksheet of the active workbook.
+    assert box.text() == ""
+    assert "当前工作表：Sheet1" in box.placeholderText()
+    assert "Book1.xlsm" in box.placeholderText()
+
+    # Picking a cell on another sheet fills the box and refreshes the hint.
+    setup._on_focus_changed(None, box)
+    win.bridge.selection = {
+        **win.bridge.selection,
+        "sheet": "Sheet2",
+        "ref": "Sheet2!A1",
+    }
+    setup._poll_excel_pick()
+    assert box.text() == "Sheet2"
+    assert "Sheet2" in box.placeholderText()
+
+    # English wording after a language rebuild.
+    box.setText("")
+    setup._rebuild_form("en")
+    english_box = setup._fields["sheet"]
+    assert english_box.text() == ""
+    assert "Active sheet: Sheet2" in english_box.placeholderText()
+
+    # Reconcile's A-sheet box follows the same rule and can be picked.
+    setup.start("ReconcileSheets")
+    app.processEvents()
+    sheet_a = setup._fields["sheet_a"]
+    setup._on_focus_changed(None, sheet_a)
+    win.bridge.selection = {**win.bridge.selection, "sheet": "甲表", "ref": "甲表!A1"}
+    setup._poll_excel_pick()
+    assert sheet_a.text() == "甲表"
+
+    # No connection → no misleading hint.
+    win.bridge.connected = False
+    setup._rebuild_form("zh")
+    assert setup._fields["sheet_a"].placeholderText() == ""
+    win.close()

@@ -115,6 +115,14 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "zh": "填好后生成代码，先看静态检查结果，再决定是否插入。",
         "en": "Generate the code, review the static checks, then decide whether to insert.",
     },
+    "vba_current_sheet": {
+        "zh": "当前工作表：{sheet}",
+        "en": "Active sheet: {sheet}",
+    },
+    "vba_current_sheet_wb": {
+        "zh": "当前工作表：{sheet}（工作簿：{workbook}）",
+        "en": "Active sheet: {sheet} (workbook: {workbook})",
+    },
     "vba_generate": {"zh": "生成代码 →", "en": "Generate code →"},
     "vba_cancel": {"zh": "取消", "en": "Cancel"},
     "vba_back_edit": {"zh": "← 返回修改", "en": "← Edit"},

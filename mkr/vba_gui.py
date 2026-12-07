@@ -87,6 +87,19 @@ def _column_letters(address: str) -> str:
     return ",".join(_column_name(index) for index in range(start, end + 1))
 
 
+# Sheet-name boxes that describe the source sheet: when left blank they show
+# the active worksheet (and its workbook) as a placeholder.  "sheet_b" is a
+# different sheet, so it is deliberately not included.
+_SHEET_ARG_KEYS = ("sheet", "sheet_a")
+
+
+def _sheet_placeholder(lang: str, sheet: str, workbook: str) -> str:
+    if not sheet:
+        return ""
+    key = "vba_current_sheet_wb" if workbook else "vba_current_sheet"
+    return tr(key, lang=lang, sheet=sheet, workbook=workbook)
+
+
 
 def _ui():
     from mkr import gui as gui_module
@@ -271,6 +284,7 @@ class VbaSetupScreen(QWidget):
 
     def _rebuild_form(self, lang: str) -> None:
         previous = self.values() if self._fields else {}
+        current_sheet, current_workbook = self._current_sheet_info()
         self._pick_key = None
         self._clear_form()
         self._fields = {}
@@ -294,6 +308,10 @@ class VbaSetupScreen(QWidget):
                 widget = QLineEdit()
                 widget.setStyleSheet(style.INPUT)
                 widget.setText(previous.get(arg.key, arg.default))
+                if arg.key in _SHEET_ARG_KEYS:
+                    widget.setPlaceholderText(
+                        _sheet_placeholder(lang, current_sheet, current_workbook)
+                    )
             self.form_layout.addWidget(widget)
             self._fields[arg.key] = widget
 
@@ -334,6 +352,17 @@ class VbaSetupScreen(QWidget):
             return None
         return bridge
 
+    def _current_sheet_info(self) -> tuple[str, str]:
+        """(active worksheet, active workbook) or ("", "") when disconnected."""
+        bridge = self._bridge()
+        if bridge is None:
+            return "", ""
+        try:
+            snap = bridge.read_selection("cell") or {}
+        except Exception:
+            return "", ""
+        return str(snap.get("sheet") or ""), str(snap.get("workbook") or "")
+
     def _on_focus_changed(self, old, new) -> None:
         """Arm the picker when a text box gets focus; keep it armed in Excel.
 
@@ -349,6 +378,11 @@ class VbaSetupScreen(QWidget):
                 self._pick_key = key
                 self._pick_last_ref = self._selection_ref()
                 self._pick_filled = False
+                if key in _SHEET_ARG_KEYS:
+                    sheet_name, workbook_name = self._current_sheet_info()
+                    new.setPlaceholderText(
+                        _sheet_placeholder(Config.get().lang, sheet_name, workbook_name)
+                    )
                 return
         self._pick_key = None
 
@@ -392,8 +426,10 @@ class VbaSetupScreen(QWidget):
         key = self._pick_key or ""
         if key == "range":
             value = str(snap.get("address") or "")
-        elif key == "sheet":
+        elif key in ("sheet", "sheet_a", "sheet_b"):
             value = str(snap.get("sheet") or "")
+            widget.setPlaceholderText(_sheet_placeholder(
+                Config.get().lang, value, str(snap.get("workbook") or "")))
         elif key in ("column", "key_column"):
             value = _column_letter(str(snap.get("address") or ""))
         elif key == "key_columns":
@@ -421,7 +457,21 @@ class VbaSetupScreen(QWidget):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
+        self._refresh_sheet_placeholders()
         self._pick_timer.start()
+
+    def _refresh_sheet_placeholders(self) -> None:
+        """Keep the source-sheet boxes showing the live active sheet/workbook."""
+        if not self._fields:
+            return
+        sheet_name, workbook_name = self._current_sheet_info()
+        lang = Config.get().lang
+        for key in _SHEET_ARG_KEYS:
+            widget = self._fields.get(key)
+            if isinstance(widget, QLineEdit):
+                widget.setPlaceholderText(
+                    _sheet_placeholder(lang, sheet_name, workbook_name)
+                )
 
     def hideEvent(self, event) -> None:
         self._pick_timer.stop()
