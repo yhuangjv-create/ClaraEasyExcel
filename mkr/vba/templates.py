@@ -4345,3 +4345,132 @@ End Function'''
             procedure="Clara_ConditionalRows",
             body=body,
         )
+
+
+@register("SheetIndex")
+class SheetIndex(VbaTemplate):
+    name = "SheetIndex"
+    level = "advanced"
+    popularity = 780
+    zh_title = "生成工作表目录超链接"
+    en_title = "Build a clickable worksheet index"
+    zh_desc = (
+        "在当前工作簿里重建一张目录表，为每个可见工作表生成可点击的超链接；"
+        "重复运行会先清空旧目录再生成，不会产生重复条目。"
+    )
+    en_desc = (
+        "Rebuilds an index sheet with one clickable hyperlink per visible worksheet; "
+        "running it again clears the old index first, so entries never pile up."
+    )
+    zh_tips = [
+        "目录表不存在时会自动新建并放到最前面，已存在时原地重建。",
+        "隐藏的工作表不会进入目录，目录表自身也不会列进去。",
+        "工作表名里的单引号会自动转义，链接仍然有效。",
+    ]
+    en_tips = [
+        "A missing index sheet is created in front; an existing one is rebuilt in place.",
+        "Hidden worksheets are skipped, and the index sheet never links to itself.",
+        "Single quotes in sheet names are escaped automatically so links still work.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "index_sheet",
+                "目录表名称",
+                "Index sheet name",
+                default="目录",
+                required=True,
+                zh_hint="例如「目录」或「导航」",
+                en_hint="e.g. Index or Navigation",
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        index_sheet = str(values.get("index_sheet", "")).strip()
+        if _bad_sheet_name(index_sheet):
+            return [
+                "目录表名称不能为空、不能含 \\ / ? * [ ] :，且不超过 28 个字符 / "
+                "Use a non-empty name without \\ / ? * [ ] : and no more than 28 characters"
+            ]
+        return []
+
+    def build(self, **kwargs) -> str:
+        index_sheet = str(kwargs.get("index_sheet", "")).strip() or "目录"
+        body = rf'''Public Sub Clara_SheetIndex()
+    Dim wb As Workbook
+    Dim indexWs As Worksheet
+    Dim ws As Worksheet
+    Dim anchorCell As Range
+    Dim indexName As String
+    Dim rowIndex As Long
+    Dim message As String
+
+    indexName = {vba_literal(index_sheet)}
+
+    On Error GoTo Failed
+    Set wb = ThisWorkbook
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+    Application.StatusBar = "ClaraEasyExcel: building sheet index..."
+
+    Set indexWs = Nothing
+    On Error Resume Next
+    Set indexWs = wb.Worksheets(indexName)
+    On Error GoTo Failed
+    If indexWs Is Nothing Then
+        Set indexWs = wb.Worksheets.Add(Before:=wb.Worksheets(1))
+        indexWs.Name = indexName
+    Else
+        If indexWs.Type <> xlWorksheet Then
+            Err.Raise vbObjectError + 700, "Clara_SheetIndex", "Not a worksheet: " & indexName
+        End If
+    End If
+
+    indexWs.Cells.Clear
+    indexWs.Cells(1, 1).Value = "工作表"
+    indexWs.Rows(1).Font.Bold = True
+
+    rowIndex = 2
+    For Each ws In wb.Worksheets
+        If StrComp(ws.Name, indexName, vbTextCompare) <> 0 Then
+            If ws.Type = xlWorksheet Then
+                If ws.Visible = xlSheetVisible Then
+                    Set anchorCell = indexWs.Cells(rowIndex, 1)
+                    anchorCell.Value = ws.Name
+                    indexWs.Hyperlinks.Add Anchor:=anchorCell, Address:="", _
+                        SubAddress:=Clara_IndexSubAddress(ws.Name), _
+                        TextToDisplay:=ws.Name
+                    rowIndex = rowIndex + 1
+                End If
+            End If
+        End If
+    Next ws
+
+    indexWs.Columns(1).AutoFit
+    message = CStr(rowIndex - 2) & " sheet(s) listed"
+    Application.StatusBar = "ClaraEasyExcel: " & message
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    On Error GoTo 0
+    Err.Raise vbObjectError + 709, "Clara_SheetIndex", message
+End Sub
+
+Private Function Clara_IndexSubAddress(ByVal sheetName As String) As String
+    Clara_IndexSubAddress = "'" & Replace(sheetName, "'", "''") & "'!A1"
+End Function'''
+        return module_code(
+            subtitle_zh=f"生成「{index_sheet}」工作表目录",
+            subtitle_en=f"Build a clickable index on {index_sheet}",
+            procedure="Clara_SheetIndex",
+            body=body,
+        )

@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.17.12-blue)
+![Version](https://img.shields.io/badge/version-1.17.13-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -102,7 +102,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.17.12 — nineteen macros)
+### VBA automation (v1.17.13 — twenty macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -131,6 +131,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Tidy worksheets | Action (sort/hide/show/delete), name prefix | Sorts sheets by name or hides/deletes them by prefix; always keeps one visible sheet |
 | Fix text numbers & dates | Worksheet, range | Converts numeric/date text to real values; leading-zero codes are skipped |
 | Delete/insert rows by condition | Worksheet, column, comparison, value, header rows, action, count | Deletes matching rows or inserts blank rows above them |
+| Worksheet index | Index sheet name | One clickable hyperlink per visible sheet; rebuilds without duplicates |
 
 Safety: no `MsgBox`, `Shell`, external programs, or file deletion in any template. Screen updating, alerts, and events are restored on both the success and failure paths. Before insertion the code is checked for `Option Explicit`, balanced blocks, dangerous APIs, unrestored Excel state, and hard-coded paths. Replacing an existing module exports a `.bas` backup first.
 
@@ -271,7 +272,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.17.12 (2026-12-07)
+### Latest — v1.17.13 (2026-12-07)
+
+- **New: clickable worksheet index.** Rebuilds an index sheet that lists every visible worksheet with a hyperlink to A1; a missing index sheet is created in front, and an existing one is cleared first.
+- The index never links to itself, hidden sheets are skipped, and apostrophes in sheet names are escaped so links keep working.
+- **Verified on real Excel 16**: two visible sheets linked correctly, a hidden sheet was skipped, reruns kept two links, and `Bob's` produced `'Bob''s'!A1`; Ruff and **212 tests** pass.
+
+### v1.17.12 (2026-12-07)
 
 - **New: delete or insert rows by a condition.** Matches one column with equals, not-equals, greater, less, contains, blank, or not-blank, then deletes those rows or inserts blank rows above them.
 - Rows are scanned bottom-up, so earlier deletions and insertions never shift rows still waiting to be checked; header rows are skipped.

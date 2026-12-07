@@ -22,6 +22,7 @@ EXPECTED_ORDER = [
     "SHEETMANAGER",
     "FIXTEXTNUMBERS",
     "CONDITIONALROWS",
+    "SHEETINDEX",
 ]
 
 
@@ -468,3 +469,17 @@ def test_conditional_rows_scans_bottom_up_and_supports_insert():
     assert template.validate({**base, "header_rows": "x"})
     assert template.validate({**base, "action": "explode"})
     assert template.validate({**base, "action": "insert_before", "count": "0"})
+
+
+def test_sheet_index_rebuilds_links_and_skips_itself():
+    template = get_template("SheetIndex")
+    code = template.build(index_sheet="目录")
+    assert 'indexName = "目录"' in code
+    assert "indexWs.Cells.Clear" in code
+    assert "Hyperlinks.Add" in code
+    assert "Clara_IndexSubAddress" in code
+    assert "StrComp(ws.Name, indexName, vbTextCompare) <> 0" in code
+    assert "''" in code  # apostrophes in sheet names are escaped
+    assert template.validate({"index_sheet": "目录"}) == []
+    assert template.validate({"index_sheet": ""})
+    assert template.validate({"index_sheet": "目录[1]"})
