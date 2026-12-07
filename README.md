@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.17.10-blue)
+![Version](https://img.shields.io/badge/version-1.17.11-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -102,7 +102,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.17.10 — seventeen macros)
+### VBA automation (v1.17.11 — eighteen macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -129,6 +129,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Batch-convert file formats | Source folder, source type, target format, output folder | Saves xls/xlsx/xlsm as xlsx, xls, or csv into a separate folder; duplicates get `_2`, `_3` |
 | Folder pipeline | Folder, output folder, four step toggles, report sheet | Deletes blank rows, cleans text, drops blank sheets, recalculates, then saves copies |
 | Tidy worksheets | Action (sort/hide/show/delete), name prefix | Sorts sheets by name or hides/deletes them by prefix; always keeps one visible sheet |
+| Fix text numbers & dates | Worksheet, range | Converts numeric/date text to real values; leading-zero codes are skipped |
 
 Safety: no `MsgBox`, `Shell`, external programs, or file deletion in any template. Screen updating, alerts, and events are restored on both the success and failure paths. Before insertion the code is checked for `Option Explicit`, balanced blocks, dangerous APIs, unrestored Excel state, and hard-coded paths. Replacing an existing module exports a `.bas` backup first.
 
@@ -269,7 +270,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.17.10 (2026-12-07)
+### Latest — v1.17.11 (2026-12-07)
+
+- **New: fix text numbers and dates.** Converts numeric and date text into real values so SUM, filters, and sorting work; leading-zero codes such as `00123` are skipped.
+- Only constant text cells are touched; the chosen range is intersected after `SpecialCells`, so a one-cell selection never spills into its neighbours.
+- **Verified on real Excel 16**: numbers, dates (`-`, `/`, 年), and leading-zero codes behaved correctly, and a `B2`-only run left `C2` untouched; Ruff and **210 tests** pass.
+
+### v1.17.10 (2026-12-07)
 
 - **New: tidy worksheets.** Sorts every sheet by name (A→Z or Z→A), or hides, shows, and deletes sheets by a name prefix, while always keeping at least one visible worksheet.
 - Deletion walks backwards by index and re-checks the visible count, so Excel never rejects the operation.

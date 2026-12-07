@@ -3854,3 +3854,207 @@ End Function'''
             procedure="Clara_SheetManager",
             body=body,
         )
+
+
+@register("FixTextNumbers")
+class FixTextNumbers(VbaTemplate):
+    name = "FixTextNumbers"
+    level = "advanced"
+    popularity = 740
+    zh_title = "修正文本型数字与日期"
+    en_title = "Convert text numbers and dates"
+    zh_desc = (
+        "把以文本形式保存的数字和日期改回真正的数值/日期，方便求和与筛选；"
+        "会跳过以 0 开头的编号，避免丢失前导零。"
+    )
+    en_desc = (
+        "Turns numbers and dates stored as text back into real values so sums and filters "
+        "work; codes with a leading zero are skipped to keep their zeros."
+    )
+    zh_tips = [
+        "可以只处理一张表或其局部区域，留空则处理所有可见工作表。",
+        "以 0 开头的编号（如 00123）会跳过，不会被转成数字。",
+        "日期要求至少 8 位且含 -、/ 或「年」，普通的一串数字不会被当作日期。",
+    ]
+    en_tips = [
+        "Process one sheet or a sub-range; leave both blank to handle every visible sheet.",
+        "Codes starting with 0 (e.g. 00123) are skipped so leading zeros survive.",
+        "Dates need at least 8 characters plus - / or 年; plain digit runs are not dates.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "sheet",
+                "工作表名称",
+                "Worksheet",
+                zh_hint="留空表示所有可见工作表",
+                en_hint="Leave blank to process every visible worksheet",
+            ),
+            VbaArg(
+                "range",
+                "处理区域",
+                "Range",
+                zh_hint="如 A1:D500；留空表示整张已用区域",
+                en_hint="e.g. A1:D500; leave blank for the used range",
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        sheet = str(values.get("sheet", "")).strip()
+        if sheet and _bad_sheet_name(sheet):
+            errors.append(
+                "工作表名称不能含 \\ / ? * [ ] :，且不超过 28 个字符 / "
+                "Use a sheet name without \\ / ? * [ ] : and no more than 28 characters"
+            )
+        address = str(values.get("range", "")).strip()
+        if address and not re.fullmatch(_RANGE_PATTERN, address):
+            errors.append(
+                "区域格式不正确，请用 A1:B9、A:A 或 3:9 / Use a range like A1:B9, A:A, or 3:9"
+            )
+        return errors
+
+    def build(self, **kwargs) -> str:
+        sheet = str(kwargs.get("sheet", "")).strip()
+        address = str(kwargs.get("range", "")).strip()
+        if sheet:
+            zh_subtitle = f"修正「{sheet}」里的文本型数字与日期"
+            en_subtitle = f"Fix text numbers and dates in {sheet}"
+        else:
+            zh_subtitle = "修正所有可见工作表中的文本型数字与日期"
+            en_subtitle = "Fix text numbers and dates on every visible sheet"
+        body = rf'''Public Sub Clara_FixTextNumbers()
+    Dim wb As Workbook
+    Dim ws As Worksheet
+    Dim sourceName As String
+    Dim address As String
+    Dim numberFixes As Long
+    Dim dateFixes As Long
+    Dim sheetCount As Long
+    Dim i As Long
+    Dim message As String
+
+    sourceName = {vba_literal(sheet)}
+    address = {vba_literal(address)}
+
+    On Error GoTo Failed
+    Set wb = ThisWorkbook
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+    Application.StatusBar = "ClaraEasyExcel: fixing text numbers and dates..."
+
+    If Len(sourceName) = 0 Then
+        For i = 1 To wb.Worksheets.Count
+            Set ws = wb.Worksheets(i)
+            If ws.Type = xlWorksheet Then
+                If ws.Visible = xlSheetVisible Then
+                    If Not ws.ProtectContents Then
+                        Clara_FixSheetText ws, address, numberFixes, dateFixes
+                        sheetCount = sheetCount + 1
+                    End If
+                End If
+            End If
+        Next i
+    Else
+        Set ws = Nothing
+        On Error Resume Next
+        Set ws = wb.Worksheets(sourceName)
+        On Error GoTo Failed
+        If ws Is Nothing Then
+            Err.Raise vbObjectError + 680, "Clara_FixTextNumbers", "Worksheet not found: " & sourceName
+        End If
+        If ws.Type <> xlWorksheet Then
+            Err.Raise vbObjectError + 681, "Clara_FixTextNumbers", "Not a worksheet: " & sourceName
+        End If
+        If ws.ProtectContents Then
+            Err.Raise vbObjectError + 682, "Clara_FixTextNumbers", "Worksheet is protected: " & sourceName
+        End If
+        Clara_FixSheetText ws, address, numberFixes, dateFixes
+        sheetCount = 1
+    End If
+
+    message = CStr(sheetCount) & " sheet(s), " & CStr(numberFixes) & " number(s), "
+    message = message & CStr(dateFixes) & " date(s)"
+    Application.StatusBar = "ClaraEasyExcel: " & message
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    On Error GoTo 0
+    Err.Raise vbObjectError + 689, "Clara_FixTextNumbers", message
+End Sub
+
+Private Sub Clara_FixSheetText(ByVal ws As Worksheet, ByVal address As String, _
+        ByRef numberFixes As Long, ByRef dateFixes As Long)
+    Dim target As Range
+    Dim texts As Range
+    Dim c As Range
+    Dim txt As String
+
+    If Len(address) = 0 Then
+        Set target = ws.UsedRange
+    Else
+        Set target = Nothing
+        On Error Resume Next
+        Set target = ws.Range(address)
+        On Error GoTo 0
+        If target Is Nothing Then Exit Sub
+        Set target = Application.Intersect(target, ws.UsedRange)
+        If target Is Nothing Then Exit Sub
+    End If
+
+    Set texts = Nothing
+    On Error Resume Next
+    Set texts = target.SpecialCells(xlCellTypeConstants, xlTextValues)
+    On Error GoTo 0
+    If texts Is Nothing Then Exit Sub
+    Set texts = Application.Intersect(texts, target)
+    If texts Is Nothing Then Exit Sub
+
+    For Each c In texts
+        txt = Trim$(CStr(c.Value))
+        If Len(txt) > 0 Then
+            If Clara_LooksLikeNumber(txt) Then
+                c.Value = CDbl(txt)
+                numberFixes = numberFixes + 1
+            ElseIf Clara_LooksLikeDate(txt) Then
+                c.NumberFormat = "yyyy-mm-dd"
+                c.Value = CDate(txt)
+                dateFixes = dateFixes + 1
+            End If
+        End If
+    Next c
+End Sub
+
+Private Function Clara_LooksLikeNumber(ByVal text As String) As Boolean
+    If Len(text) > 1 Then
+        If Left$(text, 1) = "0" Then
+            If Mid$(text, 2, 1) <> "." Then Exit Function
+        End If
+    End If
+    Clara_LooksLikeNumber = IsNumeric(text)
+End Function
+
+Private Function Clara_LooksLikeDate(ByVal text As String) As Boolean
+    If Len(text) < 8 Then Exit Function
+    If InStr(text, "-") = 0 Then
+        If InStr(text, "/") = 0 Then
+            If InStr(text, ChrW$(24180)) = 0 Then Exit Function
+        End If
+    End If
+    Clara_LooksLikeDate = IsDate(text)
+End Function'''
+        return module_code(
+            subtitle_zh=zh_subtitle,
+            subtitle_en=en_subtitle,
+            procedure="Clara_FixTextNumbers",
+            body=body,
+        )

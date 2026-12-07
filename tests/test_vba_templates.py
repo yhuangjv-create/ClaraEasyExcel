@@ -20,6 +20,7 @@ EXPECTED_ORDER = [
     "BATCHCONVERTFORMAT",
     "FOLDERPIPELINE",
     "SHEETMANAGER",
+    "FIXTEXTNUMBERS",
 ]
 
 
@@ -412,3 +413,24 @@ def test_sheet_manager_sorts_and_keeps_a_visible_sheet():
     assert template.validate({"action": "hide_prefix", "prefix": ""})
     assert template.validate({"action": "delete_prefix", "prefix": ""})
     assert template.validate({"action": "explode", "prefix": ""})
+
+
+def test_fix_text_numbers_skips_leading_zero_codes():
+    template = get_template("FixTextNumbers")
+    code = template.build(sheet="数据", range="A2:D500")
+    assert 'sourceName = "数据"' in code
+    assert 'address = "A2:D500"' in code
+    assert "SpecialCells(xlCellTypeConstants, xlTextValues)" in code
+    assert "Application.Intersect(texts, target)" in code
+    assert "Clara_LooksLikeNumber" in code
+    assert "Clara_LooksLikeDate" in code
+    assert "CDbl(txt)" in code
+    assert "CDate(txt)" in code
+    assert 'If Left$(text, 1) = "0" Then' in code
+    assert "ws.Visible = xlSheetVisible" in code
+    all_sheets = template.build(sheet="", range="")
+    assert 'sourceName = ""' in all_sheets
+    assert template.validate({"sheet": "数据", "range": "A2:D500"}) == []
+    assert template.validate({"sheet": "", "range": ""}) == []
+    assert template.validate({"sheet": "数据", "range": "A2:"})
+    assert template.validate({"sheet": "数据[1]", "range": ""})
