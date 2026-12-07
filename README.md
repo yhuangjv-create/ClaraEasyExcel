@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.17.22-blue)
+![Version](https://img.shields.io/badge/version-1.18.0-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,12 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.17.22 (2026-12-07)
+### Latest — v1.18.0 (2026-12-07)
+
+- **Premium visual refresh.** Rounded 16px shell with a soft gradient and drop shadow, layered cards with a subtle sheen and accent hover borders, gradient primary buttons, ghost buttons that light up on hover, hover/focus rings on inputs, slimmer scrollbars, and themed combo popups, menus, tooltips and message boxes. Cards use a pointer cursor. Works in both dark and light themes.
+- Ruff and **216 tests** pass.
+
+### v1.17.22 (2026-12-07)
 
 - **The source sheet follows Excel automatically.** While the VBA setup page is open, the app keeps polling the active workbook and worksheet, so switching workbooks, worksheets, or returning to Excel updates the “Source worksheet” hint in real time without clicking the field.
 - Ruff and **216 tests** pass.

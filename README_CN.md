@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.17.22-blue)
+![版本](https://img.shields.io/badge/version-1.18.0-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,12 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.17.22（2026-12-07）
+### 最新 — v1.18.0（2026-12-07）
+
+- **界面整体升级。** 16px 圆角外壳配柔和渐变与投影；卡片带细腻高光渐变，悬停时描边高亮；主按钮使用渐变色，次按钮悬停明显突出；输入框悬停/聚焦有描边反馈；滚动条更纤细，下拉列表、菜单、提示框和消息框统一主题；卡片鼠标变为手型。深色与浅色主题均适配。
+- Ruff 与 **216 项测试**通过。
+
+### v1.17.22（2026-12-07）
 
 - **源工作表自动跟随 Excel。** 打开 VBA 参数页时，软件持续监测当前工作簿和工作表；手动切换工作簿、工作表或切回 Excel 后，“源工作表名称”里的提示会实时更新，无需点击输入框。
 - Ruff 与 **216 项测试**通过。

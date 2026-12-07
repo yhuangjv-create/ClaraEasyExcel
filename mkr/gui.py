@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QColorDialog,
     QComboBox,
     QFrame,
+    QGraphicsDropShadowEffect,
     QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
@@ -230,53 +231,152 @@ class Style:
     STATUS = ""
 
 
+_ACCENT_SOFT = "#43265F"
+_SURFACE_HOVER = "#4B2B6E"
+_BORDER_SOFT = "#7C6399"
+_BG_TOP = "#6836A1"
+_ON_ACCENT = "#FFFFFF"
+
+
 def _rebuild_style() -> None:
+    global _ACCENT_SOFT, _SURFACE_HOVER, _BORDER_SOFT, _BG_TOP, _ON_ACCENT
+    _ACCENT_SOFT = _mix(_BG_CARD, _ACCENT, 0.22)
+    _SURFACE_HOVER = _mix(_BG_CARD, _ACCENT, 0.13)
+    _BORDER_SOFT = _mix(_BORDER, _BG, 0.55)
+    _BG_TOP = _mix(_BG, "#FFFFFF", 0.07)
+    _ON_ACCENT = "#FFFFFF" if _luminance(_ACCENT) < 0.55 else "#111318"
+
     Style.WINDOW = f"""
-        QWidget {{ background: {_BG}; color: {_TEXT}; font-family: "Microsoft YaHei", "Segoe UI"; font-size: 12px; }}
+        QWidget {{ background: {_BG}; color: {_TEXT};
+                   font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI";
+                   font-size: 12px; }}
+        QLabel {{ background: transparent; }}
+        QToolTip {{ background: #16181F; color: #F5F7FF; border: 1px solid #3D4352;
+                    border-radius: 7px; padding: 6px 9px; font-size: 11px; }}
+        QScrollBar:vertical {{ background: transparent; width: 9px; margin: 2px; }}
+        QScrollBar::handle:vertical {{ background: {_mix(_BORDER, _BG, 0.30)};
+                                       border-radius: 4px; min-height: 26px; }}
+        QScrollBar::handle:vertical:hover {{ background: {_ACCENT_HOVER}; }}
+        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+        QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
+        QScrollBar:horizontal {{ background: transparent; height: 9px; margin: 2px; }}
+        QScrollBar::handle:horizontal {{ background: {_mix(_BORDER, _BG, 0.30)};
+                                         border-radius: 4px; min-width: 26px; }}
+        QScrollBar::handle:horizontal:hover {{ background: {_ACCENT_HOVER}; }}
+        QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
+        QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{ background: transparent; }}
+        QComboBox QAbstractItemView {{ background: {_BG_CARD}; color: {_TEXT};
+            border: 1px solid {_BORDER_SOFT}; border-radius: 9px; padding: 4px; outline: none;
+            selection-background-color: {_ACCENT_SOFT}; selection-color: {_TEXT}; }}
+        QComboBox QAbstractItemView::item {{ padding: 5px 8px; border-radius: 6px; min-height: 20px; }}
+        QComboBox QAbstractItemView::item:hover {{ background: {_ACCENT_SOFT}; }}
+        QComboBox QAbstractItemView::item:selected {{ background: {_ACCENT}; color: {_ON_ACCENT}; }}
+        QMenu {{ background: {_BG_CARD}; color: {_TEXT}; border: 1px solid {_BORDER_SOFT};
+                 border-radius: 10px; padding: 6px; }}
+        QMenu::item {{ padding: 6px 16px; border-radius: 6px; }}
+        QMenu::item:selected {{ background: {_ACCENT_SOFT}; color: {_TEXT}; }}
+        QMessageBox {{ background: {_BG_CARD}; }}
+        QMessageBox QLabel {{ color: {_TEXT}; background: transparent; }}
+        QMessageBox QPushButton {{ background: {_BG_DEEP}; color: {_TEXT};
+            border: 1px solid {_BORDER_SOFT}; border-radius: 8px;
+            padding: 6px 18px; min-width: 62px; }}
+        QMessageBox QPushButton:hover {{ background: {_ACCENT_SOFT}; border-color: {_ACCENT_HOVER}; }}
+        QMessageBox QPushButton:pressed {{ background: {_ACCENT}; color: {_ON_ACCENT}; }}
     """
     Style.CARD = f"""
-        QFrame {{ background: {_BG_CARD}; border-radius: 10px; padding: 8px; }}
-        QFrame:hover {{ background: {_ACCENT}; }}
+        QFrame {{ background: {_BG_CARD}; border: 1px solid {_BORDER_SOFT};
+                  border-radius: 11px; padding: 8px; }}
     """
     Style.BTN = f"""
-        QPushButton {{ background: {_ACCENT}; color: white; border: none; border-radius: 6px;
-                       padding: 4px 10px; font-weight: bold; }}
-        QPushButton:hover {{ background: {_ACCENT_HOVER}; }}
-        QPushButton:disabled {{ background: {_BORDER}; color: {_TEXT_DIM}; }}
+        QPushButton {{
+            background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                        stop:0 {_mix(_ACCENT, "#FFFFFF", 0.14)}, stop:1 {_ACCENT});
+            color: {_ON_ACCENT}; border: 1px solid {_mix(_ACCENT, "#FFFFFF", 0.20)};
+            border-radius: 9px; padding: 6px 15px; font-weight: bold;
+        }}
+        QPushButton:hover {{
+            background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                        stop:0 {_ACCENT_HOVER}, stop:1 {_mix(_ACCENT_HOVER, _ACCENT, 0.40)});
+            border: 1px solid {_mix(_ACCENT_HOVER, "#FFFFFF", 0.35)};
+        }}
+        QPushButton:pressed {{ background: {_mix(_ACCENT, "#000000", 0.18)};
+                               border-color: {_mix(_ACCENT, "#000000", 0.30)}; }}
+        QPushButton:disabled {{ background: {_BORDER_SOFT}; color: {_TEXT_DIM};
+                                border-color: transparent; }}
+        QPushButton:focus {{ border: 1px solid {_TEXT}; }}
     """
     Style.BTN_GHOST = f"""
-        QPushButton {{ background: transparent; color: {_TEXT}; border: 1px solid {_BORDER};
-                       border-radius: 6px; padding: 3px 9px; }}
-        QPushButton:hover {{ background: {_ACCENT}; color: white; }}
+        QPushButton {{ background: transparent; color: {_TEXT};
+                       border: 1px solid {_BORDER_SOFT}; border-radius: 9px;
+                       padding: 5px 12px; }}
+        QPushButton:hover {{ background: {_ACCENT_SOFT}; color: {_TEXT};
+                             border: 1px solid {_ACCENT_HOVER}; }}
+        QPushButton:pressed {{ background: {_mix(_ACCENT_SOFT, _ACCENT, 0.40)};
+                               border-color: {_ACCENT}; }}
+        QPushButton:disabled {{ color: {_TEXT_DIM}; border-color: {_BORDER_SOFT}; }}
+        QPushButton:focus {{ border: 1px solid {_TEXT}; }}
     """
     Style.BTN_TITLE = f"""
-        QPushButton {{ background: transparent; color: {_TEXT_DIM}; border: none; font-size: 14px;
-                       padding: 0px 6px; }}
-        QPushButton:hover {{ color: {_TEXT}; background: {_ACCENT_HOVER}; border-radius: 4px; }}
+        QPushButton {{ background: transparent; color: {_TEXT_DIM}; border: 1px solid transparent;
+                       border-radius: 8px; font-size: 13px; padding: 2px 7px; }}
+        QPushButton:hover {{ color: {_TEXT}; background: {_ACCENT_SOFT};
+                             border: 1px solid {_ACCENT_HOVER}; }}
+        QPushButton:pressed {{ background: {_ACCENT}; color: {_ON_ACCENT}; border-color: {_ACCENT}; }}
     """
     Style.INPUT = f"""
         QLineEdit, QComboBox, QPlainTextEdit {{
-            background: {_BG_DEEP}; border: 1px solid {_BORDER}; border-radius: 6px;
-            color: {_TEXT}; padding: 4px; selection-background-color: {_ACCENT_HOVER};
+            background: {_BG_DEEP}; border: 1px solid {_BORDER_SOFT}; border-radius: 9px;
+            color: {_TEXT}; padding: 6px 9px;
+            selection-background-color: {_ACCENT_HOVER}; selection-color: {_ON_ACCENT};
         }}
-        QLineEdit:focus, QComboBox:focus, QPlainTextEdit:focus {{ border: 1px solid {_ACCENT_HOVER}; }}
+        QLineEdit:hover, QComboBox:hover, QPlainTextEdit:hover {{
+            border: 1px solid {_ACCENT_HOVER};
+            background: {_mix(_BG_DEEP, _BG_CARD, 0.35)};
+        }}
+        QLineEdit:focus, QComboBox:focus, QPlainTextEdit:focus {{
+            border: 2px solid {_ACCENT_HOVER}; padding: 5px 8px;
+            background: {_mix(_BG_DEEP, _BG_CARD, 0.25)};
+        }}
+        QComboBox::drop-down {{ border: none; width: 22px; }}
+        QLineEdit:disabled, QComboBox:disabled, QPlainTextEdit:disabled {{
+            color: {_TEXT_DIM}; background: {_mix(_BG_DEEP, _BG, 0.40)};
+        }}
     """
     Style.LABEL = f"color: {_TEXT_DIM}; font-size: 11px;"
-    Style.LABEL_TITLE = f"color: {_TEXT}; font-size: 14px; font-weight: bold;"
+    Style.LABEL_TITLE = f"color: {_TEXT}; font-size: 15px; font-weight: bold;"
     Style.LABEL_STEP = f"color: {_TEXT}; font-size: 13px; font-weight: bold;"
     Style.LABEL_TIP = f"color: {_TEXT_DIM}; font-size: 11px; padding: 1px 2px;"
     Style.LABEL_WARN = f"color: {_WARN}; font-size: 11px; padding: 1px 2px;"
-    Style.LIST = f"""
-        QListWidget {{ background: {_BG}; border: none; outline: none; }}
-        QListWidget::item {{ background: {_BG_CARD}; border-radius: 8px; margin: 2px 0; }}
-        QListWidget::item:hover {{ background: {_ACCENT}; color: white; }}
-        QListWidget::item:selected {{ background: {_ACCENT_HOVER}; color: white; }}
+    Style.LIST = """
+        QListWidget { background: transparent; border: none; outline: none; padding: 2px; }
+        QListWidget::item { background: transparent; border: none; margin: 2px 0; }
+        QListWidget::item:hover { background: transparent; }
+        QListWidget::item:selected { background: transparent; }
     """
     Style.PREVIEW_BOX = f"""
-        QFrame {{ background: {_BG_DEEP}; border: 1px solid {_BORDER}; border-radius: 8px;
-                  padding: 7px; font-family: "Consolas", "Courier New"; font-size: 12px; color: {_TEXT}; }}
+        QFrame {{ background: {_BG_DEEP}; border: 1px solid {_BORDER_SOFT}; border-radius: 10px;
+                  padding: 9px; font-family: "Cascadia Mono", "Consolas", "Courier New";
+                  font-size: 12px; color: {_TEXT}; }}
     """
-    Style.STATUS = f"color: {_TEXT_DIM}; font-size: 11px;"
+    Style.STATUS = f"color: {_TEXT_DIM}; font-size: 11px; padding: 3px 2px 1px 2px;"
+
+
+def _frame_style() -> str:
+    """Rounded window shell with a soft vertical gradient."""
+    bottom = _mix(_BG, "#000000", 0.12)
+    return (
+        f"QWidget#sidecarFrame {{ background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+        f" stop:0 {_BG_TOP}, stop:0.45 {_BG}, stop:1 {bottom});"
+        f" border-radius: 16px; border: 1px solid {_BORDER_SOFT}; }}"
+    )
+
+
+def _add_shadow(widget, blur: int = 24, dy: int = 6, alpha: int = 110) -> None:
+    effect = QGraphicsDropShadowEffect(widget)
+    effect.setBlurRadius(blur)
+    effect.setOffset(0, dy)
+    effect.setColor(QColor(0, 0, 0, alpha))
+    widget.setGraphicsEffect(effect)
 
 
 def set_base_color(base: str | None = None) -> str:
@@ -618,11 +718,16 @@ def _build_card(f: FormulaBase, lang: str) -> QWidget:
     # line at a time.  With `QWidget#formulaCard` only the card reacts, and it
     # highlights as one block.
     card.setStyleSheet(
-        f"QWidget#formulaCard {{ background: {_BG_CARD}; border-radius: 8px; }}"
-        f"QWidget#formulaCard:hover {{ background: {_ACCENT}; }}"
+        f"QWidget#formulaCard {{ background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+        f" stop:0 {_mix(_BG_CARD, '#FFFFFF', 0.05)}, stop:1 {_mix(_BG_CARD, '#000000', 0.06)});"
+        f" border: 1px solid {_BORDER_SOFT}; border-top-color: {_mix(_BORDER_SOFT, '#FFFFFF', 0.25)};"
+        f" border-radius: 10px; }}"
+        f"QWidget#formulaCard:hover {{ background: {_SURFACE_HOVER};"
+        f" border: 1px solid {_ACCENT_HOVER}; }}"
     )
+    card.setCursor(Qt.CursorShape.PointingHandCursor)
     v = QVBoxLayout(card)
-    v.setContentsMargins(8, 5, 8, 5)
+    v.setContentsMargins(9, 6, 9, 6)
     # Breathing room between the bold headline and the mono example — at 1px
     # the 13px Chinese glyphs and the 11px code line looked glued together.
     v.setSpacing(5)
@@ -661,11 +766,16 @@ def _build_vba_card(t, lang: str, *, badge: bool = False) -> QWidget:
     card.setObjectName("formulaCard")
     card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
     card.setStyleSheet(
-        f"QWidget#formulaCard {{ background: {_BG_CARD}; border-radius: 8px; }}"
-        f"QWidget#formulaCard:hover {{ background: {_ACCENT}; }}"
+        f"QWidget#formulaCard {{ background: qlineargradient(x1:0, y1:0, x2:0, y2:1,"
+        f" stop:0 {_mix(_BG_CARD, '#FFFFFF', 0.05)}, stop:1 {_mix(_BG_CARD, '#000000', 0.06)});"
+        f" border: 1px solid {_BORDER_SOFT}; border-top-color: {_mix(_BORDER_SOFT, '#FFFFFF', 0.25)};"
+        f" border-radius: 10px; }}"
+        f"QWidget#formulaCard:hover {{ background: {_SURFACE_HOVER};"
+        f" border: 1px solid {_ACCENT_HOVER}; }}"
     )
+    card.setCursor(Qt.CursorShape.PointingHandCursor)
     v = QVBoxLayout(card)
-    v.setContentsMargins(8, 5, 8, 5)
+    v.setContentsMargins(9, 6, 9, 6)
     v.setSpacing(5)
     v.addStretch(1)
 
@@ -1795,6 +1905,11 @@ class SidecarWindow(QWidget):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setStyleSheet(Style.WINDOW)
+        app = QApplication.instance()
+        if app is not None:
+            # Tooltips and message boxes are top-level windows, so they need
+            # the same sheet at application level to pick up the theme.
+            app.setStyleSheet(Style.WINDOW)
         self.setMinimumSize(MIN_W, MIN_H)
         # Needed so hovering near an edge updates the resize cursor.
         self.setMouseTracking(True)
@@ -1803,15 +1918,13 @@ class SidecarWindow(QWidget):
         # Transparent ring around the rounded panel: this is the grab area for
         # edge resizing.  Child widgets cover everything inside, so the window
         # itself would otherwise only "own" zero pixels.
-        outer.setContentsMargins(5, 5, 5, 5)
+        outer.setContentsMargins(10, 10, 10, 10)
         outer.setSpacing(0)
 
         self.frame = QWidget()
         self.frame.setObjectName("sidecarFrame")
-        self.frame.setStyleSheet(
-            f"QWidget#sidecarFrame {{ background: {_BG}; border-radius: 12px; "
-            f"border: 1px solid {_BORDER}; }}"
-        )
+        self.frame.setStyleSheet(_frame_style())
+        _add_shadow(self.frame, blur=18, dy=4, alpha=120)
         v = QVBoxLayout(self.frame)
         v.setContentsMargins(7, 4, 7, 5)
         v.setSpacing(3)
@@ -1910,6 +2023,10 @@ class SidecarWindow(QWidget):
         cfg = Config.get()
         lang = cfg.lang
         self.title_label.setText(tr("app_title", lang=lang, ver=__version__))
+        # _TEXT changes with the theme, so refresh the inline title colour too.
+        self.title_label.setStyleSheet(
+            f"color: {_TEXT}; font-weight: bold; font-size: 12px; padding: 0 2px;"
+        )
         self.btn_lang.setText(tr("btn_lang_zh", lang=lang) + " / " + tr("btn_lang_en", lang=lang))
         self.btn_theme.setText(tr("btn_theme", lang=lang))
         self.btn_min.setText(tr("btn_min", lang=lang))
@@ -1972,10 +2089,10 @@ class SidecarWindow(QWidget):
         cfg = Config.get()
         set_base_color(None if cfg.theme == "auto" else cfg.theme)
         self.setStyleSheet(Style.WINDOW)
-        self.frame.setStyleSheet(
-            f"QWidget#sidecarFrame {{ background: {_BG}; border-radius: 12px; "
-            f"border: 1px solid {_BORDER}; }}"
-        )
+        app = QApplication.instance()
+        if app is not None:
+            app.setStyleSheet(Style.WINDOW)
+        self.frame.setStyleSheet(_frame_style())
         self.home.apply_style()
         self.wizard.apply_style()
         self.preview.apply_style()
