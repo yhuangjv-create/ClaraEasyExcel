@@ -9,6 +9,7 @@ EXPECTED_ORDER = [
     "DELETEBLANKROWS",
     "REPLACEINRANGE",
     "EXPORTPDF",
+    "DEDUPEROWS",
     "MERGEFOLDERWORKBOOKS",
     "SPLITTOWORKBOOKS",
 ]
@@ -166,3 +167,21 @@ def test_split_to_workbooks_validates_and_writes_xlsx():
     assert template.validate({"column": "1", "header_rows": "1", "prefix": "拆分", "folder": ""})
     assert template.validate({"column": "A", "header_rows": "x", "prefix": "拆分", "folder": ""})
     assert template.validate({"column": "A", "header_rows": "1", "prefix": "a/b", "folder": ""})
+
+
+def test_dedupe_builds_first_or_last_and_validates_keys():
+    template = get_template("DedupeRows")
+    first = template.build(
+        sheet="数据", key_columns="A,C", keep="first", header_rows="2", target="去重"
+    )
+    assert 'keysText = "A,C"' in first
+    assert "keepLast = False" in first
+    assert "headerRows = 2" in first
+    assert 'targetName = "去重"' in first
+    last = template.build(keep="last")
+    assert "keepLast = True" in last
+    assert template.validate({"key_columns": "A,C", "header_rows": "1", "target": "去重"}) == []
+    assert template.validate({"key_columns": "A,,C", "header_rows": "1", "target": "去重"})
+    assert template.validate({"key_columns": "A1", "header_rows": "1", "target": "去重"})
+    assert template.validate({"key_columns": "", "header_rows": "x", "target": "去重"})
+    assert template.validate({"key_columns": "", "header_rows": "1", "sheet": "数据", "target": "数据"})

@@ -1466,3 +1466,272 @@ End Function'''
             procedure="Clara_SplitToWorkbooks",
             body=body,
         )
+
+
+@register("DedupeRows")
+class DedupeRows(VbaTemplate):
+    name = "DedupeRows"
+    level = "simple"
+    popularity = 70
+    zh_title = "按多列组合去重"
+    en_title = "Remove duplicate rows by multiple columns"
+    zh_desc = (
+        "按一个或多个关键列的组合判断重复，把保留的行写入一张新表。"
+        "可以选择保留第一次出现还是最后一次出现的记录。"
+    )
+    en_desc = (
+        "Treats rows as duplicates when the chosen key columns all match, "
+        "and writes the kept rows to a new sheet. Keep the first or the last occurrence."
+    )
+    zh_tips = [
+        "留空关键列时按整行内容判断重复。",
+        "结果写入新表，原数据保持不变；目标表已存在时会先清空。",
+    ]
+    en_tips = [
+        "Leave the key columns blank to compare whole rows.",
+        "Results go to a new sheet; the source stays untouched and an existing target is cleared.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "sheet",
+                "源工作表名称",
+                "Source worksheet",
+                zh_hint="留空表示当前活动工作表",
+                en_hint="Leave blank to use the active worksheet",
+            ),
+            VbaArg(
+                "key_columns",
+                "判断重复的关键列",
+                "Key columns",
+                zh_hint="用逗号分隔，如 A,C；留空表示整行比较",
+                en_hint="Comma separated, e.g. A,C; leave blank to compare whole rows",
+            ),
+            VbaArg(
+                "keep",
+                "保留哪一条",
+                "Which row to keep",
+                kind="choice",
+                default="first",
+                choices=[
+                    ("first", "保留第一次出现的记录", "Keep the first occurrence"),
+                    ("last", "保留最后一次出现的记录", "Keep the last occurrence"),
+                ],
+            ),
+            VbaArg(
+                "header_rows",
+                "表头行数",
+                "Header rows",
+                default="1",
+                zh_hint="表头行原样复制到结果表；填 0 表示没有表头",
+                en_hint="Header rows are copied as-is; use 0 when there is no header",
+            ),
+            VbaArg(
+                "target",
+                "结果表名称",
+                "Result sheet name",
+                default="去重结果",
+                required=True,
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        keys = str(values.get("key_columns", "")).replace("，", ",").strip()
+        if keys:
+            parts = [part.strip() for part in keys.split(",")]
+            if any(not re.fullmatch(r"[A-Za-z]{1,3}", part) for part in parts):
+                errors.append("关键列请用逗号分隔的列字母，如 A,C / Use comma-separated column letters such as A,C")
+        header = str(values.get("header_rows", "1")).strip()
+        if not re.fullmatch(r"\d{1,2}", header) or int(header) > 10:
+            errors.append("表头行数必须是 0–10 的整数 / Header rows must be 0 to 10")
+        target = str(values.get("target", "")).strip()
+        if _bad_sheet_name(target):
+            errors.append("结果表名称不合法 / Use a valid result sheet name")
+        sheet = str(values.get("sheet", "")).strip()
+        if sheet and _bad_sheet_name(sheet):
+            errors.append("工作表名称不合法 / Invalid worksheet name")
+        if sheet and target and sheet.lower() == target.lower():
+            errors.append("结果表不能与源工作表同名 / The result sheet must differ from the source sheet")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        sheet = str(kwargs.get("sheet", "")).strip()
+        keys = str(kwargs.get("key_columns", "")).replace("，", ",").strip()
+        keep_last = str(kwargs.get("keep", "first")).strip().lower() == "last"
+        target = str(kwargs.get("target", "")).strip() or "去重结果"
+        try:
+            header_rows = int(str(kwargs.get("header_rows", "1")).strip() or "1")
+        except ValueError:
+            header_rows = 1
+        body = rf'''Public Sub Clara_DedupeRows()
+    Dim wb As Workbook
+    Dim src As Worksheet
+    Dim dst As Worksheet
+    Dim data As Variant
+    Dim dict As Object
+    Dim keysText As String
+    Dim keyParts() As String
+    Dim keyCols() As Long
+    Dim keyCount As Long
+    Dim part As Variant
+    Dim keyText As String
+    Dim lastRow As Long
+    Dim lastCol As Long
+    Dim headerRows As Long
+    Dim keepLast As Boolean
+    Dim targetName As String
+    Dim sourceName As String
+    Dim i As Long
+    Dim r As Long
+    Dim c As Long
+    Dim outRow As Long
+    Dim outCount As Long
+    Dim colIndex As Long
+    Dim message As String
+
+    sourceName = {vba_literal(sheet)}
+    keysText = {vba_literal(keys)}
+    targetName = {vba_literal(target)}
+    headerRows = {header_rows}
+    keepLast = {keep_last}
+
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+
+    Set wb = ThisWorkbook
+    If Len(sourceName) = 0 Then
+        Set src = wb.ActiveSheet
+    Else
+        Set src = wb.Worksheets(sourceName)
+    End If
+    If StrComp(targetName, src.Name, vbTextCompare) = 0 Then
+        Err.Raise vbObjectError + 590, "Clara_DedupeRows", "The result sheet must differ from the source sheet"
+    End If
+    If src.UsedRange.Cells.Count < 2 Then
+        Err.Raise vbObjectError + 591, "Clara_DedupeRows", "No data on " & src.Name
+    End If
+    data = src.UsedRange.Value2
+    If Not IsArray(data) Then
+        Err.Raise vbObjectError + 592, "Clara_DedupeRows", "No data rows on " & src.Name
+    End If
+    lastRow = UBound(data, 1)
+    lastCol = UBound(data, 2)
+    If lastRow <= headerRows Then
+        Err.Raise vbObjectError + 593, "Clara_DedupeRows", "No data rows after the header"
+    End If
+
+    If Len(keysText) = 0 Then
+        keyCount = lastCol
+        ReDim keyCols(1 To keyCount)
+        For c = 1 To keyCount
+            keyCols(c) = c
+        Next c
+    Else
+        keyParts = Split(keysText, ",")
+        keyCount = 0
+        For Each part In keyParts
+            If Len(Trim$(CStr(part))) > 0 Then keyCount = keyCount + 1
+        Next part
+        ReDim keyCols(1 To keyCount)
+        keyCount = 0
+        For Each part In keyParts
+            If Len(Trim$(CStr(part))) > 0 Then
+                colIndex = src.Range(UCase$(Trim$(CStr(part))) & "1").Column - src.UsedRange.Column + 1
+                If colIndex < 1 Or colIndex > lastCol Then
+                    Err.Raise vbObjectError + 594, "Clara_DedupeRows", _
+                        "Key column is outside the used range: " & CStr(part)
+                End If
+                keyCount = keyCount + 1
+                keyCols(keyCount) = colIndex
+            End If
+        Next part
+    End If
+
+    Set dict = CreateObject("Scripting.Dictionary")
+    For i = headerRows + 1 To lastRow
+        keyText = Clara_DedupeKey(data, i, keyCols, keyCount)
+        If dict.Exists(keyText) Then
+            If keepLast Then dict(keyText) = i
+        Else
+            dict.Add keyText, i
+        End If
+    Next i
+
+    Set dst = Nothing
+    On Error Resume Next
+    Set dst = wb.Worksheets(targetName)
+    On Error GoTo Failed
+    If dst Is Nothing Then
+        Set dst = wb.Worksheets.Add(After:=wb.Worksheets(wb.Worksheets.Count))
+        dst.Name = targetName
+    End If
+    dst.Cells.UnMerge
+    dst.Cells.Clear
+
+    For r = 1 To headerRows
+        For c = 1 To lastCol
+            dst.Cells(r, c).Value = data(r, c)
+        Next c
+    Next r
+    outRow = headerRows + 1
+    outCount = 0
+    For i = headerRows + 1 To lastRow
+        keyText = Clara_DedupeKey(data, i, keyCols, keyCount)
+        If CLng(dict(keyText)) = i Then
+            For c = 1 To lastCol
+                dst.Cells(outRow, c).Value = data(i, c)
+            Next c
+            outRow = outRow + 1
+            outCount = outCount + 1
+        End If
+    Next i
+
+    dst.Columns.AutoFit
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Err.Raise vbObjectError + 595, "Clara_DedupeRows", message
+End Sub
+
+Private Function Clara_DedupeKey( _
+    ByRef data As Variant, _
+    ByVal rowIndex As Long, _
+    ByRef keyCols() As Long, _
+    ByVal keyCount As Long) As String
+    Dim c As Long
+    Dim text As String
+    text = ""
+    For c = 1 To keyCount
+        text = text & Chr$(1) & Clara_DedupeText(data(rowIndex, keyCols(c)))
+    Next c
+    Clara_DedupeKey = text
+End Function
+
+Private Function Clara_DedupeText(ByVal value As Variant) As String
+    If IsError(value) Then
+        Clara_DedupeText = "#ERROR"
+    ElseIf IsEmpty(value) Then
+        Clara_DedupeText = ""
+    ElseIf VarType(value) = vbDate Then
+        Clara_DedupeText = Format$(value, "yyyy-mm-dd hh:mm:ss")
+    Else
+        Clara_DedupeText = Trim$(CStr(value))
+    End If
+End Function'''
+        return module_code(
+            subtitle_zh=f"按关键列去重到「{target}」",
+            subtitle_en=f"Remove duplicates into {target}",
+            procedure="Clara_DedupeRows",
+            body=body,
+        )
