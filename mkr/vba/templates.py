@@ -2970,3 +2970,224 @@ End Function'''
             procedure="Clara_SubtotalByGroup",
             body=body,
         )
+
+
+@register("BatchConvertFormat")
+class BatchConvertFormat(VbaTemplate):
+    name = "BatchConvertFormat"
+    level = "intermediate"
+    popularity = 630
+    zh_title = "批量转换文件格式"
+    en_title = "Batch-convert file formats"
+    zh_desc = (
+        "把文件夹里的 .xlsx / .xls / .xlsm 批量另存为 xlsx、xls 或 csv，"
+        "结果放到独立文件夹，原文件不会被修改。"
+    )
+    en_desc = (
+        "Converts every .xlsx / .xls / .xlsm file in a folder to xlsx, xls, or csv "
+        "into a separate output folder; the originals are never modified."
+    )
+    zh_tips = [
+        "默认输出到「转换结果」子文件夹，同名文件自动追加 _2、_3。",
+        "转成 csv 时只会保存每个工作簿当前活动的工作表。",
+        "请先关闭文件夹中已打开的文件，避免读到未保存内容。",
+    ]
+    en_tips = [
+        "Output goes to a 转换结果 subfolder by default; duplicates get _2, _3.",
+        "When converting to csv, only the active sheet of each workbook is saved.",
+        "Close any file from the folder that is already open in Excel first.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "folder",
+                "源文件夹",
+                "Source folder",
+                required=True,
+                zh_hint="例如 D:\\待转换",
+                en_hint="e.g. D:\\to-convert",
+            ),
+            VbaArg(
+                "source_type",
+                "源文件类型",
+                "Source type",
+                kind="choice",
+                default="all",
+                choices=[
+                    ("all", "全部 xls / xlsx / xlsm", "All xls / xlsx / xlsm"),
+                    ("xlsx", "仅 .xlsx", "Only .xlsx"),
+                    ("xls", "仅 .xls", "Only .xls"),
+                    ("xlsm", "仅 .xlsm", "Only .xlsm"),
+                ],
+            ),
+            VbaArg(
+                "target_format",
+                "转换为",
+                "Convert to",
+                kind="choice",
+                default="xlsx",
+                choices=[
+                    ("xlsx", ".xlsx", ".xlsx"),
+                    ("xls", ".xls", ".xls"),
+                    ("csv", ".csv（仅活动表）", ".csv (active sheet only)"),
+                ],
+            ),
+            VbaArg(
+                "output_folder",
+                "输出文件夹",
+                "Output folder",
+                zh_hint="留空表示源文件夹下的「转换结果」",
+                en_hint="Leave blank for a 转换结果 subfolder in the source folder",
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        folder = str(values.get("folder", "")).strip()
+        if not folder:
+            errors.append("请填写源文件夹路径 / Provide the source folder")
+        elif not Path(folder).is_dir():
+            errors.append("找不到这个文件夹 / This folder does not exist")
+        output = str(values.get("output_folder", "")).strip()
+        if output and any(ch in output for ch in '<>"|?*'):
+            errors.append("输出路径含非法字符 / The output path contains invalid characters")
+        if str(values.get("source_type", "all")).strip().lower() not in ("all", "xlsx", "xls", "xlsm"):
+            errors.append("源文件类型不合法 / Invalid source type")
+        if str(values.get("target_format", "xlsx")).strip().lower() not in ("xlsx", "xls", "csv"):
+            errors.append("目标格式不合法 / Invalid target format")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        folder = str(kwargs.get("folder", "")).strip()
+        source_type = str(kwargs.get("source_type", "all")).strip().lower()
+        if source_type not in ("all", "xlsx", "xls", "xlsm"):
+            source_type = "all"
+        target_format = str(kwargs.get("target_format", "xlsx")).strip().lower()
+        if target_format not in ("xlsx", "xls", "csv"):
+            target_format = "xlsx"
+        output_folder = str(kwargs.get("output_folder", "")).strip()
+        body = rf'''Public Sub Clara_BatchConvertFormat()
+    Dim app As Application
+    Dim folderPath As String
+    Dim outDir As String
+    Dim pattern As String
+    Dim sourceType As String
+    Dim targetFormat As String
+    Dim targetExt As String
+    Dim fileName As String
+    Dim baseName As String
+    Dim outName As String
+    Dim srcExt As String
+    Dim outPath As String
+    Dim fileFormat As Long
+    Dim wb As Workbook
+    Dim suffix As Long
+    Dim dotPos As Long
+    Dim converted As Long
+    Dim names As Collection
+    Dim i As Long
+    Dim message As String
+
+    folderPath = {vba_literal(folder)}
+    sourceType = {vba_literal(source_type)}
+    targetFormat = {vba_literal(target_format)}
+    outDir = {vba_literal(output_folder)}
+
+    On Error GoTo Failed
+    Set app = Application
+    app.ScreenUpdating = False
+    app.DisplayAlerts = False
+    app.EnableEvents = False
+    app.StatusBar = "ClaraEasyExcel: starting..."
+
+    If Len(folderPath) = 0 Then
+        Err.Raise vbObjectError + 650, "Clara_BatchConvertFormat", "Please choose a folder"
+    End If
+    If Right$(folderPath, 1) = "\" Then folderPath = Left$(folderPath, Len(folderPath) - 1)
+    If Dir(folderPath, vbDirectory) = "" Then
+        Err.Raise vbObjectError + 651, "Clara_BatchConvertFormat", "Folder not found: " & folderPath
+    End If
+    If Len(outDir) = 0 Then outDir = folderPath & "\转换结果"
+    If Right$(outDir, 1) = "\" Then outDir = Left$(outDir, Len(outDir) - 1)
+    If Dir(outDir, vbDirectory) = "" Then MkDir outDir
+
+    If sourceType = "all" Then
+        pattern = "*.xls*"
+    Else
+        pattern = "*." & sourceType
+    End If
+    If targetFormat = "xls" Then
+        targetExt = "xls"
+        fileFormat = 56
+    ElseIf targetFormat = "csv" Then
+        targetExt = "csv"
+        fileFormat = 6
+    Else
+        targetExt = "xlsx"
+        fileFormat = 51
+    End If
+
+    converted = 0
+    Set names = New Collection
+    fileName = Dir(folderPath & "\" & pattern)
+    Do While Len(fileName) > 0
+        If Left$(fileName, 2) <> "~$" Then names.Add fileName
+        fileName = Dir()
+    Loop
+    For i = 1 To names.Count
+        fileName = names(i)
+        dotPos = InStrRev(fileName, ".")
+        If dotPos > 1 Then
+            srcExt = LCase$(Mid$(fileName, dotPos + 1))
+            If srcExt <> targetExt Then
+                baseName = Left$(fileName, dotPos - 1)
+                outName = baseName & "." & targetExt
+                suffix = 0
+                Do While Dir(outDir & "\" & outName) <> ""
+                    suffix = suffix + 1
+                    If suffix > 999 Then
+                        Err.Raise vbObjectError + 652, "Clara_BatchConvertFormat", _
+                            "Too many files named " & baseName
+                    End If
+                    outName = baseName & "_" & CStr(suffix) & "." & targetExt
+                Loop
+                Set wb = Nothing
+                On Error Resume Next
+                Set wb = app.Workbooks.Open(FileName:=folderPath & "\" & fileName, UpdateLinks:=0)
+                On Error GoTo Failed
+                If Not wb Is Nothing Then
+                    outPath = outDir & "\" & outName
+                    wb.SaveAs FileName:=outPath, FileFormat:=fileFormat
+                    wb.Close SaveChanges:=False
+                    Set wb = Nothing
+                    converted = converted + 1
+                    app.StatusBar = "ClaraEasyExcel: converted " & CStr(converted) & " file(s)"
+                End If
+            End If
+        End If
+    Next i
+    app.StatusBar = "ClaraEasyExcel: converted " & CStr(converted) & " file(s)"
+    app.ScreenUpdating = True
+    app.DisplayAlerts = True
+    app.EnableEvents = True
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    On Error Resume Next
+    If Not wb Is Nothing Then wb.Close SaveChanges:=False
+    Set wb = Nothing
+    On Error GoTo 0
+    app.StatusBar = False
+    app.ScreenUpdating = True
+    app.DisplayAlerts = True
+    app.EnableEvents = True
+    Err.Raise vbObjectError + 653, "Clara_BatchConvertFormat", message
+End Sub'''
+        return module_code(
+            subtitle_zh=f"把「{folder or '所选文件夹'}」批量转换为 {target_format}",
+            subtitle_en=f"Batch-convert {folder or 'a folder'} to {target_format}",
+            procedure="Clara_BatchConvertFormat",
+            body=body,
+        )

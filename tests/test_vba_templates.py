@@ -17,6 +17,7 @@ EXPECTED_ORDER = [
     "SPLITTOWORKBOOKS",
     "RECONCILESHEETS",
     "SUBTOTALBYGROUP",
+    "BATCHCONVERTFORMAT",
 ]
 
 
@@ -313,4 +314,30 @@ def test_subtotal_builds_group_and_value_logic():
     assert template.validate(
         {"sheet": "数据", "group_columns": "A", "value_column": "B",
          "function": "sum", "header_rows": "1", "target": "数据"}
+    )
+
+
+def test_batch_convert_builds_pattern_and_file_format(tmp_path):
+    template = get_template("BatchConvertFormat")
+    code = template.build(
+        folder=str(tmp_path), source_type="xlsm", target_format="csv", output_folder=""
+    )
+    assert 'sourceType = "xlsm"' in code
+    assert 'pattern = "*." & sourceType' in code
+    assert "FileFormat:=fileFormat" in code
+    assert "fileFormat = 6" in code
+    assert "MkDir outDir" in code
+    assert "Set names = New Collection" in code
+    assert "names.Add fileName" in code
+    assert template.validate(
+        {"folder": str(tmp_path), "source_type": "all", "target_format": "xlsx", "output_folder": ""}
+    ) == []
+    assert template.validate(
+        {"folder": "", "source_type": "all", "target_format": "xlsx", "output_folder": ""}
+    )
+    assert template.validate(
+        {"folder": str(tmp_path), "source_type": "pdf", "target_format": "xlsx", "output_folder": ""}
+    )
+    assert template.validate(
+        {"folder": str(tmp_path), "source_type": "all", "target_format": "pdf", "output_folder": ""}
     )
