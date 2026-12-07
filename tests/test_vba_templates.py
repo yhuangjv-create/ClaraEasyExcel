@@ -23,6 +23,7 @@ EXPECTED_ORDER = [
     "FIXTEXTNUMBERS",
     "CONDITIONALROWS",
     "SHEETINDEX",
+    "PAYSLIPS",
 ]
 
 
@@ -483,3 +484,20 @@ def test_sheet_index_rebuilds_links_and_skips_itself():
     assert template.validate({"index_sheet": "目录"}) == []
     assert template.validate({"index_sheet": ""})
     assert template.validate({"index_sheet": "目录[1]"})
+
+
+def test_pay_slips_repeats_header_and_copies_values_only():
+    template = get_template("PaySlips")
+    code = template.build(sheet="工资表", header_rows="2", target="工资条")
+    assert 'sourceName = "工资表"' in code
+    assert 'targetName = "工资条"' in code
+    assert "headerRows = 2" in code
+    assert "dst.Cells.Clear" in code
+    assert "t = t + 2" in code
+    assert "Resize(1, colCount)" in code
+    assert "CountA(src.Cells(r, firstCol)" in code
+    assert template.validate({"sheet": "工资表", "header_rows": "1", "target": "工资条"}) == []
+    assert template.validate({"sheet": "工资表", "header_rows": "x", "target": "工资条"})
+    assert template.validate({"sheet": "工资表", "header_rows": "0", "target": "工资条"})
+    assert template.validate({"sheet": "工资表", "header_rows": "1", "target": "工资表"})
+    assert template.validate({"sheet": "", "header_rows": "1", "target": ""})

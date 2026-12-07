@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.17.13-blue)
+![Version](https://img.shields.io/badge/version-1.17.14-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -102,7 +102,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.17.13 — twenty macros)
+### VBA automation (v1.17.14 — twenty-one macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -132,6 +132,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Fix text numbers & dates | Worksheet, range | Converts numeric/date text to real values; leading-zero codes are skipped |
 | Delete/insert rows by condition | Worksheet, column, comparison, value, header rows, action, count | Deletes matching rows or inserts blank rows above them |
 | Worksheet index | Index sheet name | One clickable hyperlink per visible sheet; rebuilds without duplicates |
+| Pay slips | Payroll sheet, header rows, target sheet | Repeats the header and a blank row for each record; values only |
 
 Safety: no `MsgBox`, `Shell`, external programs, or file deletion in any template. Screen updating, alerts, and events are restored on both the success and failure paths. Before insertion the code is checked for `Option Explicit`, balanced blocks, dangerous APIs, unrestored Excel state, and hard-coded paths. Replacing an existing module exports a `.bas` backup first.
 
@@ -272,7 +273,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.17.13 (2026-12-07)
+### Latest — v1.17.14 (2026-12-07)
+
+- **New: pay slips.** Expands a payroll sheet into one slip per record — header rows are repeated above each record and followed by a blank spacer row, written to a new sheet while the source stays untouched.
+- Multi-row headers are supported, entirely blank rows are skipped, and reruns clear the target sheet first so output never piles up.
+- **Verified on real Excel 16**: three records produced three header/record/blank blocks with correct values, a blank source row was skipped, and a rerun still ended at nine rows; Ruff and **213 tests** pass.
+
+### v1.17.13 (2026-12-07)
 
 - **New: clickable worksheet index.** Rebuilds an index sheet that lists every visible worksheet with a hyperlink to A1; a missing index sheet is created in front, and an existing one is cleared first.
 - The index never links to itself, hidden sheets are skipped, and apostrophes in sheet names are escaped so links keep working.

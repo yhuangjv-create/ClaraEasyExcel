@@ -4474,3 +4474,190 @@ End Function'''
             procedure="Clara_SheetIndex",
             body=body,
         )
+
+
+@register("PaySlips")
+class PaySlips(VbaTemplate):
+    name = "PaySlips"
+    level = "advanced"
+    popularity = 800
+    zh_title = "工资条：每条记录重复表头"
+    en_title = "Pay slips: repeat the header for each record"
+    zh_desc = (
+        "把工资表按人展开成工资条：每人依次复制表头、数据行和一行空白，"
+        "结果写入新工作表，原始数据保持不变。"
+    )
+    en_desc = (
+        "Expands a payroll table into pay slips: each record is preceded by the header "
+        "rows and followed by a blank row, written to a new sheet; the source stays intact."
+    )
+    zh_tips = [
+        "表头行数可设为 1 或更多，多行表头会为每条记录完整重复。",
+        "结果表每次运行都会先清空再写入，重复执行不会累积旧内容。",
+        "只复制值，不复制原表格式；完全空白的数据行会被跳过。",
+    ]
+    en_tips = [
+        "Header rows can be one or more; multi-row headers are repeated for every record.",
+        "The target sheet is cleared on every run, so old output never piles up.",
+        "Values are copied without source formatting; entirely blank rows are skipped.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "sheet",
+                "工资表名称",
+                "Payroll worksheet",
+                zh_hint="留空表示当前活动工作表",
+                en_hint="Leave blank to use the active worksheet",
+            ),
+            VbaArg(
+                "header_rows",
+                "表头行数",
+                "Header rows",
+                default="1",
+                zh_hint="每条记录前重复这些行，如 1",
+                en_hint="Repeated above each record, e.g. 1",
+            ),
+            VbaArg(
+                "target",
+                "工资条表名",
+                "Pay-slip sheet name",
+                default="工资条",
+                required=True,
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        sheet = str(values.get("sheet", "")).strip()
+        if sheet and _bad_sheet_name(sheet):
+            errors.append(
+                "工资表名称不能含 \\ / ? * [ ] :，且不超过 28 个字符 / "
+                "Use a sheet name without \\ / ? * [ ] : and no more than 28 characters"
+            )
+        target = str(values.get("target", "")).strip()
+        if _bad_sheet_name(target):
+            errors.append(
+                "工资条表名不能为空、不能含 \\ / ? * [ ] :，且不超过 28 个字符 / "
+                "Use a non-empty name without \\ / ? * [ ] : and no more than 28 characters"
+            )
+        elif sheet and target.lower() == sheet.lower():
+            errors.append("工资条表名不能与工资表相同 / The pay-slip sheet must differ from the source")
+        header = str(values.get("header_rows", "1")).strip()
+        if not header.isdigit() or not 1 <= int(header) <= 10:
+            errors.append("表头行数请填 1–10 / Header rows must be 1-10")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        sheet = str(kwargs.get("sheet", "")).strip()
+        target = str(kwargs.get("target", "")).strip() or "工资条"
+        header = str(kwargs.get("header_rows", "1")).strip()
+        header_rows = int(header) if header.isdigit() and 1 <= int(header) <= 10 else 1
+        if sheet:
+            zh_subtitle = f"按「{sheet}」生成工资条到「{target}」"
+            en_subtitle = f"Build pay slips from {sheet} into {target}"
+        else:
+            zh_subtitle = f"按当前表生成工资条到「{target}」"
+            en_subtitle = f"Build pay slips from the active sheet into {target}"
+        body = rf'''Public Sub Clara_PaySlips()
+    Dim wb As Workbook
+    Dim src As Worksheet
+    Dim dst As Worksheet
+    Dim sourceName As String
+    Dim targetName As String
+    Dim headerRows As Long
+    Dim firstRow As Long
+    Dim lastRow As Long
+    Dim firstCol As Long
+    Dim lastCol As Long
+    Dim colCount As Long
+    Dim r As Long
+    Dim t As Long
+    Dim h As Long
+    Dim count As Long
+    Dim message As String
+
+    sourceName = {vba_literal(sheet)}
+    targetName = {vba_literal(target)}
+    headerRows = {header_rows}
+
+    On Error GoTo Failed
+    Set wb = ThisWorkbook
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+    Application.StatusBar = "ClaraEasyExcel: building pay slips..."
+
+    If Len(sourceName) = 0 Then
+        Set src = wb.ActiveSheet
+    Else
+        Set src = wb.Worksheets(sourceName)
+    End If
+    If src.Type <> xlWorksheet Then
+        Err.Raise vbObjectError + 710, "Clara_PaySlips", "Not a worksheet: " & src.Name
+    End If
+    If StrComp(src.Name, targetName, vbTextCompare) = 0 Then
+        Err.Raise vbObjectError + 711, "Clara_PaySlips", "Pay-slip sheet must differ from the source"
+    End If
+
+    firstRow = headerRows + 1
+    lastRow = src.UsedRange.Row + src.UsedRange.Rows.Count - 1
+    If lastRow < firstRow Then
+        Err.Raise vbObjectError + 712, "Clara_PaySlips", "No data rows after the header"
+    End If
+    firstCol = src.UsedRange.Column
+    lastCol = firstCol + src.UsedRange.Columns.Count - 1
+    colCount = lastCol - firstCol + 1
+
+    Set dst = Nothing
+    On Error Resume Next
+    Set dst = wb.Worksheets(targetName)
+    On Error GoTo Failed
+    If dst Is Nothing Then
+        Set dst = wb.Worksheets.Add(After:=wb.Worksheets(wb.Worksheets.Count))
+        dst.Name = targetName
+    Else
+        If dst.Type <> xlWorksheet Then
+            Err.Raise vbObjectError + 713, "Clara_PaySlips", "Not a worksheet: " & targetName
+        End If
+        dst.Cells.Clear
+    End If
+
+    t = 1
+    For r = firstRow To lastRow
+        If Application.WorksheetFunction.CountA(src.Cells(r, firstCol).Resize(1, colCount)) > 0 Then
+            For h = 1 To headerRows
+                dst.Cells(t, 1).Resize(1, colCount).Value = _
+                    src.Cells(h, firstCol).Resize(1, colCount).Value
+                t = t + 1
+            Next h
+            dst.Cells(t, 1).Resize(1, colCount).Value = _
+                src.Cells(r, firstCol).Resize(1, colCount).Value
+            t = t + 2
+            count = count + 1
+        End If
+    Next r
+
+    dst.UsedRange.Columns.AutoFit
+    message = CStr(count) & " pay slip(s) written to " & targetName
+    Application.StatusBar = "ClaraEasyExcel: " & message
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    On Error GoTo 0
+    Err.Raise vbObjectError + 719, "Clara_PaySlips", message
+End Sub'''
+        return module_code(
+            subtitle_zh=zh_subtitle,
+            subtitle_en=en_subtitle,
+            procedure="Clara_PaySlips",
+            body=body,
+        )
