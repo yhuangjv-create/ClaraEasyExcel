@@ -11,6 +11,7 @@ EXPECTED_ORDER = [
     "EXPORTPDF",
     "DEDUPEROWS",
     "UNMERGEANDFILL",
+    "FILLBLANKS",
     "MERGEFOLDERWORKBOOKS",
     "SPLITTOWORKBOOKS",
 ]
@@ -200,3 +201,23 @@ def test_unmerge_fill_intersects_used_range_and_fills_areas():
     assert template.validate({"sheet": "", "range": "J:J"}) == []
     assert template.validate({"sheet": "", "range": "A1:"})
     assert template.validate({"sheet": "", "range": "not-a-range"})
+
+
+def test_fill_blanks_supports_down_up_and_constant():
+    template = get_template("FillBlanks")
+    down = template.build(sheet="数据", range="B2:B9", method="down", constant="")
+    up = template.build(method="up")
+    fixed = template.build(method="constant", constant="0")
+    assert 'method = "down"' in down
+    assert "data(r, c) = data(r - 1, c)" in down
+    assert 'method = "up"' in up
+    assert "data(r, c) = data(r + 1, c)" in up
+    assert 'constantValue = "0"' in fixed
+    assert "constantCell = CDbl(constantValue)" in fixed
+    assert "clipToUsed = False" in down
+    assert "clipToUsed = True" in template.build(range="J:J", method="down")
+    assert template.validate({"range": "A1:B9", "method": "down", "constant": ""}) == []
+    assert template.validate({"range": "J:J", "method": "constant", "constant": "0"}) == []
+    assert template.validate({"range": "", "method": "constant", "constant": ""})
+    assert template.validate({"range": "A1:", "method": "down"})
+    assert template.validate({"range": "", "method": "sideways"})

@@ -1860,3 +1860,209 @@ End Sub'''
             procedure="Clara_UnmergeAndFill",
             body=body,
         )
+
+
+@register("FillBlanks")
+class FillBlanks(VbaTemplate):
+    name = "FillBlanks"
+    level = "simple"
+    popularity = 90
+    zh_title = "填充空白单元格"
+    en_title = "Fill blank cells"
+    zh_desc = (
+        "把指定区域里的空白单元格填上：用上一行的值向下填充、用下一行的值向上填充，"
+        "或统一填成一个固定值。"
+    )
+    en_desc = (
+        "Fills blank cells in the chosen range using the value above, the value below, "
+        "or one constant value."
+    )
+    zh_tips = [
+        "留空区域表示整张已用区域；整列选区会先与已用区域取交集。",
+        "只改空白单元格，已有内容不会被覆盖。",
+        "区域内的公式会被计算结果值替换；固定值若为数字会写成数值。",
+    ]
+    en_tips = [
+        "Leave the range blank for the used range; whole-column picks are intersected first.",
+        "Only blank cells change — existing values are never overwritten.",
+        "Formulas in the range become their calculated values; numeric constants are stored as numbers.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "sheet",
+                "工作表名称",
+                "Worksheet",
+                zh_hint="留空表示当前活动工作表",
+                en_hint="Leave blank to use the active worksheet",
+            ),
+            VbaArg(
+                "range",
+                "处理区域",
+                "Range",
+                zh_hint="如 A1:D200、J:J；留空表示整张已用区域",
+                en_hint="e.g. A1:D200 or J:J; leave blank for the whole used range",
+            ),
+            VbaArg(
+                "method",
+                "填充方式",
+                "Fill method",
+                kind="choice",
+                default="down",
+                choices=[
+                    ("down", "用上一行的值向下填充", "Fill down with the value above"),
+                    ("up", "用下一行的值向上填充", "Fill up with the value below"),
+                    ("constant", "统一填写固定值", "Fill with one constant value"),
+                ],
+            ),
+            VbaArg(
+                "constant",
+                "固定填充值",
+                "Constant value",
+                zh_hint="仅当填充方式选择「固定值」时使用",
+                en_hint="Used only when the fill method is a constant value",
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        address = str(values.get("range", "")).strip()
+        if address and not re.fullmatch(_RANGE_PATTERN, address):
+            errors.append("区域请写成 A1、A1:D200 或 J:J / Use A1, A1:D200 or J:J")
+        method = str(values.get("method", "down")).strip().lower()
+        if method not in ("down", "up", "constant"):
+            errors.append("填充方式不合法 / Invalid fill method")
+        if method == "constant" and not str(values.get("constant", "")):
+            errors.append("选择固定值填充时请填写填充值 / Provide the constant value")
+        sheet = str(values.get("sheet", "")).strip()
+        if sheet and _bad_sheet_name(sheet):
+            errors.append("工作表名称不合法 / Invalid worksheet name")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        sheet = str(kwargs.get("sheet", "")).strip()
+        address = str(kwargs.get("range", "")).strip().upper()
+        method = str(kwargs.get("method", "down")).strip().lower()
+        if method not in ("down", "up", "constant"):
+            method = "down"
+        constant = str(kwargs.get("constant", ""))
+        clip_to_used = not address or bool(
+            re.fullmatch(r"\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d+:\$?\d+", address)
+        )
+        body = rf'''Public Sub Clara_FillBlanks()
+    Dim wb As Workbook
+    Dim ws As Worksheet
+    Dim target As Range
+    Dim data As Variant
+    Dim lastRow As Long
+    Dim lastCol As Long
+    Dim r As Long
+    Dim c As Long
+    Dim sourceName As String
+    Dim address As String
+    Dim method As String
+    Dim constantValue As String
+    Dim constantCell As Variant
+    Dim clipToUsed As Boolean
+    Dim message As String
+
+    sourceName = {vba_literal(sheet)}
+    address = {vba_literal(address)}
+    method = {vba_literal(method)}
+    constantValue = {vba_literal(constant)}
+    clipToUsed = {clip_to_used}
+
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+
+    Set wb = ThisWorkbook
+    If Len(sourceName) = 0 Then
+        Set ws = wb.ActiveSheet
+    Else
+        Set ws = wb.Worksheets(sourceName)
+    End If
+    If Len(address) = 0 Then
+        Set target = ws.UsedRange
+    Else
+        Set target = ws.Range(address)
+    End If
+    If clipToUsed Then Set target = Application.Intersect(target, ws.UsedRange)
+    If target Is Nothing Then GoTo Done
+
+    data = target.Value
+    If Not IsArray(data) Then
+        If method = "constant" Then
+            If Clara_FillBlank(data) Then
+                If IsNumeric(constantValue) Then
+                    constantCell = CDbl(constantValue)
+                Else
+                    constantCell = constantValue
+                End If
+                target.Value = constantCell
+            End If
+        End If
+        GoTo Done
+    End If
+    lastRow = UBound(data, 1)
+    lastCol = UBound(data, 2)
+
+    If method = "down" Then
+        For c = 1 To lastCol
+            For r = 2 To lastRow
+                If Clara_FillBlank(data(r, c)) Then data(r, c) = data(r - 1, c)
+            Next r
+        Next c
+    ElseIf method = "up" Then
+        For c = 1 To lastCol
+            For r = lastRow - 1 To 1 Step -1
+                If Clara_FillBlank(data(r, c)) Then data(r, c) = data(r + 1, c)
+            Next r
+        Next c
+    Else
+        If IsNumeric(constantValue) Then
+            constantCell = CDbl(constantValue)
+        Else
+            constantCell = constantValue
+        End If
+        For c = 1 To lastCol
+            For r = 1 To lastRow
+                If Clara_FillBlank(data(r, c)) Then data(r, c) = constantCell
+            Next r
+        Next c
+    End If
+    target.Value = data
+
+Done:
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Err.Raise vbObjectError + 610, "Clara_FillBlanks", message
+End Sub
+
+Private Function Clara_FillBlank(ByVal value As Variant) As Boolean
+    If IsEmpty(value) Then
+        Clara_FillBlank = True
+    ElseIf IsError(value) Then
+        Clara_FillBlank = False
+    ElseIf Len(Trim$(CStr(value))) = 0 Then
+        Clara_FillBlank = True
+    Else
+        Clara_FillBlank = False
+    End If
+End Function'''
+        return module_code(
+            subtitle_zh="填充指定区域中的空白单元格",
+            subtitle_en="Fill blank cells in the chosen range",
+            procedure="Clara_FillBlanks",
+            body=body,
+        )
