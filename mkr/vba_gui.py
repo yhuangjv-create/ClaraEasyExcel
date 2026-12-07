@@ -54,6 +54,39 @@ def _column_letter(address: str) -> str:
     return "".join(ch for ch in head if ch.isalpha()).upper()
 
 
+def _column_number(letters: str) -> int:
+    number = 0
+    for ch in letters:
+        number = number * 26 + (ord(ch) - 64)
+    return number
+
+
+def _column_name(number: int) -> str:
+    name = ""
+    while number > 0:
+        number, remainder = divmod(number - 1, 26)
+        name = chr(65 + remainder) + name
+    return name
+
+
+def _column_letters(address: str) -> str:
+    """'J:J' / 'J5' / 'B:D' / 'J5:K40' → 'J' / 'J' / 'B,C,D' / 'J,K'."""
+    parts = str(address or "").replace("$", "").split(":")
+    first = _column_letter(parts[0])
+    if not first:
+        return ""
+    last = _column_letter(parts[1]) if len(parts) > 1 else first
+    if not last:
+        last = first
+    start = _column_number(first)
+    end = _column_number(last)
+    if start > end:
+        start, end = end, start
+    if end - start > 49:
+        return ""
+    return ",".join(_column_name(index) for index in range(start, end + 1))
+
+
 
 def _ui():
     from mkr import gui as gui_module
@@ -363,6 +396,8 @@ class VbaSetupScreen(QWidget):
             value = str(snap.get("sheet") or "")
         elif key in ("column", "key_column"):
             value = _column_letter(str(snap.get("address") or ""))
+        elif key == "key_columns":
+            value = _column_letters(str(snap.get("address") or ""))
         else:
             cell = _first_cell(str(snap.get("address") or ""))
             ref = str(snap.get("ref") or "")

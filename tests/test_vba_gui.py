@@ -336,4 +336,24 @@ def test_vba_setup_fills_focused_box_from_excel_selection(app, monkeypatch):
     bridge.selection = {**bridge.selection, "address": "AB12", "ref": "Sheet1!AB12"}
     setup._poll_excel_pick()
     assert column_box.text() == "AB"
+
+    # Multi-column key box → a whole column or a multi-column range becomes
+    # comma-separated letters that the template's validator accepts.
+    setup.start("DedupeRows")
+    app.processEvents()
+    keys_box = setup._fields["key_columns"]
+    setup._on_focus_changed(None, keys_box)
+    bridge.selection = {**bridge.selection, "address": "J:J", "ref": "Sheet1!J:J"}
+    setup._poll_excel_pick()
+    assert keys_box.text() == "J"
+
+    setup._on_focus_changed(None, keys_box)
+    bridge.selection = {**bridge.selection, "address": "B:D", "ref": "Sheet1!B:D"}
+    setup._poll_excel_pick()
+    assert keys_box.text() == "B,C,D"
+
+    setup._on_focus_changed(None, keys_box)
+    bridge.selection = {**bridge.selection, "address": "J5:K40", "ref": "Sheet1!J5:K40"}
+    setup._poll_excel_pick()
+    assert keys_box.text() == "J,K"
     win.close()

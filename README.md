@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.17.15-blue)
+![Version](https://img.shields.io/badge/version-1.17.16-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.17.15 (2026-12-07)
+### Latest — v1.17.16 (2026-12-07)
+
+- **Fixed: picking key columns now fills multi-column boxes.** Selecting a whole column (`J:J`) or a multi-column range (`B:D`, `J5:K40`) in Excel now writes `J` or `B,C,D` into “Key columns”. Previously it fell back to reading the first cell's value, so a column pick showed nothing useful.
+- Single-column pickers still return just the first letter; row-only selections are ignored.
+- Added picker regression tests for `J:J`, `B:D`, and `J5:K40`; Ruff and **214 tests** pass.
+
+### v1.17.15 (2026-12-07)
 
 - **Fixed: the bottom status line now follows language switches.** Status messages are no longer stored as fixed strings — the window remembers how to render the current one, so toggling 中文/English redraws it in the new language instead of leaving stale Chinese.
 - Applies to the connection state, theme/copy/write confirmations, and the VBA insert/run/undo messages.

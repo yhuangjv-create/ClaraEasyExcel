@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.17.15-blue)
+![版本](https://img.shields.io/badge/version-1.17.16-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,13 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.17.15（2026-12-07）
+### 最新 — v1.17.16（2026-12-07）
+
+- **修复：选择关键列时不再显示成单元格内容。** 在 Excel 里整列选中 `J:J`、多列 `B:D` 或任意多列区域 `J5:K40`，现在会分别填入 `J`、`B,C,D`、`J,K`；之前会走“读取首个单元格”的兜底逻辑，整列选择时取不到可用值。
+- 单列输入框仍只取首个列字母；整行选择会被忽略。
+- 新增 `J:J`、`B:D`、`J5:K40` 的取列回归测试；Ruff 与 **214 项测试**通过。
+
+### v1.17.15（2026-12-07）
 
 - **修复：底部闪烁状态栏现在跟随中英文切换。** 状态文字不再以固定字符串保存，而是记住渲染方式；切换语言时会按新语言重绘，不再残留中文。
 - 覆盖连接状态、主题/复制/写入提示，以及 VBA 插入、运行、撤销等消息。
