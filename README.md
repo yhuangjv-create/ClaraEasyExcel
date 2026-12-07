@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.17.5-blue)
+![Version](https://img.shields.io/badge/version-1.17.6-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -102,7 +102,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.17.5 — twelve macros)
+### VBA automation (v1.17.6 — thirteen macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -124,6 +124,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Unmerge and fill down | Worksheet, range | Each former merged area is filled with its top-left value |
 | Fill blank cells | Worksheet, range, method, constant | Fill down, fill up, or one constant; whole-column picks are clipped to the used range |
 | Clean text | Worksheet, range, space/break/invisible toggles | Text cells only; handles full-width and non-breaking spaces |
+| Reconcile two sheets | Sheets A/B, key columns, value columns, header rows, scope | Lists only-A, only-B, and value differences; can include matches |
 
 Safety: no `MsgBox`, `Shell`, external programs, or file deletion in any template. Screen updating, alerts, and events are restored on both the success and failure paths. Before insertion the code is checked for `Option Explicit`, balanced blocks, dangerous APIs, unrestored Excel state, and hard-coded paths. Replacing an existing module exports a `.bas` backup first.
 
@@ -264,7 +265,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.17.5 (2026-12-07)
+### Latest — v1.17.6 (2026-12-07)
+
+- **New: reconcile two sheets by a key column.** Lists rows only in A, only in B, and rows with different values; optionally output every matched row too.
+- Numbers compare numerically (`100` equals `100.00`), text compares as written, empty keys are skipped, and results go to a new sheet.
+- **Verified on real Excel 16**: with 4 rows in A and 3 in B, it found 1 value difference, 2 A-only rows, and 1 B-only row; Ruff and **205 tests** pass.
+
+### v1.17.5 (2026-12-07)
 
 - **New: clean text.** Trim and collapse spaces, turn line breaks/tabs into spaces, and drop invisible control characters — text cells only, so numbers and dates are untouched.
 - Recognizes full-width (U+3000) and non-breaking (U+00A0) spaces, which is useful for text exported from websites and ERP systems.

@@ -15,6 +15,7 @@ EXPECTED_ORDER = [
     "CLEANTEXT",
     "MERGEFOLDERWORKBOOKS",
     "SPLITTOWORKBOOKS",
+    "RECONCILESHEETS",
 ]
 
 
@@ -238,3 +239,43 @@ def test_clean_text_only_touches_strings_and_handles_unicode_spaces():
     assert template.validate({"sheet": "数据", "range": "A2:D500"}) == []
     assert template.validate({"sheet": "", "range": "J:J"}) == []
     assert template.validate({"sheet": "", "range": "A2:"})
+
+
+def test_reconcile_builds_key_and_value_comparison_and_validates_pairing():
+    template = get_template("ReconcileSheets")
+    code = template.build(
+        sheet_a="A表",
+        sheet_b="B表",
+        key_a="A",
+        key_b="B",
+        value_a="C",
+        value_b="C",
+        header_rows="1",
+        output_mode="all",
+        target="对账",
+    )
+    assert 'nameA = "A表"' in code
+    assert 'keyB = "B"' in code
+    assert 'valueA = "C"' in code
+    assert "dictB.Exists(keyText)" in code
+    assert "仅A表有" in code and "仅B表有" in code and "值不同" in code
+    assert "showAll = True" in code
+    presence = template.build(sheet_a="A表", sheet_b="B表", key_a="A", key_b="A")
+    assert "colValA = 0" in presence
+    assert "showAll = False" in presence
+    assert template.validate(
+        {"sheet_a": "A表", "sheet_b": "B表", "key_a": "A", "key_b": "A",
+         "value_a": "C", "value_b": "C", "header_rows": "1", "target": "对账"}
+    ) == []
+    assert template.validate(
+        {"sheet_a": "A表", "sheet_b": "B表", "key_a": "A", "key_b": "A",
+         "value_a": "C", "value_b": "", "header_rows": "1", "target": "对账"}
+    )
+    assert template.validate(
+        {"sheet_a": "A表", "sheet_b": "A表", "key_a": "A", "key_b": "A",
+         "value_a": "", "value_b": "", "header_rows": "1", "target": "对账"}
+    )
+    assert template.validate(
+        {"sheet_a": "A表", "sheet_b": "B表", "key_a": "1", "key_b": "A",
+         "value_a": "", "value_b": "", "header_rows": "1", "target": "对账"}
+    )

@@ -2276,3 +2276,334 @@ End Function'''
             procedure="Clara_CleanText",
             body=body,
         )
+
+
+@register("ReconcileSheets")
+class ReconcileSheets(VbaTemplate):
+    name = "ReconcileSheets"
+    level = "intermediate"
+    popularity = 610
+    zh_title = "两张表按关键字对账"
+    en_title = "Reconcile two sheets by a key column"
+    zh_desc = (
+        "在同一工作簿的两张表里按关键字逐行比对，列出「仅 A 表有」「仅 B 表有」"
+        "和「值不同」的记录；也可以选择把所有匹配结果都列出来。"
+    )
+    en_desc = (
+        "Compares two sheets in this workbook by a key column and lists rows only in A, "
+        "only in B, and rows whose values differ; optionally lists every matched row."
+    )
+    zh_tips = [
+        "两张表需要在本工作簿内，且关键字列尽量唯一。",
+        "关键字为空的行会被跳过；值列留空时只比较关键字是否存在。",
+        "数值会按数值比较（100 与 100.00 视为相同），文本按原样比较。",
+    ]
+    en_tips = [
+        "Both sheets must live in this workbook; key values should be unique.",
+        "Rows with an empty key are skipped; leave the value columns blank to compare presence only.",
+        "Numbers compare numerically (100 equals 100.00); text compares as written.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg("sheet_a", "A 表名称", "Sheet A", required=True),
+            VbaArg("sheet_b", "B 表名称", "Sheet B", required=True),
+            VbaArg(
+                "key_a",
+                "A 表关键字列",
+                "A key column",
+                default="A",
+                required=True,
+                zh_hint="填列字母，如 A、B",
+                en_hint="Use a column letter such as A or B",
+            ),
+            VbaArg(
+                "key_b",
+                "B 表关键字列",
+                "B key column",
+                default="A",
+                required=True,
+            ),
+            VbaArg(
+                "value_a",
+                "A 表对比列",
+                "A value column",
+                zh_hint="留空表示只比较关键字是否存在",
+                en_hint="Leave blank to compare presence only",
+            ),
+            VbaArg(
+                "value_b",
+                "B 表对比列",
+                "B value column",
+                zh_hint="填写 A 表对比列时也必须填写",
+                en_hint="Required when A value column is set",
+            ),
+            VbaArg(
+                "header_rows",
+                "表头行数",
+                "Header rows",
+                default="1",
+            ),
+            VbaArg(
+                "output_mode",
+                "输出范围",
+                "Output scope",
+                kind="choice",
+                default="diff",
+                choices=[
+                    ("diff", "只输出差异", "Differences only"),
+                    ("all", "输出全部（含相同）", "Everything, including matches"),
+                ],
+            ),
+            VbaArg(
+                "target",
+                "结果表名称",
+                "Result sheet name",
+                default="对账结果",
+                required=True,
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        sheet_a = str(values.get("sheet_a", "")).strip()
+        sheet_b = str(values.get("sheet_b", "")).strip()
+        target = str(values.get("target", "")).strip()
+        for label, name in (("A 表", sheet_a), ("B 表", sheet_b)):
+            if not name:
+                errors.append(f"请填写{label}名称 / Provide sheet {label[0]}")
+            elif not re.fullmatch(r"[^\\/?*\[\]:]{1,31}", name):
+                errors.append(f"{label}名称不合法 / Invalid sheet name")
+        if sheet_a and sheet_b and sheet_a.lower() == sheet_b.lower():
+            errors.append("A 表和 B 表不能是同一张表 / Sheet A and B must be different")
+        for label, key in (("A", str(values.get("key_a", "")).strip()),
+                           ("B", str(values.get("key_b", "")).strip())):
+            if not re.fullmatch(r"[A-Za-z]{1,3}", key):
+                errors.append(f"{label} 表关键字列请填列字母 / Use a column letter for key {label}")
+        value_a = str(values.get("value_a", "")).strip()
+        value_b = str(values.get("value_b", "")).strip()
+        if bool(value_a) != bool(value_b):
+            errors.append("A/B 表对比列需要同时填写或同时留空 / Set both value columns or neither")
+        for label, value in (("A", value_a), ("B", value_b)):
+            if value and not re.fullmatch(r"[A-Za-z]{1,3}", value):
+                errors.append(f"{label} 表对比列请填列字母 / Use a column letter for value {label}")
+        header = str(values.get("header_rows", "1")).strip()
+        if not re.fullmatch(r"\d{1,2}", header) or int(header) > 10:
+            errors.append("表头行数必须是 0–10 的整数 / Header rows must be 0 to 10")
+        if _bad_sheet_name(target):
+            errors.append("结果表名称不合法 / Use a valid result sheet name")
+        if target and target.lower() in (sheet_a.lower(), sheet_b.lower()):
+            errors.append("结果表不能与 A/B 表同名 / The result sheet must differ from A and B")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        sheet_a = str(kwargs.get("sheet_a", "")).strip()
+        sheet_b = str(kwargs.get("sheet_b", "")).strip()
+        key_a = str(kwargs.get("key_a", "")).strip().upper() or "A"
+        key_b = str(kwargs.get("key_b", "")).strip().upper() or "A"
+        value_a = str(kwargs.get("value_a", "")).strip().upper()
+        value_b = str(kwargs.get("value_b", "")).strip().upper()
+        target = str(kwargs.get("target", "")).strip() or "对账结果"
+        show_all = str(kwargs.get("output_mode", "diff")).strip().lower() == "all"
+        try:
+            header_rows = int(str(kwargs.get("header_rows", "1")).strip() or "1")
+        except ValueError:
+            header_rows = 1
+        body = rf'''Public Sub Clara_ReconcileSheets()
+    Dim wb As Workbook
+    Dim wsA As Worksheet
+    Dim wsB As Worksheet
+    Dim dst As Worksheet
+    Dim dataA As Variant
+    Dim dataB As Variant
+    Dim dictB As Object
+    Dim seenB As Object
+    Dim keyIndex As Variant
+    Dim keyText As String
+    Dim status As String
+    Dim keyA As String
+    Dim keyB As String
+    Dim valueA As String
+    Dim valueB As String
+    Dim targetName As String
+    Dim nameA As String
+    Dim nameB As String
+    Dim colKeyA As Long
+    Dim colKeyB As Long
+    Dim colValA As Long
+    Dim colValB As Long
+    Dim lastA As Long
+    Dim lastB As Long
+    Dim headerRows As Long
+    Dim showAll As Boolean
+    Dim i As Long
+    Dim j As Long
+    Dim outRow As Long
+    Dim textA As String
+    Dim textB As String
+    Dim message As String
+
+    nameA = {vba_literal(sheet_a)}
+    nameB = {vba_literal(sheet_b)}
+    keyA = {vba_literal(key_a)}
+    keyB = {vba_literal(key_b)}
+    valueA = {vba_literal(value_a)}
+    valueB = {vba_literal(value_b)}
+    targetName = {vba_literal(target)}
+    headerRows = {header_rows}
+    showAll = {show_all}
+
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+
+    Set wb = ThisWorkbook
+    If Len(nameA) = 0 Or Len(nameB) = 0 Then
+        Err.Raise vbObjectError + 630, "Clara_ReconcileSheets", "Please provide both sheet names"
+    End If
+    Set wsA = wb.Worksheets(nameA)
+    Set wsB = wb.Worksheets(nameB)
+    If wsA.UsedRange.Cells.Count < 2 Or wsB.UsedRange.Cells.Count < 2 Then
+        Err.Raise vbObjectError + 631, "Clara_ReconcileSheets", "Both sheets need data"
+    End If
+    dataA = wsA.UsedRange.Value
+    dataB = wsB.UsedRange.Value
+    If Not IsArray(dataA) Or Not IsArray(dataB) Then
+        Err.Raise vbObjectError + 632, "Clara_ReconcileSheets", "Both sheets need at least two rows"
+    End If
+    lastA = UBound(dataA, 1)
+    lastB = UBound(dataB, 1)
+    If lastA <= headerRows Or lastB <= headerRows Then
+        Err.Raise vbObjectError + 633, "Clara_ReconcileSheets", "No data rows after the header"
+    End If
+
+    colKeyA = Clara_ReconCol(wsA, keyA)
+    colKeyB = Clara_ReconCol(wsB, keyB)
+    colValA = 0
+    colValB = 0
+    If Len(valueA) > 0 Then
+        colValA = Clara_ReconCol(wsA, valueA)
+        colValB = Clara_ReconCol(wsB, valueB)
+    End If
+    If colKeyA < 1 Or colKeyA > UBound(dataA, 2) Or colKeyB < 1 Or colKeyB > UBound(dataB, 2) Then
+        Err.Raise vbObjectError + 634, "Clara_ReconcileSheets", "Key column is outside the used range"
+    End If
+    If colValA > 0 Then
+        If colValA > UBound(dataA, 2) Or colValB < 1 Or colValB > UBound(dataB, 2) Then
+            Err.Raise vbObjectError + 635, "Clara_ReconcileSheets", "Value column is outside the used range"
+        End If
+    End If
+
+    Set dictB = CreateObject("Scripting.Dictionary")
+    Set seenB = CreateObject("Scripting.Dictionary")
+    For j = headerRows + 1 To lastB
+        keyText = Clara_ReconText(dataB(j, colKeyB))
+        If Len(keyText) > 0 Then
+            If Not dictB.Exists(keyText) Then
+                dictB.Add keyText, j
+                seenB.Add keyText, False
+            End If
+        End If
+    Next j
+
+    Set dst = Nothing
+    On Error Resume Next
+    Set dst = wb.Worksheets(targetName)
+    On Error GoTo Failed
+    If dst Is Nothing Then
+        Set dst = wb.Worksheets.Add(After:=wb.Worksheets(wb.Worksheets.Count))
+        dst.Name = targetName
+    End If
+    dst.Cells.UnMerge
+    dst.Cells.Clear
+    dst.Cells(1, 1).Value = "状态"
+    dst.Cells(1, 2).Value = "关键字"
+    If colValA > 0 Then
+        dst.Cells(1, 3).Value = "A表值"
+        dst.Cells(1, 4).Value = "B表值"
+    Else
+        dst.Cells(1, 3).Value = "A表"
+        dst.Cells(1, 4).Value = "B表"
+    End If
+
+    outRow = 2
+    For i = headerRows + 1 To lastA
+        keyText = Clara_ReconText(dataA(i, colKeyA))
+        If Len(keyText) > 0 Then
+            If dictB.Exists(keyText) Then
+                seenB(keyText) = True
+                status = "相同"
+                If colValA > 0 Then
+                    textA = Clara_ReconText(dataA(i, colValA))
+                    textB = Clara_ReconText(dataB(CLng(dictB(keyText)), colValB))
+                    If StrComp(textA, textB, vbBinaryCompare) <> 0 Then
+                        status = "值不同"
+                    End If
+                End If
+                If showAll Or status <> "相同" Then
+                    dst.Cells(outRow, 1).Value = status
+                    dst.Cells(outRow, 2).Value = dataA(i, colKeyA)
+                    If colValA > 0 Then dst.Cells(outRow, 3).Value = dataA(i, colValA)
+                    If colValA > 0 Then dst.Cells(outRow, 4).Value = dataB(CLng(dictB(keyText)), colValB)
+                    outRow = outRow + 1
+                End If
+            Else
+                dst.Cells(outRow, 1).Value = "仅A表有"
+                dst.Cells(outRow, 2).Value = dataA(i, colKeyA)
+                If colValA > 0 Then dst.Cells(outRow, 3).Value = dataA(i, colValA)
+                outRow = outRow + 1
+            End If
+        End If
+    Next i
+
+    For j = headerRows + 1 To lastB
+        keyText = Clara_ReconText(dataB(j, colKeyB))
+        If Len(keyText) > 0 Then
+            If Not seenB(keyText) Then
+                seenB(keyText) = True
+                dst.Cells(outRow, 1).Value = "仅B表有"
+                dst.Cells(outRow, 2).Value = dataB(j, colKeyB)
+                If colValA > 0 Then dst.Cells(outRow, 4).Value = dataB(j, colValB)
+                outRow = outRow + 1
+            End If
+        End If
+    Next j
+
+    dst.Columns.AutoFit
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Err.Raise vbObjectError + 636, "Clara_ReconcileSheets", message
+End Sub
+
+Private Function Clara_ReconCol(ByVal ws As Worksheet, ByVal letter As String) As Long
+    Clara_ReconCol = ws.Range(letter & "1").Column - ws.UsedRange.Column + 1
+End Function
+
+Private Function Clara_ReconText(ByVal value As Variant) As String
+    If IsError(value) Then
+        Clara_ReconText = "#ERROR"
+    ElseIf IsEmpty(value) Then
+        Clara_ReconText = ""
+    ElseIf VarType(value) = vbDate Then
+        Clara_ReconText = Format$(value, "yyyy-mm-dd hh:mm:ss")
+    ElseIf IsNumeric(value) And VarType(value) <> vbString Then
+        Clara_ReconText = Trim$(CStr(CDbl(value)))
+    Else
+        Clara_ReconText = Trim$(CStr(value))
+    End If
+End Function'''
+        return module_code(
+            subtitle_zh=f"对账「{sheet_a or 'A表'}」与「{sheet_b or 'B表'}」",
+            subtitle_en=f"Reconcile {sheet_a or 'sheet A'} with {sheet_b or 'sheet B'}",
+            procedure="Clara_ReconcileSheets",
+            body=body,
+        )
