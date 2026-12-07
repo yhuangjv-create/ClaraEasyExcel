@@ -408,6 +408,12 @@ def test_source_sheet_box_shows_active_sheet_and_workbook(app, monkeypatch):
     assert "当前工作表：Sheet1" in box.placeholderText()
     assert "Book1.xlsm" in box.placeholderText()
 
+    # Manual sheet switches in Excel are picked up by the polling timer,
+    # even when no field is armed for picking.
+    win.bridge.selection = {**win.bridge.selection, "sheet": "Sheet3", "ref": "Sheet3!A1"}
+    setup._poll_excel_pick()
+    assert "当前工作表：Sheet3" in box.placeholderText()
+
     # Picking a cell on another sheet fills the box and refreshes the hint.
     setup._on_focus_changed(None, box)
     win.bridge.selection = {

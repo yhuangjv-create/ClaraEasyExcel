@@ -560,7 +560,11 @@ class VbaSetupScreen(QWidget):
         return str(snap.get("ref") or "")
 
     def _poll_excel_pick(self) -> None:
-        if not self.isVisible() or not self._pick_key:
+        if not self.isVisible():
+            return
+        # Follow manual workbook/worksheet switches even when no field is armed.
+        self._refresh_sheet_placeholders()
+        if not self._pick_key:
             return
         if not _excel_is_foreground():
             return
@@ -629,12 +633,11 @@ class VbaSetupScreen(QWidget):
             return
         sheet_name, workbook_name = self._current_sheet_info()
         lang = Config.get().lang
+        text = _sheet_placeholder(lang, sheet_name, workbook_name)
         for key in _SHEET_ARG_KEYS:
             widget = self._fields.get(key)
-            if isinstance(widget, QLineEdit):
-                widget.setPlaceholderText(
-                    _sheet_placeholder(lang, sheet_name, workbook_name)
-                )
+            if isinstance(widget, QLineEdit) and widget.placeholderText() != text:
+                widget.setPlaceholderText(text)
 
     def hideEvent(self, event) -> None:
         self._pick_timer.stop()

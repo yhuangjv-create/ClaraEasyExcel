@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.17.21-blue)
+![版本](https://img.shields.io/badge/version-1.17.22-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,12 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.17.21（2026-12-07）
+### 最新 — v1.17.22（2026-12-07）
+
+- **源工作表自动跟随 Excel。** 打开 VBA 参数页时，软件持续监测当前工作簿和工作表；手动切换工作簿、工作表或切回 Excel 后，“源工作表名称”里的提示会实时更新，无需点击输入框。
+- Ruff 与 **216 项测试**通过。
+
+### v1.17.21（2026-12-07）
 
 - **“第 N 次”的数字现在一眼可改。** 下拉项里的数字显示为蓝色小标签；选中后数字自动高亮，可直接输入，也可按 ↑/↓ 调整（1–9999），默认 2。
 - Ruff 与 **216 项测试**通过。
