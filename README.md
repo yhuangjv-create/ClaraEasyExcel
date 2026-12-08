@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.18.1-blue)
+![Version](https://img.shields.io/badge/version-1.18.2-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.18.1 (2026-12-07)
+### Latest — v1.18.2 (2026-12-08)
+
+- **Fill blanks now copies the neighbour's formula.** When the cell above (fill down) or below (fill up) holds a formula, the blank gets that formula with relative references adjusted — not a frozen value. Constants are still copied as values, and formulas already inside the range are never flattened.
+- Blank cells outside the used range at the tail of the selection are now filled too.
+- Ruff and **216 tests** pass; verified in real Excel 16.
+
+### v1.18.1 (2026-12-07)
 
 - **Fixed the disappearing dropdown arrow.** Custom combo sub-control rules in v1.18.0 hid the native arrow; they are gone now, so “Keep which row” and every other dropdown shows its arrow again.
 - The home prompt now wraps instead of being clipped, and disabled buttons got a more readable muted palette.

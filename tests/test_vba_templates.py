@@ -252,15 +252,21 @@ def test_unmerge_fill_intersects_used_range_and_fills_areas():
     assert template.validate({"sheet": "", "range": "not-a-range"})
 
 
-def test_fill_blanks_supports_down_up_and_constant():
+def test_fill_blanks_copies_formulas_and_only_touches_empty_cells():
     template = get_template("FillBlanks")
     down = template.build(sheet="数据", range="B2:B9", method="down", constant="")
     up = template.build(method="up")
     fixed = template.build(method="constant", constant="0")
     assert 'method = "down"' in down
-    assert "data(r, c) = data(r - 1, c)" in down
-    assert 'method = "up"' in up
-    assert "data(r, c) = data(r + 1, c)" in up
+    assert "formulas = target.Formula" in down
+    assert "Clara_IsFormula(formulas(r, c))" in down
+    assert "fillRange.FillDown" in down
+    assert "fillRange.FillUp" in up
+    assert ".MergeCells Then" in down
+    # The neighbour is copied as a formula (relative refs adjust), not flattened to a value.
+    assert "target.Value = data" not in down
+    assert "Private Function Clara_FillBlank(" in down
+    assert "Private Function Clara_IsFormula(" in down
     assert 'constantValue = "0"' in fixed
     assert "constantCell = CDbl(constantValue)" in fixed
     assert "clipToUsed = False" in down

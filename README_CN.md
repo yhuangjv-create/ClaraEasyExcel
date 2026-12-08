@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.18.1-blue)
+![版本](https://img.shields.io/badge/version-1.18.2-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,13 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.18.1（2026-12-07）
+### 最新 — v1.18.2（2026-12-08）
+
+- **填充空白改为复制相邻单元格的公式。** 向上/向下填充时，若相邻单元格是公式，填入的是公式（相对引用自动调整），而不是把计算结果当成固定值；相邻是常量时仍复制该值，区域内已有公式不会被压平。
+- 选区尾部、已用区域之外的空白单元格现在也会被填充。
+- Ruff 与 **216 项测试**通过；真实 Excel 16 验证通过。
+
+### v1.18.1（2026-12-07）
 
 - **修复下拉箭头消失。** v1.18.0 自定义的下拉子控件样式覆盖了原生箭头，现已移除，“保留哪一条”及其他所有下拉框恢复正常箭头。
 - 首页提示语改为自动换行，不再被截断；禁用按钮改为更易读的暗色配色。

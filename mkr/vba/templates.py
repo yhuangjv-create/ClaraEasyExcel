@@ -1926,22 +1926,23 @@ class FillBlanks(VbaTemplate):
     zh_title = "填充空白单元格"
     en_title = "Fill blank cells"
     zh_desc = (
-        "把指定区域里的空白单元格填上：用上一行的值向下填充、用下一行的值向上填充，"
-        "或统一填成一个固定值。"
+        "把指定区域里的空白单元格填上：向下沿用上一行的内容、向上沿用下一行的内容；"
+        "相邻单元格是公式时填充公式（相对引用自动调整），是常量时填充该值，也可统一填固定值。"
     )
     en_desc = (
-        "Fills blank cells in the chosen range using the value above, the value below, "
-        "or one constant value."
+        "Fills blank cells in the chosen range from the row above or below. Formulas are "
+        "copied as formulas with relative references adjusted; constants are copied as values. "
+        "A single constant can also be used."
     )
     zh_tips = [
+        "只处理真正的空白单元格，已有内容和公式不会被覆盖。",
+        "向下/向上填充会沿用相邻单元格的公式或常量值；公式的相对引用会自动调整。",
         "留空区域表示整张已用区域；整列选区会先与已用区域取交集。",
-        "只改空白单元格，已有内容不会被覆盖。",
-        "区域内的公式会被计算结果值替换；固定值若为数字会写成数值。",
     ]
     en_tips = [
+        "Only truly empty cells change — existing values and formulas are never overwritten.",
+        "Fill down/up reuses the neighbouring formula or constant; relative references adjust.",
         "Leave the range blank for the used range; whole-column picks are intersected first.",
-        "Only blank cells change — existing values are never overwritten.",
-        "Formulas in the range become their calculated values; numeric constants are stored as numbers.",
     ]
 
     def args(self) -> list[VbaArg]:
@@ -1967,8 +1968,8 @@ class FillBlanks(VbaTemplate):
                 kind="choice",
                 default="down",
                 choices=[
-                    ("down", "用上一行的值向下填充", "Fill down with the value above"),
-                    ("up", "用下一行的值向上填充", "Fill up with the value below"),
+                    ("down", "沿用上一行向下填充（公式或值）", "Fill down from the row above (formula or value)"),
+                    ("up", "沿用下一行向上填充（公式或值）", "Fill up from the row below (formula or value)"),
                     ("constant", "统一填写固定值", "Fill with one constant value"),
                 ],
             ),
@@ -2011,10 +2012,14 @@ class FillBlanks(VbaTemplate):
     Dim ws As Worksheet
     Dim target As Range
     Dim data As Variant
+    Dim formulas As Variant
+    Dim fillRange As Range
     Dim lastRow As Long
     Dim lastCol As Long
     Dim r As Long
     Dim c As Long
+    Dim startRow As Long
+    Dim endRow As Long
     Dim sourceName As String
     Dim address As String
     Dim method As String
@@ -2048,36 +2053,29 @@ class FillBlanks(VbaTemplate):
     If clipToUsed Then Set target = Application.Intersect(target, ws.UsedRange)
     If target Is Nothing Then GoTo Done
 
+    ' Read values and formulas once: a neighbour with a formula is copied as a
+    ' formula (relative references adjust), constants are copied as values.
     data = target.Value
     If Not IsArray(data) Then
         If method = "constant" Then
             If Clara_FillBlank(data) Then
-                If IsNumeric(constantValue) Then
-                    constantCell = CDbl(constantValue)
-                Else
-                    constantCell = constantValue
+                If Not target.HasFormula Then
+                    If IsNumeric(constantValue) Then
+                        constantCell = CDbl(constantValue)
+                    Else
+                        constantCell = constantValue
+                    End If
+                    If Not target.MergeCells Then target.Value = constantCell
                 End If
-                target.Value = constantCell
             End If
         End If
         GoTo Done
     End If
+    formulas = target.Formula
     lastRow = UBound(data, 1)
     lastCol = UBound(data, 2)
 
-    If method = "down" Then
-        For c = 1 To lastCol
-            For r = 2 To lastRow
-                If Clara_FillBlank(data(r, c)) Then data(r, c) = data(r - 1, c)
-            Next r
-        Next c
-    ElseIf method = "up" Then
-        For c = 1 To lastCol
-            For r = lastRow - 1 To 1 Step -1
-                If Clara_FillBlank(data(r, c)) Then data(r, c) = data(r + 1, c)
-            Next r
-        Next c
-    Else
+    If method = "constant" Then
         If IsNumeric(constantValue) Then
             constantCell = CDbl(constantValue)
         Else
@@ -2085,11 +2083,73 @@ class FillBlanks(VbaTemplate):
         End If
         For c = 1 To lastCol
             For r = 1 To lastRow
-                If Clara_FillBlank(data(r, c)) Then data(r, c) = constantCell
+                If Clara_FillBlank(data(r, c)) Then
+                    If Not Clara_IsFormula(formulas(r, c)) Then
+                        If Not target.Cells(r, c).MergeCells Then
+                            target.Cells(r, c).Value = constantCell
+                        End If
+                    End If
+                End If
             Next r
         Next c
+        GoTo Done
     End If
-    target.Value = data
+
+    If method = "down" Then
+        For c = 1 To lastCol
+            r = 2
+            Do While r <= lastRow
+                If Clara_FillBlank(data(r, c)) Then
+                    If Not Clara_IsFormula(formulas(r, c)) Then
+                        If Not target.Cells(r, c).MergeCells Then
+                            startRow = r
+                            endRow = r
+                            Do While endRow < lastRow
+                                If Not Clara_FillBlank(data(endRow + 1, c)) Then Exit Do
+                                If Clara_IsFormula(formulas(endRow + 1, c)) Then Exit Do
+                                If target.Cells(endRow + 1, c).MergeCells Then Exit Do
+                                endRow = endRow + 1
+                            Loop
+                            If Not target.Cells(startRow - 1, c).MergeCells Then
+                                Set fillRange = ws.Range(target.Cells(startRow - 1, c), _
+                                    target.Cells(endRow, c))
+                                fillRange.FillDown
+                            End If
+                            r = endRow
+                        End If
+                    End If
+                End If
+                r = r + 1
+            Loop
+        Next c
+    ElseIf method = "up" Then
+        For c = 1 To lastCol
+            r = lastRow - 1
+            Do While r >= 1
+                If Clara_FillBlank(data(r, c)) Then
+                    If Not Clara_IsFormula(formulas(r, c)) Then
+                        If Not target.Cells(r, c).MergeCells Then
+                            startRow = r
+                            endRow = r
+                            Do While endRow > 1
+                                If Not Clara_FillBlank(data(endRow - 1, c)) Then Exit Do
+                                If Clara_IsFormula(formulas(endRow - 1, c)) Then Exit Do
+                                If target.Cells(endRow - 1, c).MergeCells Then Exit Do
+                                endRow = endRow - 1
+                            Loop
+                            If Not target.Cells(startRow + 1, c).MergeCells Then
+                                Set fillRange = ws.Range(target.Cells(startRow + 1, c), _
+                                    target.Cells(endRow, c))
+                                fillRange.FillUp
+                            End If
+                            r = endRow
+                        End If
+                    End If
+                End If
+                r = r - 1
+            Loop
+        Next c
+    End If
 
 Done:
     Application.ScreenUpdating = True
@@ -2114,6 +2174,14 @@ Private Function Clara_FillBlank(ByVal value As Variant) As Boolean
         Clara_FillBlank = True
     Else
         Clara_FillBlank = False
+    End If
+End Function
+
+Private Function Clara_IsFormula(ByVal value As Variant) As Boolean
+    If VarType(value) = vbString Then
+        Clara_IsFormula = (Left$(CStr(value), 1) = "=")
+    Else
+        Clara_IsFormula = False
     End If
 End Function'''
         return module_code(
