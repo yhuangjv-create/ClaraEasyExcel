@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.18.2-blue)
+![Version](https://img.shields.io/badge/version-1.18.3-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,12 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.18.2 (2026-12-08)
+### Latest — v1.18.3 (2026-12-08)
+
+- **Fixed combo dropdowns clipping their own items.** Popup lists now auto-expand to the widest label and cap at 10 rows max, so every option is fully visible — no more text being cut off.
+- Ruff and **216 tests** pass.
+
+### v1.18.2 (2026-12-08)
 
 - **Fill blanks now copies the neighbour's formula.** When the cell above (fill down) or below (fill up) holds a formula, the blank gets that formula with relative references adjusted — not a frozen value. Constants are still copied as values, and formulas already inside the range are never flattened.
 - Blank cells outside the used range at the tail of the selection are now filled too.

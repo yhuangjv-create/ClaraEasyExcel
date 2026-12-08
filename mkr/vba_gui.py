@@ -37,6 +37,28 @@ except Exception:  # pragma: no cover - non-Windows fallback
     _win32gui = None
 
 
+class _WidePopupComboBox(QComboBox):
+    """Popup auto-expands to fit the longest item so labels are never clipped."""
+
+    _MAX_VISIBLE_ROWS = 10
+
+    def showPopup(self):
+        super().showPopup()
+        view = self.view()
+        if view is None:
+            return
+        fm = self.fontMetrics()
+        widest = self.width()
+        for i in range(self.count()):
+            widest = max(widest, fm.horizontalAdvance(self.itemText(i)))
+        target_w = widest + 56  # padding + scrollbar + arrow clearance
+        view.setMinimumWidth(target_w)
+        row_h = max(view.sizeHintForRow(0), fm.height() + 10)
+        visible = min(self.count(), self._MAX_VISIBLE_ROWS)
+        target_h = row_h * visible + 8
+        view.resize(target_w, target_h)
+
+
 def _excel_is_foreground() -> bool:
     """True while the user is working inside an Excel window."""
     if _win32gui is None:
@@ -397,7 +419,7 @@ class VbaSetupScreen(QWidget):
             self.form_layout.addWidget(label)
 
             if arg.kind == "choice":
-                widget = QComboBox()
+                widget = _WidePopupComboBox()
                 widget.setStyleSheet(style.INPUT)
                 for value, zh_label, en_label in arg.choices:
                     widget.addItem(zh_label if lang == "zh" else en_label, value)

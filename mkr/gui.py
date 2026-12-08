@@ -45,7 +45,7 @@ from mkr.formulas.base import ArgStep, FormulaBase, all_formula_names, get_formu
 from mkr.i18n import tr
 from mkr.intent import detect
 from mkr.vba import all_template_names, check_code, get_template
-from mkr.vba_gui import VbaPreviewScreen, VbaSetupScreen
+from mkr.vba_gui import VbaPreviewScreen, VbaSetupScreen, _WidePopupComboBox
 
 # ---------- theme palette ------------------------------------------------
 # One base colour drives the whole theme: every surface / text colour is
@@ -918,7 +918,7 @@ class WizardScreen(QWidget):
         self.input_line.returnPressed.connect(self._on_next)
         v.addWidget(self.input_line)
 
-        self.input_combo = QComboBox()
+        self.input_combo = _WidePopupComboBox()
         self.input_combo.setStyleSheet(Style.INPUT)
         self.input_combo.setVisible(False)
         v.addWidget(self.input_combo)
