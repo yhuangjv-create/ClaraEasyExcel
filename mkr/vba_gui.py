@@ -37,10 +37,29 @@ except Exception:  # pragma: no cover - non-Windows fallback
     _win32gui = None
 
 
+class _ComboItemDelegate(QStyledItemDelegate):
+    """Give popup rows their real (padded) height.
+
+    The stylesheet pads ``QComboBox QAbstractItemView::item``, but Qt's
+    ``sizeHintForRow`` ignores that padding, so the native popup sizes itself
+    a few pixels short and clips the last row.  Reporting the padded height
+    here makes the popup tall enough for every row.
+    """
+
+    def sizeHint(self, option, index):
+        size = super().sizeHint(option, index)
+        return QSize(size.width(), max(size.height(), option.fontMetrics.height() + 10))
+
+
 class _WidePopupComboBox(QComboBox):
     """Popup auto-expands to fit the longest item so labels are never clipped."""
 
     _MAX_VISIBLE_ROWS = 10
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setMaxVisibleItems(self._MAX_VISIBLE_ROWS)
+        self.setItemDelegate(_ComboItemDelegate(self))
 
     def showPopup(self):
         super().showPopup()
@@ -51,12 +70,13 @@ class _WidePopupComboBox(QComboBox):
         widest = self.width()
         for i in range(self.count()):
             widest = max(widest, fm.horizontalAdvance(self.itemText(i)))
-        target_w = widest + 56  # padding + scrollbar + arrow clearance
-        view.setMinimumWidth(target_w)
-        row_h = max(view.sizeHintForRow(0), fm.height() + 10)
-        visible = min(self.count(), self._MAX_VISIBLE_ROWS)
-        target_h = row_h * visible + 8
-        view.resize(target_w, target_h)
+        view.setMinimumWidth(widest + 56)  # padding + scrollbar + arrow clearance
+        # The native popup frame paints a light band around the list; make it
+        # use the popup's own background so the edges blend in.
+        container = view.window()
+        if container is not view:
+            bg = view.palette().base().color().name()
+            container.setStyleSheet(f"background: {bg};")
 
 
 def _excel_is_foreground() -> bool:
@@ -167,7 +187,7 @@ def _split_keep_choice(text: str) -> tuple[str, str]:
     return "first", "1"
 
 
-class _KeepChoiceDelegate(QStyledItemDelegate):
+class _KeepChoiceDelegate(_ComboItemDelegate):
     """Draw the Nth-occurrence number as a small editable token."""
 
     ACCENT = "#1a73e8"

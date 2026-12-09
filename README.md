@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.18.4-blue)
+![Version](https://img.shields.io/badge/version-1.18.5-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,12 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.18.4 (2026-12-09)
+### Latest — v1.18.5 (2026-12-09)
+
+- **Dropdown popups now show every row and lost their white edges.** Each row reports its real padded height, so short lists (e.g. Fill method, 3 options) are no longer clipped; the native popup frame is painted with the popup's own colour, removing the white bands at the top and bottom.
+- Ruff and **217 tests** pass.
+
+### v1.18.4 (2026-12-09)
 
 - **Area boxes now detect your Excel selection automatically.** On any macro page (e.g. Fill blanks → Range), just drag-select the region in Excel — the box fills itself; no need to click the box first. Works for range, column and multi-column boxes; a new selection refreshes the box, while text you typed yourself is never overwritten.
 - Ruff and **217 tests** pass.
