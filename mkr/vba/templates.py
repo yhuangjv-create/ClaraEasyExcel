@@ -2200,20 +2200,25 @@ class CleanText(VbaTemplate):
     zh_title = "文本清洗（空格 / 换行 / 不可见字符）"
     en_title = "Clean text (spaces, line breaks, invisible characters)"
     zh_desc = (
-        "清理选定区域里的文本：去掉首尾空格并合并连续空格、把换行和制表符变成空格、"
-        "删除除不掉的不可见控制字符。数字和日期不会被改动。"
+        "清理选定区域里的文本。清理项目可多选：去首尾空格、换行转空格、删除控制字符、"
+        "删除零宽空格与 BOM、删除软连字符，还可以去掉数字前的单引号并转成真正的数字。"
+        "数字和日期不会被乱改。"
     )
     en_desc = (
-        "Cleans text in the chosen range: trims and collapses spaces, turns line breaks "
-        "and tabs into spaces, and removes invisible control characters. Numbers and dates stay as they are."
+        "Cleans text in the chosen range. Tick any actions: trim spaces, turn line breaks "
+        "into spaces, remove control characters, zero-width space / BOM, soft hyphens, or "
+        "strip the leading apostrophe so text numbers become real numbers."
     )
     zh_tips = [
         "只处理文本单元格；数字、日期和公式保持不变。",
-        "不区分全角/半角，也不会改写中文字符。",
+        "「去掉数字前的单引号」只对以单引号开头的单元格生效，00123 会变成 123，请确认是否要保留前导 0。",
+        "零宽空格、BOM、软连字符常见于网页或 PDF 复制的内容，肉眼通常看不见。",
     ]
     en_tips = [
         "Only text cells are changed; numbers, dates, and formulas are left alone.",
-        "Full-width and half-width characters are not converted; Chinese text is untouched.",
+        "The apostrophe option only touches cells starting with ' — 00123 becomes 123,",
+        "so check whether leading zeros matter.",
+        "Zero-width space, BOM, and soft hyphens usually come from web pages or PDFs and are invisible.",
     ]
 
     def args(self) -> list[VbaArg]:
@@ -2233,37 +2238,45 @@ class CleanText(VbaTemplate):
                 en_hint="e.g. A2:D500; leave blank for the whole used range",
             ),
             VbaArg(
-                "trim_spaces",
-                "清理空格",
-                "Trim spaces",
-                kind="choice",
-                default="yes",
+                "clean",
+                "清理项目（可多选）",
+                "Clean-up actions (pick any)",
+                kind="multi",
+                default="trim,breaks,control",
                 choices=[
-                    ("yes", "去首尾空格并合并连续空格", "Trim and collapse spaces"),
-                    ("no", "不处理空格", "Leave spaces"),
+                    (
+                        "trim",
+                        "去掉首尾空格，多个连续空格合并成一个",
+                        "Trim edges and collapse repeated spaces",
+                    ),
+                    (
+                        "breaks",
+                        "单元格内的换行、Tab 制表符变成空格",
+                        "Line breaks and tabs become spaces",
+                    ),
+                    (
+                        "control",
+                        "删除 ASCII 控制字符 U+0000–U+001F（保留 Tab、换行、回车）",
+                        "Remove ASCII control characters U+0000–U+001F (keeps Tab/CR/LF)",
+                    ),
+                    (
+                        "hidden",
+                        "删除零宽空格 U+200B 和 BOM U+FEFF（网页复制常见，肉眼看不见）",
+                        "Remove zero-width space U+200B and BOM U+FEFF (common from web pages)",
+                    ),
+                    (
+                        "soft",
+                        "删除软连字符 U+00AD（网页/PDF 复制常见，看似连字符）",
+                        "Remove soft hyphen U+00AD (common from web/PDF, looks like a hyphen)",
+                    ),
+                    (
+                        "apostrophe",
+                        "去掉数字前的单引号 ' 并转为数字（00123 会变成 123）",
+                        "Strip the leading apostrophe and convert to a real number (00123 → 123)",
+                    ),
                 ],
-            ),
-            VbaArg(
-                "remove_breaks",
-                "换行/制表符换成空格",
-                "Turn line breaks and tabs into spaces",
-                kind="choice",
-                default="yes",
-                choices=[
-                    ("yes", "换行和制表符变成空格", "Replace with spaces"),
-                    ("no", "保留换行", "Keep line breaks"),
-                ],
-            ),
-            VbaArg(
-                "remove_invisible",
-                "删除不可见字符",
-                "Remove invisible characters",
-                kind="choice",
-                default="yes",
-                choices=[
-                    ("yes", "删除控制字符", "Remove control characters"),
-                    ("no", "保留", "Keep them"),
-                ],
+                zh_hint="在下拉列表里打勾选择，可多选；不勾的项目不会被处理",
+                en_hint="Tick any actions in the list; unticked ones are left untouched",
             ),
         ]
 
@@ -2280,14 +2293,26 @@ class CleanText(VbaTemplate):
     def build(self, **kwargs) -> str:
         sheet = str(kwargs.get("sheet", "")).strip()
         address = str(kwargs.get("range", "")).strip().upper()
-        trim_spaces = _yes(kwargs, "trim_spaces")
-        remove_breaks = _yes(kwargs, "remove_breaks")
-        remove_invisible = _yes(kwargs, "remove_invisible")
+        actions = {
+            part.strip()
+            for part in str(kwargs.get("clean", "trim,breaks,control")).split(",")
+            if part.strip()
+        }
+        trim_spaces = "trim" in actions
+        remove_breaks = "breaks" in actions
+        remove_invisible = "control" in actions
+        remove_zero_width = "hidden" in actions
+        remove_soft_hyphen = "soft" in actions
+        strip_apostrophe = "apostrophe" in actions
         body = rf'''Public Sub Clara_CleanText()
     Dim wb As Workbook
     Dim ws As Worksheet
     Dim target As Range
+    Dim cell As Range
     Dim data As Variant
+    Dim formulas As Variant
+    Dim fixNumeric() As Boolean
+    Dim keepFormula As Boolean
     Dim lastRow As Long
     Dim lastCol As Long
     Dim r As Long
@@ -2297,13 +2322,21 @@ class CleanText(VbaTemplate):
     Dim trimSpaces As Boolean
     Dim removeBreaks As Boolean
     Dim removeInvisible As Boolean
+    Dim removeZeroWidth As Boolean
+    Dim removeSoftHyphen As Boolean
+    Dim stripApostrophe As Boolean
     Dim message As String
+    Dim original As String
+    Dim cleaned As String
 
     sourceName = {vba_literal(sheet)}
     address = {vba_literal(address)}
     trimSpaces = {trim_spaces}
     removeBreaks = {remove_breaks}
     removeInvisible = {remove_invisible}
+    removeZeroWidth = {remove_zero_width}
+    removeSoftHyphen = {remove_soft_hyphen}
+    stripApostrophe = {strip_apostrophe}
 
     On Error GoTo Failed
     Application.ScreenUpdating = False
@@ -2327,20 +2360,73 @@ class CleanText(VbaTemplate):
     data = target.Value
     If Not IsArray(data) Then
         If VarType(data) = vbString Then
-            target.Value = Clara_CleanTextValue(CStr(data), trimSpaces, removeBreaks, removeInvisible)
+            original = CStr(data)
+            cleaned = Clara_CleanTextValue(original, trimSpaces, removeBreaks, removeInvisible, _
+                removeZeroWidth, removeSoftHyphen, stripApostrophe)
+            If stripApostrophe Then
+                If target.PrefixCharacter = "'" Or Left$(original, 1) = "'" Then
+                    If IsNumeric(cleaned) Then
+                        target.NumberFormat = "General"
+                        target.Value = CDbl(cleaned)
+                    Else
+                        target.Value = cleaned
+                    End If
+                Else
+                    target.Value = cleaned
+                End If
+            Else
+                target.Value = cleaned
+            End If
         End If
         GoTo Done
     End If
     lastRow = UBound(data, 1)
     lastCol = UBound(data, 2)
+    formulas = target.Formula
+    If stripApostrophe Then
+        ReDim fixNumeric(1 To lastRow, 1 To lastCol)
+    End If
     For r = 1 To lastRow
         For c = 1 To lastCol
-            If VarType(data(r, c)) = vbString Then
-                data(r, c) = Clara_CleanTextValue(CStr(data(r, c)), trimSpaces, removeBreaks, removeInvisible)
+            keepFormula = False
+            If VarType(formulas(r, c)) = vbString Then
+                If Left$(CStr(formulas(r, c)), 1) = "=" Then
+                    If CStr(formulas(r, c)) <> CStr(data(r, c)) Then
+                        keepFormula = True
+                    End If
+                End If
+            End If
+            If keepFormula Then
+                ' Write the formula text back so the array update keeps it alive.
+                data(r, c) = formulas(r, c)
+            ElseIf VarType(data(r, c)) = vbString Then
+                original = CStr(data(r, c))
+                cleaned = Clara_CleanTextValue(original, trimSpaces, removeBreaks, _
+                    removeInvisible, removeZeroWidth, removeSoftHyphen, stripApostrophe)
+                If stripApostrophe And Left$(original, 1) = "'" Then
+                    fixNumeric(r, c) = True
+                End If
+                data(r, c) = cleaned
             End If
         Next c
     Next r
     target.Value = data
+    If stripApostrophe Then
+        For r = 1 To lastRow
+            For c = 1 To lastCol
+                Set cell = target.Cells(r, c)
+                If VarType(cell.Value) = vbString Then
+                    If fixNumeric(r, c) Or cell.PrefixCharacter = "'" Then
+                        cleaned = CStr(cell.Value)
+                        If IsNumeric(cleaned) Then
+                            cell.NumberFormat = "General"
+                            cell.Value = CDbl(cleaned)
+                        End If
+                    End If
+                End If
+            Next c
+        Next r
+    End If
 
 Done:
     Application.ScreenUpdating = True
@@ -2360,7 +2446,10 @@ Private Function Clara_CleanTextValue( _
     ByVal text As String, _
     ByVal trimSpaces As Boolean, _
     ByVal removeBreaks As Boolean, _
-    ByVal removeInvisible As Boolean) As String
+    ByVal removeInvisible As Boolean, _
+    ByVal removeZeroWidth As Boolean, _
+    ByVal removeSoftHyphen As Boolean, _
+    ByVal stripApostrophe As Boolean) As String
     Dim i As Long
     Dim ch As String
     Dim code As Long
@@ -2368,6 +2457,16 @@ Private Function Clara_CleanTextValue( _
 
     text = Replace(text, ChrW$(160), " ")
     text = Replace(text, ChrW$(12288), " ")
+    If removeZeroWidth Then
+        text = Replace(text, ChrW$(8203), "")
+        text = Replace(text, ChrW$(65279), "")
+    End If
+    If removeSoftHyphen Then
+        text = Replace(text, ChrW$(173), "")
+    End If
+    If stripApostrophe Then
+        If Left$(text, 1) = "'" Then text = Mid$(text, 2)
+    End If
     If removeInvisible Then
         cleaned = ""
         For i = 1 To Len(text)

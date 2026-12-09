@@ -444,6 +444,21 @@ def test_ranged_pick_cycles_area_boxes_in_order(app, monkeypatch):
     win.close()
 
 
+def test_clean_text_options_are_one_checkable_dropdown(app):
+    import mkr.vba_gui as vba_gui
+
+    win = _new_window(app)
+    win._open_vba("CleanText")
+    app.processEvents()
+    setup = win.vba_setup
+    box = setup._fields["clean"]
+    assert isinstance(box, vba_gui._MultiCheckComboBox)
+    assert box.checked_values() == ["trim", "breaks", "control"]
+    box.set_checked("trim,hidden,apostrophe")
+    assert setup.values()["clean"] == "trim,hidden,apostrophe"
+    win.close()
+
+
 def test_dedupe_edits_nth_occurrence_inside_keep_choice(app):
     win = _new_window(app)
     win._open_vba("DedupeRows")

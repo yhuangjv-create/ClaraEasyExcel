@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.18.7-blue)
+![Version](https://img.shields.io/badge/version-1.19.0-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.18.7 (2026-12-09)
+### Latest — v1.19.0 (2026-12-09)
+
+- **Clean text: one tick-list dropdown with every option explained.** The three old yes/no fields are replaced by a checkable list (all rows visible, can tick several): trim/collapse spaces; line breaks and tabs → spaces; ASCII control characters U+0000–U+001F; zero-width space U+200B and BOM U+FEFF; soft hyphen U+00AD; and **strip the leading apostrophe from text numbers** (00123 → 123, with a warning that leading zeros are lost).
+- Clean text no longer flattens formulas in the selected range — formula cells are written back as formulas.
+- Ruff and **220 tests** pass, plus real-Excel verification of each option.
+
+### v1.18.7 (2026-12-09)
 
 - **Every area box now follows your Excel selection, including when another box has focus.** Previously the page-opening focus (usually 工作表名称) swallowed the first drag-select, leaving 处理区域 empty — that is fixed. Area boxes fill in form order (e.g. 对账: A 键列 → B 键列 → A 值列 → B 值列); a single-cell click still fills the focused value box.
 - Reconcile's key/value column boxes also accept Excel picks (column letters).

@@ -8,7 +8,15 @@ from __future__ import annotations
 import re
 
 from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QGuiApplication, QPen
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QGuiApplication,
+    QPainter,
+    QPen,
+    QStandardItem,
+    QStandardItemModel,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -59,6 +67,7 @@ class _WidePopupComboBox(QComboBox):
     """Popup auto-expands so every item is fully visible without scrolling."""
 
     _MAX_VISIBLE_ROWS = 10
+    _EXTRA_WIDTH = 0  # room for a leading tick box in subclasses
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -74,7 +83,7 @@ class _WidePopupComboBox(QComboBox):
         widest = self.width()
         for i in range(self.count()):
             widest = max(widest, fm.horizontalAdvance(self.itemText(i)))
-        view.setMinimumWidth(widest + 56)  # padding + scrollbar + arrow clearance
+        view.setMinimumWidth(widest + 56 + self._EXTRA_WIDTH)
         container = view.window()
         if container is not view:
             # The native popup frame paints a light band around the list; make
@@ -116,6 +125,137 @@ class _WidePopupComboBox(QComboBox):
                     wanted = avail.bottom() - geo.top() + 1
         geo.setHeight(wanted)
         container.setGeometry(geo)
+
+
+class _CheckItemDelegate(_ComboItemDelegate):
+    """Popup row that starts with a tick box, followed by a long label."""
+
+    _BOX = 14
+    _INDENT = 30
+
+    def paint(self, painter, option, index):
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        opt.text = ""
+        widget = opt.widget
+        style = widget.style() if widget is not None else QApplication.style()
+        style.drawControl(QStyle.CE_ItemViewItem, opt, painter, widget)
+
+        checked = index.data(Qt.CheckStateRole) == Qt.Checked
+        ui = _ui()
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        box = QRect(
+            opt.rect.left() + 8,
+            opt.rect.center().y() - self._BOX // 2,
+            self._BOX,
+            self._BOX,
+        )
+        if checked:
+            painter.setPen(QPen(QColor(ui._ACCENT_HOVER), 1))
+            painter.setBrush(QColor(ui._ACCENT_HOVER))
+            painter.drawRoundedRect(box, 3, 3)
+            painter.setPen(QPen(QColor(ui._TEXT), 2))
+            painter.drawLine(
+                box.left() + 3, box.center().y(), box.center().x(), box.bottom() - 3
+            )
+            painter.drawLine(
+                box.center().x(), box.bottom() - 3, box.right() - 3, box.top() + 4
+            )
+        else:
+            painter.setPen(QPen(QColor(ui._TEXT_DIM), 1))
+            painter.setBrush(Qt.NoBrush)
+            painter.drawRoundedRect(box, 3, 3)
+        painter.setPen(QPen(QColor(opt.palette.text().color()), 1))
+        text_rect = opt.rect.adjusted(self._INDENT, 0, -6, 0)
+        painter.drawText(
+            text_rect,
+            Qt.AlignVCenter | Qt.AlignLeft,
+            str(index.data(Qt.DisplayRole) or ""),
+        )
+        painter.restore()
+
+
+class _MultiCheckComboBox(_WidePopupComboBox):
+    """Dropdown where every row can be ticked — several options in one field."""
+
+    _EXTRA_WIDTH = 34
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self._model = QStandardItemModel(self)
+        self.setModel(self._model)
+        self.setEditable(True)
+        self.setInsertPolicy(QComboBox.NoInsert)
+        line = self.lineEdit()
+        line.setReadOnly(True)
+        line.installEventFilter(self)
+        self.view().pressed.connect(self._toggle)
+        self.view().viewport().installEventFilter(self)
+        self.setItemDelegate(_CheckItemDelegate(self))
+        self._block_hide = False
+
+    def add_check_item(self, value: str, text: str) -> None:
+        item = QStandardItem(text)
+        item.setData(value, Qt.UserRole)
+        item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsUserCheckable)
+        item.setData(Qt.Unchecked, Qt.CheckStateRole)
+        self._model.appendRow(item)
+
+    def set_checked(self, values) -> None:
+        if isinstance(values, str):
+            chosen = {part.strip() for part in values.split(",") if part.strip()}
+        else:
+            chosen = set(values)
+        for row in range(self._model.rowCount()):
+            item = self._model.item(row)
+            state = Qt.Checked if item.data(Qt.UserRole) in chosen else Qt.Unchecked
+            item.setCheckState(state)
+        self._refresh_text()
+
+    def checked_values(self) -> list[str]:
+        return [
+            str(self._model.item(row).data(Qt.UserRole))
+            for row in range(self._model.rowCount())
+            if self._model.item(row).checkState() == Qt.Checked
+        ]
+
+    def _toggle(self, index) -> None:
+        item = self._model.itemFromIndex(index)
+        if item is None:
+            return
+        state = Qt.Unchecked if item.checkState() == Qt.Checked else Qt.Checked
+        item.setCheckState(state)
+        self._block_hide = True
+        self._refresh_text()
+
+    def hidePopup(self) -> None:
+        # Clicking a row must not close the list: the user often ticks several.
+        if self._block_hide:
+            self._block_hide = False
+            return
+        super().hidePopup()
+
+    def eventFilter(self, obj, event):
+        if obj is self.lineEdit() and event.type() == QEvent.MouseButtonPress:
+            if self.view().isVisible():
+                super().hidePopup()
+            else:
+                self.showPopup()
+            return True
+        if obj is self.view().viewport() and event.type() == QEvent.MouseButtonRelease:
+            return True  # keep the popup open after ticking a row
+        return super().eventFilter(obj, event)
+
+    def _refresh_text(self) -> None:
+        count = len(self.checked_values())
+        if count == 0:
+            text = "未选择" if Config.get().lang == "zh" else "Nothing selected"
+        elif Config.get().lang == "zh":
+            text = f"已选 {count} 项"
+        else:
+            text = f"{count} selected"
+        self.lineEdit().setText(text)
 
 
 def _excel_is_foreground() -> bool:
@@ -504,7 +644,13 @@ class VbaSetupScreen(QWidget):
             label.setStyleSheet(style.LABEL_STEP)
             self.form_layout.addWidget(label)
 
-            if arg.kind == "choice":
+            if arg.kind == "multi":
+                widget = _MultiCheckComboBox()
+                widget.setStyleSheet(style.INPUT)
+                for value, zh_label, en_label in arg.choices:
+                    widget.add_check_item(value, zh_label if lang == "zh" else en_label)
+                widget.set_checked(previous.get(arg.key, arg.default))
+            elif arg.kind == "choice":
                 widget = _WidePopupComboBox()
                 widget.setStyleSheet(style.INPUT)
                 for value, zh_label, en_label in arg.choices:
@@ -604,7 +750,9 @@ class VbaSetupScreen(QWidget):
     def values(self) -> dict[str, str]:
         result: dict[str, str] = {}
         for key, widget in self._fields.items():
-            if isinstance(widget, QComboBox):
+            if isinstance(widget, _MultiCheckComboBox):
+                result[key] = ",".join(widget.checked_values())
+            elif isinstance(widget, QComboBox):
                 if key == "keep":
                     keep_value, occurrence = _split_keep_choice(widget.currentText())
                     result["keep"] = keep_value

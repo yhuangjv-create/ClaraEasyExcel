@@ -284,11 +284,24 @@ def test_clean_text_only_touches_strings_and_handles_unicode_spaces():
     assert "trimSpaces = True" in code
     assert "removeBreaks = True" in code
     assert "removeInvisible = True" in code
+    assert "removeZeroWidth = False" in code
+    assert "removeSoftHyphen = False" in code
+    assert "stripApostrophe = False" in code
     assert "VarType(data(r, c)) = vbString" in code
+    assert "formulas = target.Formula" in code
     assert "ChrW$(160)" in code
     assert "ChrW$(12288)" in code
-    no_trim = template.build(trim_spaces="no")
+    no_trim = template.build(clean="breaks,control")
     assert "trimSpaces = False" in no_trim
+    assert "removeBreaks = True" in no_trim
+    hidden = template.build(clean="trim,hidden,soft,apostrophe")
+    assert "removeZeroWidth = True" in hidden
+    assert "removeSoftHyphen = True" in hidden
+    assert "stripApostrophe = True" in hidden
+    assert "ChrW$(8203)" in hidden
+    assert "ChrW$(65279)" in hidden
+    assert "ChrW$(173)" in hidden
+    assert 'cell.PrefixCharacter = "\'"' in hidden
     assert template.validate({"sheet": "数据", "range": "A2:D500"}) == []
     assert template.validate({"sheet": "", "range": "J:J"}) == []
     assert template.validate({"sheet": "", "range": "A2:"})

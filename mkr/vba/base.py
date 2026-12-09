@@ -21,7 +21,7 @@ class VbaArg:
     zh_hint: str = ""
     en_hint: str = ""
     default: str = ""
-    kind: str = "text"  # "text" | "choice"
+    kind: str = "text"  # "text" | "choice" | "multi"
     # (value, zh label, en label)
     choices: list[tuple[str, str, str]] = field(default_factory=list)
     required: bool = False
