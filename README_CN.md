@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.20.1-blue)
+![版本](https://img.shields.io/badge/version-1.20.2-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,12 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.20.1（2026-12-09）
+### 最新 — v1.20.2（2026-12-09）
+
+- **带前导 0 的长编号也能转换了。** 之前 15 位上限把前导 0 也算进去，导致 `0020260929548200` 仍被当作文本、单引号标记残留；现在按“有效数字”计算，该单元格会变成 `20260929548200`，显示仍是 `0020260929548200`。
+- Ruff 与 **221 项测试**通过；并在真实工作簿副本上验证（`国开行转账明细` 的 B4）。
+
+### v1.20.1（2026-12-09）
 
 - **修复「去掉数字前的单引号」看似不生效：** 纯数字会转成真正的数值，并按原位数补零显示（`'00123` 显示 `00123`），单引号彻底消失；超过 15 位的长编号保持文本。同时兼容 `’` 弯引号、全角引号和引号前后的空格。
 - Ruff 与 **221 项测试**通过；并用真实 Excel 验证。

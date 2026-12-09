@@ -2213,7 +2213,7 @@ class CleanText(VbaTemplate):
         "只处理文本单元格；数字、日期和公式保持不变。",
         "勾选「删除所有空格」后，单元格里的空格（含全角空格）会全部删掉，此时「去掉首尾空格」不再单独生效。",
         "「去掉数字前的单引号」会去掉 ' 或 ’，纯数字会变成数值并按原位数补零显示（'00123 显示 00123，"
-        "超过 15 位的长编号仍保持文本），非数字内容只去掉引号。",
+        "有效数字超过 15 位的长编号仍保持文本），非数字内容只去掉引号。",
         "零宽空格、BOM、软连字符常见于网页或 PDF 复制的内容，肉眼通常看不见。",
     ]
     en_tips = [
@@ -2221,7 +2221,8 @@ class CleanText(VbaTemplate):
         "With “remove all spaces” ticked, every space (full-width included) is deleted;",
         "trimming then has no extra effect.",
         "The apostrophe option removes ' or ’; plain numbers become real numbers displayed with the",
-        "same width ('00123 shows 00123, IDs over 15 digits stay text), other text just loses the quote.",
+        "same width ('00123 shows 00123, IDs over 15 significant digits stay text),",
+        "other text just loses the quote.",
         "Zero-width space, BOM, and soft hyphens usually come from web pages or PDFs and are invisible.",
     ]
 
@@ -2527,7 +2528,7 @@ Private Sub Clara_WriteQuotedText(ByVal cell As Range, ByVal text As String)
     ' Plain numbers become real numbers padded back to the same width, so the
     ' display stays "00123" while the text prefix is gone for good.
     If Clara_PlainNumber(text) Then
-        If Len(text) <= 15 Then
+        If Clara_DigitCount(text) <= 15 Then
             cell.NumberFormat = Clara_ZeroFormat(text)
             cell.Value = CDbl(text)
             Exit Sub
@@ -2536,6 +2537,21 @@ Private Sub Clara_WriteQuotedText(ByVal cell As Range, ByVal text As String)
     cell.NumberFormat = "@"
     cell.Value = text
 End Sub
+
+Private Function Clara_DigitCount(ByVal text As String) As Long
+    ' Counts significant digits: leading zeros do not count against Excel's
+    ' 15-digit precision, so 0020260929548200 still converts exactly.
+    Dim i As Long
+    Dim ch As String
+    Dim seen As Boolean
+    For i = 1 To Len(text)
+        ch = Mid$(text, i, 1)
+        If ch >= "0" And ch <= "9" Then
+            If ch <> "0" Then seen = True
+            If seen Then Clara_DigitCount = Clara_DigitCount + 1
+        End If
+    Next i
+End Function
 
 Private Function Clara_PlainNumber(ByVal text As String) As Boolean
     Dim i As Long
