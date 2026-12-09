@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.19.2-blue)
+![版本](https://img.shields.io/badge/version-1.19.3-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,12 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.19.2（2026-12-09）
+### 最新 — v1.19.3（2026-12-09）
+
+- **快速连续点击打✓不会再漏。** 快速第二次点击会被系统当作“双击”事件，之前只处理单击导致漏勾；现在单击和双击都会切换勾选。另外去掉了弹窗关闭的旧保护逻辑，点击外部一次即可正常收起。
+- Ruff 与 **221 项测试**通过。
+
+### v1.19.2（2026-12-09）
 
 - **打✓整行都能点。** 之前 Qt 的列表会忽略落在方框上的点击，只有最左边一条窄边能勾上；现在由勾选列表自己处理点击，点方框内或整行任意位置都能打✓。
 - Ruff 与 **221 项测试**通过。

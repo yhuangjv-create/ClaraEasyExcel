@@ -479,6 +479,12 @@ def test_clean_text_checkbox_toggles_anywhere_on_row(app):
         after = view.model().item(4).checkState() == Qt.Checked
         assert after != state, f"x={x} did not toggle"
         assert view.isVisible()
+    # A fast second click arrives as a double-click event and must toggle too.
+    state = view.model().item(4).checkState() == Qt.Checked
+    QTest.mouseDClick(view.viewport(), Qt.LeftButton, pos=QPoint(16, rect.center().y()))
+    app.processEvents()
+    assert (view.model().item(4).checkState() == Qt.Checked) != state
+    assert view.isVisible()
     win.close()
 
 

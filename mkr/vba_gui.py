@@ -192,7 +192,6 @@ class _MultiCheckComboBox(_WidePopupComboBox):
         line.installEventFilter(self)
         self.view().viewport().installEventFilter(self)
         self.setItemDelegate(_CheckItemDelegate(self))
-        self._block_hide = False
 
     def add_check_item(self, value: str, text: str) -> None:
         item = QStandardItem(text)
@@ -225,15 +224,7 @@ class _MultiCheckComboBox(_WidePopupComboBox):
             return
         state = Qt.Unchecked if item.checkState() == Qt.Checked else Qt.Checked
         item.setCheckState(state)
-        self._block_hide = True
         self._refresh_text()
-
-    def hidePopup(self) -> None:
-        # Clicking a row must not close the list: the user often ticks several.
-        if self._block_hide:
-            self._block_hide = False
-            return
-        super().hidePopup()
 
     def eventFilter(self, obj, event):
         if obj is self.lineEdit() and event.type() == QEvent.MouseButtonPress:
@@ -244,10 +235,11 @@ class _MultiCheckComboBox(_WidePopupComboBox):
             return True
         view = self.view()
         if obj is view.viewport():
-            if event.type() == QEvent.MouseButtonPress:
+            # Fast clicks arrive as MouseButtonDblClick, so both types toggle.
+            if event.type() in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick):
                 if event.button() == Qt.LeftButton:
-                    # Toggle on the press anywhere on the row; Qt's own click
-                    # handling ignores hits on the tick-box area.
+                    # Handle the click on the row here; Qt's own item view
+                    # ignores hits on the tick-box area.
                     index = view.indexAt(event.position().toPoint())
                     if index.isValid():
                         self._toggle(index)
