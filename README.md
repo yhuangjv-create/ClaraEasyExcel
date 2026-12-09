@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.19.1-blue)
+![Version](https://img.shields.io/badge/version-1.19.2-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,12 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.19.1 (2026-12-09)
+### Latest — v1.19.2 (2026-12-09)
+
+- **Tick boxes respond anywhere in the row.** Previously clicks on the box itself were ignored by Qt's item view and only the left edge worked; the tick row now handles the click itself, so the whole row toggles.
+- Ruff and **221 tests** pass.
+
+### v1.19.1 (2026-12-09)
 
 - **Apostrophe clean-up now keeps the text:** `'00123` → `00123`, stored as text with leading zeros intact (no more conversion to the number 123).
 - Ruff and **220 tests** pass, verified against real Excel.

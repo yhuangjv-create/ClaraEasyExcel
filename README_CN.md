@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.19.1-blue)
+![版本](https://img.shields.io/badge/version-1.19.2-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,12 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.19.1（2026-12-09）
+### 最新 — v1.19.2（2026-12-09）
+
+- **打✓整行都能点。** 之前 Qt 的列表会忽略落在方框上的点击，只有最左边一条窄边能勾上；现在由勾选列表自己处理点击，点方框内或整行任意位置都能打✓。
+- Ruff 与 **221 项测试**通过。
+
+### v1.19.1（2026-12-09）
 
 - **去掉单引号的清洗改为保留文本：** `'00123` → `00123`，仍是文本，开头的 0 完整保留（不再变成数字 123）。
 - Ruff 与 **220 项测试**通过，并用真实 Excel 验证。

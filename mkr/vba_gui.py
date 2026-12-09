@@ -190,7 +190,6 @@ class _MultiCheckComboBox(_WidePopupComboBox):
         line = self.lineEdit()
         line.setReadOnly(True)
         line.installEventFilter(self)
-        self.view().pressed.connect(self._toggle)
         self.view().viewport().installEventFilter(self)
         self.setItemDelegate(_CheckItemDelegate(self))
         self._block_hide = False
@@ -243,8 +242,18 @@ class _MultiCheckComboBox(_WidePopupComboBox):
             else:
                 self.showPopup()
             return True
-        if obj is self.view().viewport() and event.type() == QEvent.MouseButtonRelease:
-            return True  # keep the popup open after ticking a row
+        view = self.view()
+        if obj is view.viewport():
+            if event.type() == QEvent.MouseButtonPress:
+                if event.button() == Qt.LeftButton:
+                    # Toggle on the press anywhere on the row; Qt's own click
+                    # handling ignores hits on the tick-box area.
+                    index = view.indexAt(event.position().toPoint())
+                    if index.isValid():
+                        self._toggle(index)
+                return True
+            if event.type() == QEvent.MouseButtonRelease:
+                return True  # keep the popup open after ticking a row
         return super().eventFilter(obj, event)
 
     def _refresh_text(self) -> None:

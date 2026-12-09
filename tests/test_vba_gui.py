@@ -459,6 +459,29 @@ def test_clean_text_options_are_one_checkable_dropdown(app):
     win.close()
 
 
+def test_clean_text_checkbox_toggles_anywhere_on_row(app):
+    """Clicking the tick box itself (not just its left edge) must toggle."""
+    from PySide6.QtCore import QPoint
+
+    win = _new_window(app)
+    win._open_vba("CleanText")
+    app.processEvents()
+    box = win.vba_setup._fields["clean"]
+    box.showPopup()
+    app.processEvents()
+    view = box.view()
+    index = view.model().index(4, 0)  # "soft" row, unchecked by default
+    rect = view.visualRect(index)
+    for x in (3, 16, 22, rect.width() - 6):
+        state = view.model().item(4).checkState() == Qt.Checked
+        QTest.mouseClick(view.viewport(), Qt.LeftButton, pos=QPoint(x, rect.center().y()))
+        app.processEvents()
+        after = view.model().item(4).checkState() == Qt.Checked
+        assert after != state, f"x={x} did not toggle"
+        assert view.isVisible()
+    win.close()
+
+
 def test_dedupe_edits_nth_occurrence_inside_keep_choice(app):
     win = _new_window(app)
     win._open_vba("DedupeRows")
