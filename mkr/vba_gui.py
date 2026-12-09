@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 
 from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QPen
+from PySide6.QtGui import QColor, QFont, QGuiApplication, QPen
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -40,19 +40,23 @@ except Exception:  # pragma: no cover - non-Windows fallback
 class _ComboItemDelegate(QStyledItemDelegate):
     """Give popup rows their real (padded) height.
 
-    The stylesheet pads ``QComboBox QAbstractItemView::item``, but Qt's
-    ``sizeHintForRow`` ignores that padding, so the native popup sizes itself
-    a few pixels short and clips the last row.  Reporting the padded height
-    here makes the popup tall enough for every row.
+    The stylesheet pads ``QComboBox QAbstractItemView::item`` (20px min-height
+    plus 5px vertical padding), but Qt's ``sizeHintForRow`` may ignore that
+    padding, so the native popup sizes itself short and clips the last row.
+    ``_POPUP_ROW_MIN`` mirrors that stylesheet rule; reporting it here makes
+    the popup tall enough for every row.
     """
+
+    _POPUP_ROW_MIN = 30  # 20px min-height + 5px padding top and bottom
 
     def sizeHint(self, option, index):
         size = super().sizeHint(option, index)
-        return QSize(size.width(), max(size.height(), option.fontMetrics.height() + 10))
+        height = max(size.height(), option.fontMetrics.height() + 10, self._POPUP_ROW_MIN)
+        return QSize(size.width(), height)
 
 
 class _WidePopupComboBox(QComboBox):
-    """Popup auto-expands to fit the longest item so labels are never clipped."""
+    """Popup auto-expands so every item is fully visible without scrolling."""
 
     _MAX_VISIBLE_ROWS = 10
 
@@ -71,12 +75,47 @@ class _WidePopupComboBox(QComboBox):
         for i in range(self.count()):
             widest = max(widest, fm.horizontalAdvance(self.itemText(i)))
         view.setMinimumWidth(widest + 56)  # padding + scrollbar + arrow clearance
-        # The native popup frame paints a light band around the list; make it
-        # use the popup's own background so the edges blend in.
         container = view.window()
         if container is not view:
+            # The native popup frame paints a light band around the list; make
+            # it use the popup's own background so the edges blend in.
             bg = view.palette().base().color().name()
             container.setStyleSheet(f"background: {bg};")
+            self._fit_popup(view, container)
+
+    def _fit_popup(self, view, container) -> None:
+        """Make the popup tall enough to show every row — no scrollbar.
+
+        Qt sizes the popup from ``sizeHintForRow``, which is unreliable with a
+        styled item view; grow it explicitly (shrinking only if the window
+        would leave the screen).
+        """
+        rows = min(self.count(), self._MAX_VISIBLE_ROWS)
+        if rows <= 0:
+            return
+        row_h = view.sizeHintForRow(0)
+        if row_h <= 0:
+            return
+        # The view's own frame/padding and the native popup frame both consume
+        # vertical space that is not part of the rows.
+        extra = (view.height() - view.viewport().height()) + max(
+            0, container.height() - view.height()
+        )
+        wanted = row_h * rows + extra
+        geo = container.geometry()
+        if geo.height() >= wanted:
+            return
+        screen = container.screen() or QGuiApplication.primaryScreen()
+        avail = screen.availableGeometry() if screen is not None else None
+        if avail is not None:
+            if geo.top() + wanted - 1 > avail.bottom():
+                top = geo.bottom() - wanted + 1
+                if top >= avail.top():
+                    geo.moveTop(top)
+                else:
+                    wanted = avail.bottom() - geo.top() + 1
+        geo.setHeight(wanted)
+        container.setGeometry(geo)
 
 
 def _excel_is_foreground() -> bool:

@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.18.5-blue)
+![版本](https://img.shields.io/badge/version-1.18.6-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,12 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.18.5（2026-12-09）
+### 最新 — v1.18.6（2026-12-09）
+
+- **下拉列表打开即完整展开。** 弹出后会实测并加高弹窗，所有选项一次全部显示，短列表（如“填充方式”3 项）不再出现滚动条；下方空间不足时自动向上展开，而不是压缩列表。
+- Ruff 与 **217 项测试**通过。
+
+### v1.18.5（2026-12-09）
 
 - **下拉列表能完整显示，白边消失。** 每个选项按实际内边距上报高度，短列表（如“填充方式”的 3 个选项）不再被裁切；原生弹窗外框改用弹窗自身的背景色，上下两条白边已去除。
 - Ruff 与 **217 项测试**通过。
