@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.18.3-blue)
+![Version](https://img.shields.io/badge/version-1.18.4-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,12 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.18.3 (2026-12-08)
+### Latest — v1.18.4 (2026-12-09)
+
+- **Area boxes now detect your Excel selection automatically.** On any macro page (e.g. Fill blanks → Range), just drag-select the region in Excel — the box fills itself; no need to click the box first. Works for range, column and multi-column boxes; a new selection refreshes the box, while text you typed yourself is never overwritten.
+- Ruff and **217 tests** pass.
+
+### v1.18.3 (2026-12-08)
 
 - **Fixed combo dropdowns clipping their own items.** Popup lists now auto-expand to the widest label and cap at 10 rows max, so every option is fully visible — no more text being cut off.
 - Ruff and **216 tests** pass.

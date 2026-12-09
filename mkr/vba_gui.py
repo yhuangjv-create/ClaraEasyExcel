@@ -119,6 +119,19 @@ def _column_letters(address: str) -> str:
 # different sheet, so it is deliberately not included.
 _SHEET_ARG_KEYS = ("sheet", "sheet_a")
 
+# Boxes that describe an area/column in Excel.  A fresh selection in Excel is
+# written into the first empty one of these, without the user clicking the box
+# first.  Order matters: it decides which box a selection goes to.
+_AUTO_PICK_KEYS = (
+    "range",
+    "key_columns",
+    "group_columns",
+    "value_column",
+    "column",
+    "key_column",
+)
+
+
 
 def _sheet_placeholder(lang: str, sheet: str, workbook: str) -> str:
     if not sheet:
@@ -322,6 +335,10 @@ class VbaSetupScreen(QWidget):
         self._pick_key: str | None = None
         self._pick_last_ref = ""
         self._pick_filled = False
+        # Values we auto-detected from Excel, per field: a selection may refresh
+        # a box only while it still holds what we wrote (manual typing wins).
+        self._auto_values: dict[str, str] = {}
+        self._template_name = ""
         self._pick_timer = QTimer(self)
         self._pick_timer.setInterval(300)
         self._pick_timer.timeout.connect(self._poll_excel_pick)
@@ -382,8 +399,12 @@ class VbaSetupScreen(QWidget):
     # ---------- lifecycle ----------
     def start(self, name: str) -> None:
         self.template = get_template(name)
+        if name != self._template_name:
+            self._auto_values = {}
+            self._template_name = name
         self.error.setText("")
         self._pick_key = None
+        self._pick_last_ref = ""
         self.refresh_texts()
 
     def refresh_texts(self) -> None:
@@ -459,6 +480,10 @@ class VbaSetupScreen(QWidget):
                     widget.setPlaceholderText(
                         _sheet_placeholder(lang, current_sheet, current_workbook)
                     )
+                if arg.key in _AUTO_PICK_KEYS and arg.key not in previous:
+                    # A pristine default (e.g. column "A") may still be replaced
+                    # by a live Excel selection; user-typed text may not.
+                    self._auto_values[arg.key] = widget.text()
             self.form_layout.addWidget(widget)
             self._fields[arg.key] = widget
 
@@ -586,8 +611,6 @@ class VbaSetupScreen(QWidget):
             return
         # Follow manual workbook/worksheet switches even when no field is armed.
         self._refresh_sheet_placeholders()
-        if not self._pick_key:
-            return
         if not _excel_is_foreground():
             return
         bridge = self._bridge()
@@ -600,13 +623,60 @@ class VbaSetupScreen(QWidget):
         if not snap:
             return
         ref = str(snap.get("ref") or "")
-        if not ref:
-            return
-        if ref == self._pick_last_ref and self._pick_filled:
+        if not ref or ref == self._pick_last_ref:
             return
         self._pick_last_ref = ref
-        self._pick_filled = True
-        self._apply_pick(snap, bridge)
+        if self._pick_key:
+            self._pick_filled = True
+            self._apply_pick(snap, bridge)
+        else:
+            # No box was focused first: still show the selected area.
+            self._auto_fill_from_selection(snap)
+
+    def _auto_fill_from_selection(self, snap: dict) -> None:
+        """Put a fresh Excel selection into the first empty area box.
+
+        A box keeps the value we last auto-detected, so re-selecting a region
+        refreshes it; once the user types something else, we leave it alone.
+        """
+        address = str(snap.get("address") or "")
+        if not address:
+            return
+        target: str | None = None
+        for key in _AUTO_PICK_KEYS:
+            widget = self._fields.get(key)
+            if isinstance(widget, QLineEdit) and not widget.text().strip():
+                target = key
+                break
+        if target is None:
+            for key in reversed(_AUTO_PICK_KEYS):
+                widget = self._fields.get(key)
+                if (
+                    isinstance(widget, QLineEdit)
+                    and self._auto_values.get(key) == widget.text()
+                ):
+                    target = key
+                    break
+        if target is None:
+            return
+        value = self._pick_value(target, address)
+        if not value:
+            return
+        widget = self._fields[target]
+        widget.setText(value)
+        widget.setCursorPosition(len(value))
+        self._auto_values[target] = value
+        self.error.setText("")
+
+    @staticmethod
+    def _pick_value(key: str, address: str) -> str:
+        if key == "range":
+            return address
+        if key in ("column", "key_column", "value_column"):
+            return _column_letter(address)
+        if key in ("key_columns", "group_columns"):
+            return _column_letters(address)
+        return ""
 
     def _apply_pick(self, snap: dict, bridge) -> None:
         widget = self._fields.get(self._pick_key or "")

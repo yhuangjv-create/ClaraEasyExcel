@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.18.3-blue)
+![版本](https://img.shields.io/badge/version-1.18.4-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,12 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.18.3（2026-12-08）
+### 最新 — v1.18.4（2026-12-09）
+
+- **区域输入框自动探测 Excel 选区。** 打开任意宏参数页（如「填充空白单元格」→「处理区域」）后，直接在 Excel 里框选区域，输入框就会自动填入，无需先点击输入框。区域、列、多列等输入框均支持；再次框选会实时刷新，手动输入的内容不会被覆盖。
+- Ruff 与 **217 项测试**通过。
+
+### v1.18.3（2026-12-08）
 
 - **修复下拉列表选项显示不全。** 所有选项弹窗现在自动扩展到最宽的选项长度，最多显示 10 条，超出后滚动；不再有文字被截断的情况。
 - Ruff 与 **216 项测试**通过。

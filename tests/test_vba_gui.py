@@ -360,6 +360,43 @@ def test_vba_setup_fills_focused_box_from_excel_selection(app, monkeypatch):
     win.close()
 
 
+def test_range_box_auto_detects_excel_selection_without_focus(app, monkeypatch):
+    import mkr.vba_gui as vba_gui
+
+    monkeypatch.setattr(vba_gui, "_excel_is_foreground", lambda: True)
+    win = _new_window(app)
+    win._open_vba("FillBlanks")
+    app.processEvents()
+    setup = win.vba_setup
+    bridge = win.bridge
+    range_box = setup._fields["range"]
+
+    # Selecting a region in Excel fills the box even though it was never clicked.
+    bridge.selection = {**bridge.selection, "address": "B2:D9", "ref": "Sheet1!B2:D9"}
+    setup._poll_excel_pick()
+    assert range_box.text() == "B2:D9"
+
+    # Picking another region refreshes the auto-filled box.
+    bridge.selection = {**bridge.selection, "address": "A1:C6", "ref": "Sheet1!A1:C6"}
+    setup._poll_excel_pick()
+    assert range_box.text() == "A1:C6"
+
+    # Once the user types something, later selections leave it alone.
+    range_box.setText("J:J")
+    bridge.selection = {**bridge.selection, "address": "E5:F8", "ref": "Sheet1!E5:F8"}
+    setup._poll_excel_pick()
+    assert range_box.text() == "J:J"
+
+    # Column boxes get the same treatment.
+    setup.start("SplitByColumn")
+    app.processEvents()
+    column_box = setup._fields["column"]
+    bridge.selection = {**bridge.selection, "address": "AB12", "ref": "Sheet1!AB12"}
+    setup._poll_excel_pick()
+    assert column_box.text() == "AB"
+    win.close()
+
+
 def test_dedupe_edits_nth_occurrence_inside_keep_choice(app):
     win = _new_window(app)
     win._open_vba("DedupeRows")
