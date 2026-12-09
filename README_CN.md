@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.20.3-blue)
+![版本](https://img.shields.io/badge/version-1.20.4-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,12 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.20.3（2026-12-09）
+### 最新 — v1.20.4（2026-12-09）
+
+- **单引号现在真正被清除了。** Excel 把单引号存成隐藏的“文本前缀”标记，普通写值清不掉；现在宏会先备份单元格外观（字体、边框、填充、对齐），重置格式以清掉标记，再还原外观并以纯文本写入。已在 `国开行转账明细` 副本上验证：B4、B8 标记清空，内容与格式（文本格式、字体、边框）保持不变。
+- Ruff 与 **221 项测试**通过。
+
+### v1.20.3（2026-12-09）
 
 - **「去掉数字前的单引号」恢复为保留原有文本格式。** 不再把单元格转成数值、也不套用自定义格式；`'00123` 变成文本 `00123`，开头的 0 保留。仍兼容 `’` 弯引号、全角引号和引号两侧的空格。
 - Ruff 与 **221 项测试**通过；并在 `国开行转账明细` 副本上验证（B4 保持文本格式，值 `0020260929548200`）。

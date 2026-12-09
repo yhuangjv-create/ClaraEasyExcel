@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.20.3-blue)
+![Version](https://img.shields.io/badge/version-1.20.4-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,12 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.20.3 (2026-12-09)
+### Latest — v1.20.4 (2026-12-09)
+
+- **The apostrophe is now really removed.** Excel keeps it as a hidden quote-prefix flag that survives value writes; the macro now snapshots the cell look (font, borders, fill, alignment), resets the cell formats to drop the flag, restores the look, and writes the value as plain text. Verified on `国开行转账明细` copies: B4 and B8 lose the prefix while staying Text format with unchanged values and formatting.
+- Ruff and **221 tests** pass.
+
+### v1.20.3 (2026-12-09)
 
 - **The apostrophe clean-up keeps the original text format again.** Cells are no longer converted to numbers or given a custom format; `'00123` becomes text `00123`, keeping leading zeros. Curly/full-width apostrophes and surrounding spaces are still handled.
 - Ruff and **221 tests** pass; verified on a copy of `国开行转账明细` (B4 stays Text format, value `0020260929548200`).

@@ -2212,15 +2212,16 @@ class CleanText(VbaTemplate):
     zh_tips = [
         "只处理文本单元格；数字、日期和公式保持不变。",
         "勾选「删除所有空格」后，单元格里的空格（含全角空格）会全部删掉，此时「去掉首尾空格」不再单独生效。",
-        "「去掉数字前的单引号」会去掉 ' 或 ’，单元格仍是文本格式，'00123 变成 00123，开头的 0 不会丢。",
+        "「去掉数字前的单引号」会清掉 Excel 的文本前缀标记，'00123 变成 00123，单元格仍是文本格式、"
+        "原有字体边框保持不变，开头的 0 不会丢。",
         "零宽空格、BOM、软连字符常见于网页或 PDF 复制的内容，肉眼通常看不见。",
     ]
     en_tips = [
         "Only text cells are changed; numbers, dates, and formulas are left alone.",
         "With “remove all spaces” ticked, every space (full-width included) is deleted;",
         "trimming then has no extra effect.",
-        "The apostrophe option removes ' or ’ and keeps the cell as text:",
-        "'00123 becomes 00123, so leading zeros survive.",
+        "The apostrophe option clears Excel's hidden text prefix and keeps the cell as text:",
+        "'00123 becomes 00123, leading zeros and the cell formatting survive.",
         "Zero-width space, BOM, and soft hyphens usually come from web pages or PDFs and are invisible.",
     ]
 
@@ -2523,10 +2524,85 @@ Private Function Clara_IsQuoted(ByVal cell As Range, ByVal text As String) As Bo
 End Function
 
 Private Sub Clara_WriteQuotedText(ByVal cell As Range, ByVal text As String)
-    ' Keep the cell as text so the leading zeros and the original cell
-    ' format survive ('00123 -> 00123).
+    ' Keep the cell as text so leading zeros survive ('00123 -> 00123).
+    ' Excel stores the apostrophe as a hidden quote-prefix flag on the cell;
+    ' it only goes away when the cell formats are reset, so capture the look,
+    ' reset, then write through a guard character that is deleted afterwards.
+    If cell.PrefixCharacter = "'" Then
+        Clara_ResetQuotePrefix cell
+    End If
     cell.NumberFormat = "@"
-    cell.Value = text
+    If Len(text) = 0 Then
+        cell.Value = ""
+        Exit Sub
+    End If
+    cell.Value = "X" & text
+    cell.Characters(1, 1).Delete
+End Sub
+
+Private Sub Clara_ResetQuotePrefix(ByVal cell As Range)
+    Dim fmt As String
+    Dim fName As String
+    Dim fSize As Double
+    Dim fBold As Boolean
+    Dim fItalic As Boolean
+    Dim fUnder As Long
+    Dim fColor As Long
+    Dim pColor As Long
+    Dim pIndex As Long
+    Dim hAlign As Long
+    Dim vAlign As Long
+    Dim wrap As Boolean
+    Dim indent As Long
+    Dim orient As Long
+    Dim bdLine(1 To 4) As Long
+    Dim bdWeight(1 To 4) As Long
+    Dim bdColor(1 To 4) As Long
+    Dim i As Long
+
+    fmt = cell.NumberFormat
+    fName = cell.Font.Name
+    fSize = cell.Font.Size
+    fBold = cell.Font.Bold
+    fItalic = cell.Font.Italic
+    fUnder = cell.Font.Underline
+    fColor = cell.Font.Color
+    pColor = cell.Interior.Color
+    pIndex = cell.Interior.Pattern
+    hAlign = cell.HorizontalAlignment
+    vAlign = cell.VerticalAlignment
+    wrap = cell.WrapText
+    indent = cell.IndentLevel
+    orient = cell.Orientation
+    On Error Resume Next
+    For i = 1 To 4
+        bdLine(i) = cell.Borders(i + 6).LineStyle
+        bdWeight(i) = cell.Borders(i + 6).Weight
+        bdColor(i) = cell.Borders(i + 6).Color
+    Next i
+    cell.ClearFormats
+    cell.Font.Name = fName
+    cell.Font.Size = fSize
+    cell.Font.Bold = fBold
+    cell.Font.Italic = fItalic
+    cell.Font.Underline = fUnder
+    cell.Font.Color = fColor
+    cell.Interior.Color = pColor
+    cell.Interior.Pattern = pIndex
+    cell.HorizontalAlignment = hAlign
+    cell.VerticalAlignment = vAlign
+    cell.WrapText = wrap
+    cell.IndentLevel = indent
+    cell.Orientation = orient
+    For i = 1 To 4
+        If bdLine(i) <> xlNone Then
+            cell.Borders(i + 6).LineStyle = bdLine(i)
+            cell.Borders(i + 6).Weight = bdWeight(i)
+            cell.Borders(i + 6).Color = bdColor(i)
+        End If
+    Next i
+    On Error GoTo 0
+    cell.NumberFormat = fmt
 End Sub'''
         return module_code(
             subtitle_zh="清理选中区域的文本空格与不可见字符",
