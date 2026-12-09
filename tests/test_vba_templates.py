@@ -163,6 +163,10 @@ def test_merge_folder_workbooks_opens_read_only_and_closes(tmp_path):
     assert f"folderPath = \"{tmp_path}\"" in code
     assert "ReadOnly:=True" in code
     assert "srcWb.Close SaveChanges:=False" in code
+    assert "Set outWb = Workbooks.Add" in code
+    assert "outWb.SaveAs" in code
+    assert "FileFormat:=51" in code
+    assert "wb.Name" not in code
     assert "headerRows = 1" in code
     assert "addSource = True" in code
     assert "*.xls*" in code

@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.20.4-blue)
+![Version](https://img.shields.io/badge/version-1.21.0-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -118,7 +118,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Delete blank rows | Worksheet, key column | Whole-row blank unless a key column is chosen |
 | Find & replace in a range | Sheet, range, find/replace, case, whole cell | Touches only the selected range |
 | Export PDF | One per sheet or one workbook, output folder | Defaults to a `PDF` folder beside the workbook |
-| Merge workbooks in a folder | Folder, sheet name or number, header rows, source column, summary name | Opens each file read-only, merges one sheet, optionally adds a source-file column |
+| Merge every Excel file in a folder | Folder, sheet name or number, header rows, source column, summary name | Opens each Excel file read-only, merges one sheet, and saves `Summary_timestamp.xlsx` into that folder; optionally adds a source-file column |
 | Split into separate workbooks | Source sheet, column, header rows, prefix, output folder | One `.xlsx` per value; file names are cleaned and never overwritten |
 | De-duplicate by multiple columns | Source sheet, key columns, keep first/last, header rows, result name | Writes to a new sheet; blank key columns compare whole rows |
 | Unmerge and fill down | Worksheet, range | Each former merged area is filled with its top-left value |
@@ -273,7 +273,12 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.20.4 (2026-12-09)
+### Latest — v1.21.0 (2026-12-09)
+
+- **"Merge every Excel file in a folder" now writes the merged workbook into that folder.** It no longer uses the workbook you have open and needs no setup: the macro creates its own workbook, opens every `.xlsx / .xlsm / .xlsb / .xls` in the folder read-only, merges one sheet, and saves `Summary_timestamp.xlsx` next to the sources. `~$` lock files and previously merged results are skipped, so running it twice never merges old output; when nothing can be merged it reports an error and closes the temporary workbook.
+- Ruff and **221 tests** pass; verified in real Excel (four files in different formats, two consecutive runs, source checksums unchanged, host workbook untouched).
+
+### v1.20.4 (2026-12-09)
 
 - **The apostrophe is now really removed.** Excel keeps it as a hidden quote-prefix flag that survives value writes; the macro now snapshots the cell look (font, borders, fill, alignment), resets the cell formats to drop the flag, restores the look, and writes the value as plain text. Verified on `国开行转账明细` copies: B4 and B8 lose the prefix while staying Text format with unchanged values and formatting.
 - Ruff and **221 tests** pass.

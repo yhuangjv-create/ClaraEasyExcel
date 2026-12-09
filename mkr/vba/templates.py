@@ -957,24 +957,26 @@ class MergeFolderWorkbooks(VbaTemplate):
     name = "MergeFolderWorkbooks"
     level = "intermediate"
     popularity = 510
-    zh_title = "合并文件夹里所有工作簿的数据"
-    en_title = "Merge every workbook in a folder"
+    zh_title = "合并文件夹里所有 Excel 文件的数据"
+    en_title = "Merge every Excel file in a folder"
     zh_desc = (
-        "逐个打开指定文件夹里的 Excel 文件，把同一张工作表（按名称或序号）的数据"
-        "汇总到当前工作簿的新表中；可加一列记录数据来自哪个文件。"
+        "逐个打开指定文件夹里的 Excel 文件（.xlsx / .xlsm / .xlsb / .xls），把同一张工作表"
+        "（按名称或序号）的数据汇总，并在该文件夹里直接生成合并文件；可加一列记录数据来自哪个文件。"
     )
     en_desc = (
-        "Opens every Excel file in a folder, copies data from the chosen worksheet "
-        "into a summary sheet in this workbook, and can add a column with the file name."
+        "Opens every Excel file in a folder (.xlsx / .xlsm / .xlsb / .xls), copies data from "
+        "the chosen worksheet, and saves the merged workbook straight into that folder."
     )
     zh_tips = [
         "所有文件的工作表结构应一致，表头只需在第一个文件里出现一次。",
         "请先关闭文件夹中已被打开的工作簿，避免读到未保存的内容。",
+        "合并结果会直接保存到该文件夹（文件名带时间戳），不占用你当前打开的工作簿。",
         "只汇总第一个找到的工作表；源文件以只读方式打开，不会修改。",
     ]
     en_tips = [
         "All files should share the same layout; the header is taken from the first file.",
         "Close any file from the folder that is already open in Excel first.",
+        "The merged workbook is saved into the folder with a timestamp in its name.",
         "Only the first matching worksheet is read; source files open read-only.",
     ]
 
@@ -982,8 +984,8 @@ class MergeFolderWorkbooks(VbaTemplate):
         return [
             VbaArg(
                 "folder",
-                "工作簿所在文件夹",
-                "Folder with workbooks",
+                "Excel 文件所在文件夹",
+                "Folder with Excel files",
                 required=True,
                 zh_hint="例如 D:\\报表\\2026-11",
                 en_hint="e.g. D:\\reports\\2026-11",
@@ -1034,7 +1036,7 @@ class MergeFolderWorkbooks(VbaTemplate):
         errors: list[str] = []
         folder = str(values.get("folder", "")).strip()
         if not folder:
-            errors.append("请填写存放工作簿的文件夹路径 / Provide the folder that holds the workbooks")
+            errors.append("请填写存放 Excel 文件的文件夹路径 / Provide the folder that holds the Excel files")
         elif not Path(folder).is_dir():
             errors.append("找不到这个文件夹 / This folder does not exist")
         target = str(values.get("target", "")).strip()
@@ -1057,7 +1059,7 @@ class MergeFolderWorkbooks(VbaTemplate):
         except ValueError:
             header_rows = 1
         body = rf'''Public Sub Clara_MergeFolderWorkbooks()
-    Dim wb As Workbook
+    Dim outWb As Workbook
     Dim srcWb As Workbook
     Dim ws As Worksheet
     Dim dst As Worksheet
@@ -1068,10 +1070,12 @@ class MergeFolderWorkbooks(VbaTemplate):
     Dim targetName As String
     Dim sourceHeader As String
     Dim fileName As String
+    Dim outPath As String
     Dim headerRows As Long
     Dim addSource As Boolean
     Dim dstRow As Long
     Dim rowsCopied As Long
+    Dim filesUsed As Long
     Dim r As Long
     Dim isFirst As Boolean
     Dim message As String
@@ -1089,7 +1093,6 @@ class MergeFolderWorkbooks(VbaTemplate):
     Application.EnableEvents = False
     Application.CutCopyMode = False
 
-    Set wb = ThisWorkbook
     If Len(folderPath) = 0 Then
         Err.Raise vbObjectError + 570, "Clara_MergeFolderWorkbooks", "Please choose a folder"
     End If
@@ -1098,22 +1101,23 @@ class MergeFolderWorkbooks(VbaTemplate):
         Err.Raise vbObjectError + 571, "Clara_MergeFolderWorkbooks", "Folder not found: " & folderPath
     End If
 
-    Set dst = Nothing
-    On Error Resume Next
-    Set dst = wb.Worksheets(targetName)
-    On Error GoTo Failed
-    If dst Is Nothing Then
-        Set dst = wb.Worksheets.Add(After:=wb.Worksheets(wb.Worksheets.Count))
-        dst.Name = targetName
-    End If
+    ' Build the merged workbook from scratch and save it straight into the
+    ' folder, so nothing has to be prepared in the currently open workbook.
+    Set outWb = Workbooks.Add
+    Do While outWb.Worksheets.Count > 1
+        outWb.Worksheets(outWb.Worksheets.Count).Delete
+    Loop
+    Set dst = outWb.Worksheets(1)
+    dst.Name = targetName
     dst.Cells.UnMerge
     dst.Cells.Clear
     dstRow = 1
     isFirst = True
+    filesUsed = 0
 
     fileName = Dir(folderPath & "\*.xls*")
     Do While Len(fileName) > 0
-        If Left$(fileName, 2) <> "~$" And StrComp(fileName, wb.Name, vbTextCompare) <> 0 Then
+        If Left$(fileName, 2) <> "~$" And LCase$(Left$(fileName, Len(targetName) + 1)) <> LCase$(targetName & "_") Then
             Set srcWb = Nothing
             On Error Resume Next
             Set srcWb = Workbooks.Open(FileName:=folderPath & "\" & fileName, ReadOnly:=True, UpdateLinks:=0)
@@ -1148,6 +1152,7 @@ class MergeFolderWorkbooks(VbaTemplate):
                             dstRow = dstRow + rowsCopied
                         End If
                         isFirst = False
+                        filesUsed = filesUsed + 1
                     End If
                 End If
                 srcWb.Close SaveChanges:=False
@@ -1157,7 +1162,16 @@ class MergeFolderWorkbooks(VbaTemplate):
         fileName = Dir()
     Loop
 
+    If filesUsed = 0 Then
+        outWb.Close SaveChanges:=False
+        Set outWb = Nothing
+        Err.Raise vbObjectError + 573, "Clara_MergeFolderWorkbooks", _
+                  "No Excel file was merged; check the folder and the worksheet name"
+    End If
+
     dst.Columns.AutoFit
+    outPath = folderPath & "\" & targetName & "_" & Format$(Now, "yyyymmdd_hhnnss") & ".xlsx"
+    outWb.SaveAs FileName:=outPath, FileFormat:=51
     Application.CutCopyMode = False
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
@@ -1169,6 +1183,8 @@ Failed:
     On Error Resume Next
     If Not srcWb Is Nothing Then srcWb.Close SaveChanges:=False
     Set srcWb = Nothing
+    If Not outWb Is Nothing Then outWb.Close SaveChanges:=False
+    Set outWb = Nothing
     On Error GoTo 0
     Application.CutCopyMode = False
     Application.ScreenUpdating = True
@@ -1193,8 +1209,8 @@ Private Function Clara_MergeFolderSheet(ByVal wb As Workbook, ByVal key As Strin
     End If
 End Function'''
         return module_code(
-            subtitle_zh=f"把「{folder or '所选文件夹'}」里的工作簿汇总到「{target}」",
-            subtitle_en=f"Merge workbooks from {folder or 'the chosen folder'} into {target}",
+            subtitle_zh=f"把「{folder or '所选文件夹'}」里的 Excel 文件合并成「{target}」",
+            subtitle_en=f"Merge the Excel files in {folder or 'the chosen folder'} into {target}",
             procedure="Clara_MergeFolderWorkbooks",
             body=body,
         )
