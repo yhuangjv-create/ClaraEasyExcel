@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.19.0-blue)
+![版本](https://img.shields.io/badge/version-1.19.1-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,12 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.19.0（2026-12-09）
+### 最新 — v1.19.1（2026-12-09）
+
+- **去掉单引号的清洗改为保留文本：** `'00123` → `00123`，仍是文本，开头的 0 完整保留（不再变成数字 123）。
+- Ruff 与 **220 项测试**通过，并用真实 Excel 验证。
+
+### v1.19.0（2026-12-09）
 
 - **文本清洗改为一个可打勾的下拉列表，每项都写清楚作用。** 原来的三个“是/否”选项合并为可多选的勾选列表（全部选项一次可见）：去首尾空格并合并连续空格；换行、Tab 转空格；删除 ASCII 控制字符 U+0000–U+001F；删除零宽空格 U+200B 与 BOM U+FEFF；删除软连字符 U+00AD；**去掉数字前的单引号并转为数字**（00123 → 123，已提示会丢失前导 0）。
 - 文本清洗不再把区域内的公式压平成值——公式单元格会原样保留。

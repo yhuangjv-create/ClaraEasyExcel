@@ -2201,23 +2201,22 @@ class CleanText(VbaTemplate):
     en_title = "Clean text (spaces, line breaks, invisible characters)"
     zh_desc = (
         "清理选定区域里的文本。清理项目可多选：去首尾空格、换行转空格、删除控制字符、"
-        "删除零宽空格与 BOM、删除软连字符，还可以去掉数字前的单引号并转成真正的数字。"
+        "删除零宽空格与 BOM、删除软连字符，还可以去掉数字前的单引号（保留文本与开头的 0）。"
         "数字和日期不会被乱改。"
     )
     en_desc = (
         "Cleans text in the chosen range. Tick any actions: trim spaces, turn line breaks "
         "into spaces, remove control characters, zero-width space / BOM, soft hyphens, or "
-        "strip the leading apostrophe so text numbers become real numbers."
+        "strip the leading apostrophe so text numbers are stored as plain text."
     )
     zh_tips = [
         "只处理文本单元格；数字、日期和公式保持不变。",
-        "「去掉数字前的单引号」只对以单引号开头的单元格生效，00123 会变成 123，请确认是否要保留前导 0。",
+        "「去掉数字前的单引号」会保留文本格式，'00123 变成 00123，开头的 0 不会丢。",
         "零宽空格、BOM、软连字符常见于网页或 PDF 复制的内容，肉眼通常看不见。",
     ]
     en_tips = [
         "Only text cells are changed; numbers, dates, and formulas are left alone.",
-        "The apostrophe option only touches cells starting with ' — 00123 becomes 123,",
-        "so check whether leading zeros matter.",
+        "The apostrophe option keeps the cell as text: '00123 becomes 00123, so leading zeros survive.",
         "Zero-width space, BOM, and soft hyphens usually come from web pages or PDFs and are invisible.",
     ]
 
@@ -2271,8 +2270,8 @@ class CleanText(VbaTemplate):
                     ),
                     (
                         "apostrophe",
-                        "去掉数字前的单引号 ' 并转为数字（00123 会变成 123）",
-                        "Strip the leading apostrophe and convert to a real number (00123 → 123)",
+                        "去掉数字前的单引号 '（保留文本格式，'00123 会变成 00123）",
+                        "Strip the leading apostrophe but keep it as text ('00123 → 00123)",
                     ),
                 ],
                 zh_hint="在下拉列表里打勾选择，可多选；不勾的项目不会被处理",
@@ -2311,7 +2310,6 @@ class CleanText(VbaTemplate):
     Dim cell As Range
     Dim data As Variant
     Dim formulas As Variant
-    Dim fixNumeric() As Boolean
     Dim keepFormula As Boolean
     Dim lastRow As Long
     Dim lastCol As Long
@@ -2365,27 +2363,40 @@ class CleanText(VbaTemplate):
                 removeZeroWidth, removeSoftHyphen, stripApostrophe)
             If stripApostrophe Then
                 If target.PrefixCharacter = "'" Or Left$(original, 1) = "'" Then
-                    If IsNumeric(cleaned) Then
-                        target.NumberFormat = "General"
-                        target.Value = CDbl(cleaned)
-                    Else
-                        target.Value = cleaned
-                    End If
-                Else
-                    target.Value = cleaned
+                    ' Keep it as text so leading zeros survive ('00123 -> 00123).
+                    target.NumberFormat = "@"
                 End If
-            Else
-                target.Value = cleaned
             End If
+            target.Value = cleaned
         End If
         GoTo Done
     End If
     lastRow = UBound(data, 1)
     lastCol = UBound(data, 2)
-    formulas = target.Formula
     If stripApostrophe Then
-        ReDim fixNumeric(1 To lastRow, 1 To lastCol)
+        ' Per-cell pass: arrays cannot tell text-prefix cells apart, and an
+        ' array write would turn "00123" into the number 123.
+        For r = 1 To lastRow
+            For c = 1 To lastCol
+                Set cell = target.Cells(r, c)
+                If Not cell.HasFormula Then
+                    If VarType(cell.Value) = vbString Then
+                        original = CStr(cell.Value)
+                        cleaned = Clara_CleanTextValue(original, trimSpaces, removeBreaks, _
+                            removeInvisible, removeZeroWidth, removeSoftHyphen, True)
+                        If cell.PrefixCharacter = "'" Or Left$(original, 1) = "'" Then
+                            cell.NumberFormat = "@"
+                            cell.Value = cleaned
+                        ElseIf cleaned <> original Then
+                            cell.Value = cleaned
+                        End If
+                    End If
+                End If
+            Next c
+        Next r
+        GoTo Done
     End If
+    formulas = target.Formula
     For r = 1 To lastRow
         For c = 1 To lastCol
             keepFormula = False
@@ -2400,33 +2411,12 @@ class CleanText(VbaTemplate):
                 ' Write the formula text back so the array update keeps it alive.
                 data(r, c) = formulas(r, c)
             ElseIf VarType(data(r, c)) = vbString Then
-                original = CStr(data(r, c))
-                cleaned = Clara_CleanTextValue(original, trimSpaces, removeBreaks, _
-                    removeInvisible, removeZeroWidth, removeSoftHyphen, stripApostrophe)
-                If stripApostrophe And Left$(original, 1) = "'" Then
-                    fixNumeric(r, c) = True
-                End If
-                data(r, c) = cleaned
+                data(r, c) = Clara_CleanTextValue(CStr(data(r, c)), trimSpaces, removeBreaks, _
+                    removeInvisible, removeZeroWidth, removeSoftHyphen, False)
             End If
         Next c
     Next r
     target.Value = data
-    If stripApostrophe Then
-        For r = 1 To lastRow
-            For c = 1 To lastCol
-                Set cell = target.Cells(r, c)
-                If VarType(cell.Value) = vbString Then
-                    If fixNumeric(r, c) Or cell.PrefixCharacter = "'" Then
-                        cleaned = CStr(cell.Value)
-                        If IsNumeric(cleaned) Then
-                            cell.NumberFormat = "General"
-                            cell.Value = CDbl(cleaned)
-                        End If
-                    End If
-                End If
-            Next c
-        Next r
-    End If
 
 Done:
     Application.ScreenUpdating = True

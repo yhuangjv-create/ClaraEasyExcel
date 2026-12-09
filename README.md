@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.19.0-blue)
+![Version](https://img.shields.io/badge/version-1.19.1-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,12 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.19.0 (2026-12-09)
+### Latest — v1.19.1 (2026-12-09)
+
+- **Apostrophe clean-up now keeps the text:** `'00123` → `00123`, stored as text with leading zeros intact (no more conversion to the number 123).
+- Ruff and **220 tests** pass, verified against real Excel.
+
+### v1.19.0 (2026-12-09)
 
 - **Clean text: one tick-list dropdown with every option explained.** The three old yes/no fields are replaced by a checkable list (all rows visible, can tick several): trim/collapse spaces; line breaks and tabs → spaces; ASCII control characters U+0000–U+001F; zero-width space U+200B and BOM U+FEFF; soft hyphen U+00AD; and **strip the leading apostrophe from text numbers** (00123 → 123, with a warning that leading zeros are lost).
 - Clean text no longer flattens formulas in the selected range — formula cells are written back as formulas.

@@ -302,6 +302,8 @@ def test_clean_text_only_touches_strings_and_handles_unicode_spaces():
     assert "ChrW$(65279)" in hidden
     assert "ChrW$(173)" in hidden
     assert 'cell.PrefixCharacter = "\'"' in hidden
+    assert 'cell.NumberFormat = "@"' in hidden
+    assert "CDbl(cleaned)" not in hidden
     assert template.validate({"sheet": "数据", "range": "A2:D500"}) == []
     assert template.validate({"sheet": "", "range": "J:J"}) == []
     assert template.validate({"sheet": "", "range": "A2:"})
