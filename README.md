@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.20.2-blue)
+![Version](https://img.shields.io/badge/version-1.20.3-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,12 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.20.2 (2026-12-09)
+### Latest — v1.20.3 (2026-12-09)
+
+- **The apostrophe clean-up keeps the original text format again.** Cells are no longer converted to numbers or given a custom format; `'00123` becomes text `00123`, keeping leading zeros. Curly/full-width apostrophes and surrounding spaces are still handled.
+- Ruff and **221 tests** pass; verified on a copy of `国开行转账明细` (B4 stays Text format, value `0020260929548200`).
+
+### v1.20.2 (2026-12-09)
 
 - **Long zero-padded IDs now convert too.** The 15-digit limit counted leading zeros, so numbers like `0020260929548200` stayed text with the apostrophe marker; it now counts significant digits, so this cell becomes `20260929548200` while still displaying `0020260929548200`.
 - Ruff and **221 tests** pass; verified on a copy of a real workbook (B4 of `国开行转账明细`).

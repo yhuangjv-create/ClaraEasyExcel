@@ -2212,17 +2212,15 @@ class CleanText(VbaTemplate):
     zh_tips = [
         "只处理文本单元格；数字、日期和公式保持不变。",
         "勾选「删除所有空格」后，单元格里的空格（含全角空格）会全部删掉，此时「去掉首尾空格」不再单独生效。",
-        "「去掉数字前的单引号」会去掉 ' 或 ’，纯数字会变成数值并按原位数补零显示（'00123 显示 00123，"
-        "有效数字超过 15 位的长编号仍保持文本），非数字内容只去掉引号。",
+        "「去掉数字前的单引号」会去掉 ' 或 ’，单元格仍是文本格式，'00123 变成 00123，开头的 0 不会丢。",
         "零宽空格、BOM、软连字符常见于网页或 PDF 复制的内容，肉眼通常看不见。",
     ]
     en_tips = [
         "Only text cells are changed; numbers, dates, and formulas are left alone.",
         "With “remove all spaces” ticked, every space (full-width included) is deleted;",
         "trimming then has no extra effect.",
-        "The apostrophe option removes ' or ’; plain numbers become real numbers displayed with the",
-        "same width ('00123 shows 00123, IDs over 15 significant digits stay text),",
-        "other text just loses the quote.",
+        "The apostrophe option removes ' or ’ and keeps the cell as text:",
+        "'00123 becomes 00123, so leading zeros survive.",
         "Zero-width space, BOM, and soft hyphens usually come from web pages or PDFs and are invisible.",
     ]
 
@@ -2281,8 +2279,8 @@ class CleanText(VbaTemplate):
                     ),
                     (
                         "apostrophe",
-                        "去掉数字前的单引号 '（'00123 仍显示 00123，纯数字可参与计算）",
-                        "Strip the leading apostrophe ('00123 still shows 00123; plain numbers become real numbers)",
+                        "去掉数字前的单引号 '（保留文本格式，'00123 会变成 00123）",
+                        "Strip the leading apostrophe and keep the cell as text ('00123 → 00123)",
                     ),
                 ],
                 zh_hint="在下拉列表里打勾选择，可多选；不勾的项目不会被处理",
@@ -2525,73 +2523,11 @@ Private Function Clara_IsQuoted(ByVal cell As Range, ByVal text As String) As Bo
 End Function
 
 Private Sub Clara_WriteQuotedText(ByVal cell As Range, ByVal text As String)
-    ' Plain numbers become real numbers padded back to the same width, so the
-    ' display stays "00123" while the text prefix is gone for good.
-    If Clara_PlainNumber(text) Then
-        If Clara_DigitCount(text) <= 15 Then
-            cell.NumberFormat = Clara_ZeroFormat(text)
-            cell.Value = CDbl(text)
-            Exit Sub
-        End If
-    End If
+    ' Keep the cell as text so the leading zeros and the original cell
+    ' format survive ('00123 -> 00123).
     cell.NumberFormat = "@"
     cell.Value = text
-End Sub
-
-Private Function Clara_DigitCount(ByVal text As String) As Long
-    ' Counts significant digits: leading zeros do not count against Excel's
-    ' 15-digit precision, so 0020260929548200 still converts exactly.
-    Dim i As Long
-    Dim ch As String
-    Dim seen As Boolean
-    For i = 1 To Len(text)
-        ch = Mid$(text, i, 1)
-        If ch >= "0" And ch <= "9" Then
-            If ch <> "0" Then seen = True
-            If seen Then Clara_DigitCount = Clara_DigitCount + 1
-        End If
-    Next i
-End Function
-
-Private Function Clara_PlainNumber(ByVal text As String) As Boolean
-    Dim i As Long
-    Dim ch As String
-    Dim digits As Long
-    Dim dots As Long
-    If Len(text) = 0 Then Exit Function
-    For i = 1 To Len(text)
-        ch = Mid$(text, i, 1)
-        If ch >= "0" And ch <= "9" Then
-            digits = digits + 1
-        ElseIf ch = "." Then
-            dots = dots + 1
-            If dots > 1 Then Exit Function
-        ElseIf (ch = "-" Or ch = "+") And i = 1 Then
-        Else
-            Exit Function
-        End If
-    Next i
-    Clara_PlainNumber = (digits > 0)
-End Function
-
-Private Function Clara_ZeroFormat(ByVal text As String) As String
-    Dim dot As Long
-    Dim intLen As Long
-    Dim decLen As Long
-    If Left$(text, 1) = "-" Or Left$(text, 1) = "+" Then text = Mid$(text, 2)
-    dot = InStr(text, ".")
-    If dot > 0 Then
-        intLen = dot - 1
-        decLen = Len(text) - dot
-    Else
-        intLen = Len(text)
-    End If
-    If intLen < 1 Then intLen = 1
-    Clara_ZeroFormat = String$(intLen, "0")
-    If decLen > 0 Then
-        Clara_ZeroFormat = Clara_ZeroFormat & "." & String$(decLen, "0")
-    End If
-End Function'''
+End Sub'''
         return module_code(
             subtitle_zh="清理选中区域的文本空格与不可见字符",
             subtitle_en="Clean spaces and invisible characters in the chosen range",
