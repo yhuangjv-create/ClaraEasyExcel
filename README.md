@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.19.3-blue)
+![Version](https://img.shields.io/badge/version-1.20.0-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,12 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.19.3 (2026-12-09)
+### Latest — v1.20.0 (2026-12-09)
+
+- **New clean-up option: “remove all spaces”.** Deletes every space inside the cell, including middle spaces and full-width spaces (`" 1 2 3 "` → `123`); it overrides trimming when ticked.
+- Ruff and **221 tests** pass; verified against real Excel (including formulas and the apostrophe path).
+
+### v1.19.3 (2026-12-09)
 
 - **Fast clicks on tick rows now always register.** A quick second click arrives as a double-click event, which was ignored before; press and double-click both toggle now. Also removed a stale popup-close guard so one click outside reliably closes the list.
 - Ruff and **221 tests** pass.

@@ -285,6 +285,7 @@ def test_clean_text_only_touches_strings_and_handles_unicode_spaces():
     assert "removeBreaks = True" in code
     assert "removeInvisible = True" in code
     assert "removeZeroWidth = False" in code
+    assert "removeAllSpaces = False" in code
     assert "removeSoftHyphen = False" in code
     assert "stripApostrophe = False" in code
     assert "VarType(data(r, c)) = vbString" in code
@@ -294,6 +295,9 @@ def test_clean_text_only_touches_strings_and_handles_unicode_spaces():
     no_trim = template.build(clean="breaks,control")
     assert "trimSpaces = False" in no_trim
     assert "removeBreaks = True" in no_trim
+    no_space = template.build(clean="nospace")
+    assert "removeAllSpaces = True" in no_space
+    assert 'text = Replace(text, " ", "")' in no_space
     hidden = template.build(clean="trim,hidden,soft,apostrophe")
     assert "removeZeroWidth = True" in hidden
     assert "removeSoftHyphen = True" in hidden

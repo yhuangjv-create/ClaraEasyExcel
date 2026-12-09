@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.19.3-blue)
+![版本](https://img.shields.io/badge/version-1.20.0-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,12 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.19.3（2026-12-09）
+### 最新 — v1.20.0（2026-12-09）
+
+- **「清理项目」新增「删除所有空格」：** 单元格内所有空格（含中间空格、全角空格）全部删掉，`" 1 2 3 "` → `123`；勾选后不再单独执行“去首尾空格”。
+- Ruff 与 **221 项测试**通过；并用真实 Excel 验证（含公式与单引号路径）。
+
+### v1.19.3（2026-12-09）
 
 - **快速连续点击打✓不会再漏。** 快速第二次点击会被系统当作“双击”事件，之前只处理单击导致漏勾；现在单击和双击都会切换勾选。另外去掉了弹窗关闭的旧保护逻辑，点击外部一次即可正常收起。
 - Ruff 与 **221 项测试**通过。

@@ -2200,22 +2200,25 @@ class CleanText(VbaTemplate):
     zh_title = "文本清洗（空格 / 换行 / 不可见字符）"
     en_title = "Clean text (spaces, line breaks, invisible characters)"
     zh_desc = (
-        "清理选定区域里的文本。清理项目可多选：去首尾空格、换行转空格、删除控制字符、"
+        "清理选定区域里的文本。清理项目可多选：去首尾空格、删除所有空格、换行转空格、删除控制字符、"
         "删除零宽空格与 BOM、删除软连字符，还可以去掉数字前的单引号（保留文本与开头的 0）。"
         "数字和日期不会被乱改。"
     )
     en_desc = (
-        "Cleans text in the chosen range. Tick any actions: trim spaces, turn line breaks "
-        "into spaces, remove control characters, zero-width space / BOM, soft hyphens, or "
-        "strip the leading apostrophe so text numbers are stored as plain text."
+        "Cleans text in the chosen range. Tick any actions: trim spaces, remove all spaces, "
+        "turn line breaks into spaces, remove control characters, zero-width space / BOM, "
+        "soft hyphens, or strip the leading apostrophe so text numbers are stored as plain text."
     )
     zh_tips = [
         "只处理文本单元格；数字、日期和公式保持不变。",
+        "勾选「删除所有空格」后，单元格里的空格（含全角空格）会全部删掉，此时「去掉首尾空格」不再单独生效。",
         "「去掉数字前的单引号」会保留文本格式，'00123 变成 00123，开头的 0 不会丢。",
         "零宽空格、BOM、软连字符常见于网页或 PDF 复制的内容，肉眼通常看不见。",
     ]
     en_tips = [
         "Only text cells are changed; numbers, dates, and formulas are left alone.",
+        "With “remove all spaces” ticked, every space (full-width included) is deleted;",
+        "trimming then has no extra effect.",
         "The apostrophe option keeps the cell as text: '00123 becomes 00123, so leading zeros survive.",
         "Zero-width space, BOM, and soft hyphens usually come from web pages or PDFs and are invisible.",
     ]
@@ -2247,6 +2250,11 @@ class CleanText(VbaTemplate):
                         "trim",
                         "去掉首尾空格，多个连续空格合并成一个",
                         "Trim edges and collapse repeated spaces",
+                    ),
+                    (
+                        "nospace",
+                        "删除所有空格（含中间空格、全角空格，勾选后不再保留单空格）",
+                        "Remove every space, including full-width ones (overrides trimming)",
                     ),
                     (
                         "breaks",
@@ -2298,6 +2306,7 @@ class CleanText(VbaTemplate):
             if part.strip()
         }
         trim_spaces = "trim" in actions
+        remove_all_spaces = "nospace" in actions
         remove_breaks = "breaks" in actions
         remove_invisible = "control" in actions
         remove_zero_width = "hidden" in actions
@@ -2318,6 +2327,7 @@ class CleanText(VbaTemplate):
     Dim sourceName As String
     Dim address As String
     Dim trimSpaces As Boolean
+    Dim removeAllSpaces As Boolean
     Dim removeBreaks As Boolean
     Dim removeInvisible As Boolean
     Dim removeZeroWidth As Boolean
@@ -2330,6 +2340,7 @@ class CleanText(VbaTemplate):
     sourceName = {vba_literal(sheet)}
     address = {vba_literal(address)}
     trimSpaces = {trim_spaces}
+    removeAllSpaces = {remove_all_spaces}
     removeBreaks = {remove_breaks}
     removeInvisible = {remove_invisible}
     removeZeroWidth = {remove_zero_width}
@@ -2359,8 +2370,8 @@ class CleanText(VbaTemplate):
     If Not IsArray(data) Then
         If VarType(data) = vbString Then
             original = CStr(data)
-            cleaned = Clara_CleanTextValue(original, trimSpaces, removeBreaks, removeInvisible, _
-                removeZeroWidth, removeSoftHyphen, stripApostrophe)
+            cleaned = Clara_CleanTextValue(original, trimSpaces, removeAllSpaces, _
+                removeBreaks, removeInvisible, removeZeroWidth, removeSoftHyphen, stripApostrophe)
             If stripApostrophe Then
                 If target.PrefixCharacter = "'" Or Left$(original, 1) = "'" Then
                     ' Keep it as text so leading zeros survive ('00123 -> 00123).
@@ -2382,8 +2393,8 @@ class CleanText(VbaTemplate):
                 If Not cell.HasFormula Then
                     If VarType(cell.Value) = vbString Then
                         original = CStr(cell.Value)
-                        cleaned = Clara_CleanTextValue(original, trimSpaces, removeBreaks, _
-                            removeInvisible, removeZeroWidth, removeSoftHyphen, True)
+                        cleaned = Clara_CleanTextValue(original, trimSpaces, removeAllSpaces, _
+                            removeBreaks, removeInvisible, removeZeroWidth, removeSoftHyphen, True)
                         If cell.PrefixCharacter = "'" Or Left$(original, 1) = "'" Then
                             cell.NumberFormat = "@"
                             cell.Value = cleaned
@@ -2411,8 +2422,8 @@ class CleanText(VbaTemplate):
                 ' Write the formula text back so the array update keeps it alive.
                 data(r, c) = formulas(r, c)
             ElseIf VarType(data(r, c)) = vbString Then
-                data(r, c) = Clara_CleanTextValue(CStr(data(r, c)), trimSpaces, removeBreaks, _
-                    removeInvisible, removeZeroWidth, removeSoftHyphen, False)
+                data(r, c) = Clara_CleanTextValue(CStr(data(r, c)), trimSpaces, removeAllSpaces, _
+                    removeBreaks, removeInvisible, removeZeroWidth, removeSoftHyphen, False)
             End If
         Next c
     Next r
@@ -2435,6 +2446,7 @@ End Sub
 Private Function Clara_CleanTextValue( _
     ByVal text As String, _
     ByVal trimSpaces As Boolean, _
+    ByVal removeAllSpaces As Boolean, _
     ByVal removeBreaks As Boolean, _
     ByVal removeInvisible As Boolean, _
     ByVal removeZeroWidth As Boolean, _
@@ -2475,7 +2487,9 @@ Private Function Clara_CleanTextValue( _
         text = Replace(text, vbLf, " ")
         text = Replace(text, vbTab, " ")
     End If
-    If trimSpaces Then
+    If removeAllSpaces Then
+        text = Replace(text, " ", "")
+    ElseIf trimSpaces Then
         text = Trim$(text)
         Do While InStr(text, "  ") > 0
             text = Replace(text, "  ", " ")
