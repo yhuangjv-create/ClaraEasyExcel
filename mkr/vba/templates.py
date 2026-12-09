@@ -2212,14 +2212,16 @@ class CleanText(VbaTemplate):
     zh_tips = [
         "只处理文本单元格；数字、日期和公式保持不变。",
         "勾选「删除所有空格」后，单元格里的空格（含全角空格）会全部删掉，此时「去掉首尾空格」不再单独生效。",
-        "「去掉数字前的单引号」会保留文本格式，'00123 变成 00123，开头的 0 不会丢。",
+        "「去掉数字前的单引号」会去掉 ' 或 ’，纯数字会变成数值并按原位数补零显示（'00123 显示 00123，"
+        "超过 15 位的长编号仍保持文本），非数字内容只去掉引号。",
         "零宽空格、BOM、软连字符常见于网页或 PDF 复制的内容，肉眼通常看不见。",
     ]
     en_tips = [
         "Only text cells are changed; numbers, dates, and formulas are left alone.",
         "With “remove all spaces” ticked, every space (full-width included) is deleted;",
         "trimming then has no extra effect.",
-        "The apostrophe option keeps the cell as text: '00123 becomes 00123, so leading zeros survive.",
+        "The apostrophe option removes ' or ’; plain numbers become real numbers displayed with the",
+        "same width ('00123 shows 00123, IDs over 15 digits stay text), other text just loses the quote.",
         "Zero-width space, BOM, and soft hyphens usually come from web pages or PDFs and are invisible.",
     ]
 
@@ -2278,8 +2280,8 @@ class CleanText(VbaTemplate):
                     ),
                     (
                         "apostrophe",
-                        "去掉数字前的单引号 '（保留文本格式，'00123 会变成 00123）",
-                        "Strip the leading apostrophe but keep it as text ('00123 → 00123)",
+                        "去掉数字前的单引号 '（'00123 仍显示 00123，纯数字可参与计算）",
+                        "Strip the leading apostrophe ('00123 still shows 00123; plain numbers become real numbers)",
                     ),
                 ],
                 zh_hint="在下拉列表里打勾选择，可多选；不勾的项目不会被处理",
@@ -2372,13 +2374,11 @@ class CleanText(VbaTemplate):
             original = CStr(data)
             cleaned = Clara_CleanTextValue(original, trimSpaces, removeAllSpaces, _
                 removeBreaks, removeInvisible, removeZeroWidth, removeSoftHyphen, stripApostrophe)
-            If stripApostrophe Then
-                If target.PrefixCharacter = "'" Or Left$(original, 1) = "'" Then
-                    ' Keep it as text so leading zeros survive ('00123 -> 00123).
-                    target.NumberFormat = "@"
-                End If
+            If stripApostrophe And Clara_IsQuoted(target, original) Then
+                Clara_WriteQuotedText target, cleaned
+            Else
+                target.Value = cleaned
             End If
-            target.Value = cleaned
         End If
         GoTo Done
     End If
@@ -2395,9 +2395,8 @@ class CleanText(VbaTemplate):
                         original = CStr(cell.Value)
                         cleaned = Clara_CleanTextValue(original, trimSpaces, removeAllSpaces, _
                             removeBreaks, removeInvisible, removeZeroWidth, removeSoftHyphen, True)
-                        If cell.PrefixCharacter = "'" Or Left$(original, 1) = "'" Then
-                            cell.NumberFormat = "@"
-                            cell.Value = cleaned
+                        If Clara_IsQuoted(cell, original) Then
+                            Clara_WriteQuotedText cell, cleaned
                         ElseIf cleaned <> original Then
                             cell.Value = cleaned
                         End If
@@ -2456,6 +2455,7 @@ Private Function Clara_CleanTextValue( _
     Dim ch As String
     Dim code As Long
     Dim cleaned As String
+    Dim hadQuote As Boolean
 
     text = Replace(text, ChrW$(160), " ")
     text = Replace(text, ChrW$(12288), " ")
@@ -2465,9 +2465,6 @@ Private Function Clara_CleanTextValue( _
     End If
     If removeSoftHyphen Then
         text = Replace(text, ChrW$(173), "")
-    End If
-    If stripApostrophe Then
-        If Left$(text, 1) = "'" Then text = Mid$(text, 2)
     End If
     If removeInvisible Then
         cleaned = ""
@@ -2495,7 +2492,89 @@ Private Function Clara_CleanTextValue( _
             text = Replace(text, "  ", " ")
         Loop
     End If
+    If stripApostrophe Then
+        ' Handle the straight, curly, and full-width apostrophes, also when
+        ' the cell was pasted with spaces around them.
+        cleaned = Trim$(text)
+        Do While Len(cleaned) > 0
+            ch = Left$(cleaned, 1)
+            If ch = "'" Or ch = ChrW$(8216) Or ch = ChrW$(8217) Or ch = ChrW$(65287) Then
+                cleaned = Trim$(Mid$(cleaned, 2))
+                hadQuote = True
+            Else
+                Exit Do
+            End If
+        Loop
+        If hadQuote Then text = cleaned
+    End If
     Clara_CleanTextValue = text
+End Function
+
+Private Function Clara_IsQuoted(ByVal cell As Range, ByVal text As String) As Boolean
+    Dim ch As String
+    If cell.PrefixCharacter = "'" Then
+        Clara_IsQuoted = True
+        Exit Function
+    End If
+    text = Trim$(text)
+    If Len(text) > 0 Then
+        ch = Left$(text, 1)
+        Clara_IsQuoted = (ch = "'" Or ch = ChrW$(8216) Or ch = ChrW$(8217) Or ch = ChrW$(65287))
+    End If
+End Function
+
+Private Sub Clara_WriteQuotedText(ByVal cell As Range, ByVal text As String)
+    ' Plain numbers become real numbers padded back to the same width, so the
+    ' display stays "00123" while the text prefix is gone for good.
+    If Clara_PlainNumber(text) Then
+        If Len(text) <= 15 Then
+            cell.NumberFormat = Clara_ZeroFormat(text)
+            cell.Value = CDbl(text)
+            Exit Sub
+        End If
+    End If
+    cell.NumberFormat = "@"
+    cell.Value = text
+End Sub
+
+Private Function Clara_PlainNumber(ByVal text As String) As Boolean
+    Dim i As Long
+    Dim ch As String
+    Dim digits As Long
+    Dim dots As Long
+    If Len(text) = 0 Then Exit Function
+    For i = 1 To Len(text)
+        ch = Mid$(text, i, 1)
+        If ch >= "0" And ch <= "9" Then
+            digits = digits + 1
+        ElseIf ch = "." Then
+            dots = dots + 1
+            If dots > 1 Then Exit Function
+        ElseIf (ch = "-" Or ch = "+") And i = 1 Then
+        Else
+            Exit Function
+        End If
+    Next i
+    Clara_PlainNumber = (digits > 0)
+End Function
+
+Private Function Clara_ZeroFormat(ByVal text As String) As String
+    Dim dot As Long
+    Dim intLen As Long
+    Dim decLen As Long
+    If Left$(text, 1) = "-" Or Left$(text, 1) = "+" Then text = Mid$(text, 2)
+    dot = InStr(text, ".")
+    If dot > 0 Then
+        intLen = dot - 1
+        decLen = Len(text) - dot
+    Else
+        intLen = Len(text)
+    End If
+    If intLen < 1 Then intLen = 1
+    Clara_ZeroFormat = String$(intLen, "0")
+    If decLen > 0 Then
+        Clara_ZeroFormat = Clara_ZeroFormat & "." & String$(decLen, "0")
+    End If
 End Function'''
         return module_code(
             subtitle_zh="清理选中区域的文本空格与不可见字符",

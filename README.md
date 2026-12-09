@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.20.0-blue)
+![Version](https://img.shields.io/badge/version-1.20.1-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,12 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.20.0 (2026-12-09)
+### Latest — v1.20.1 (2026-12-09)
+
+- **“Strip the leading apostrophe” now visibly works.** Plain numbers become real numbers padded back to their original width (`'00123` shows `00123`), so the apostrophe marker is truly gone; IDs longer than 15 digits stay text. Curly/full-width apostrophes and surrounding spaces are handled too.
+- Ruff and **221 tests** pass; verified against real Excel.
+
+### v1.20.0 (2026-12-09)
 
 - **New clean-up option: “remove all spaces”.** Deletes every space inside the cell, including middle spaces and full-width spaces (`" 1 2 3 "` → `123`); it overrides trimming when ticked.
 - Ruff and **221 tests** pass; verified against real Excel (including formulas and the apostrophe path).

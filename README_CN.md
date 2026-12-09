@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.20.0-blue)
+![版本](https://img.shields.io/badge/version-1.20.1-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,12 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.20.0（2026-12-09）
+### 最新 — v1.20.1（2026-12-09）
+
+- **修复「去掉数字前的单引号」看似不生效：** 纯数字会转成真正的数值，并按原位数补零显示（`'00123` 显示 `00123`），单引号彻底消失；超过 15 位的长编号保持文本。同时兼容 `’` 弯引号、全角引号和引号前后的空格。
+- Ruff 与 **221 项测试**通过；并用真实 Excel 验证。
+
+### v1.20.0（2026-12-09）
 
 - **「清理项目」新增「删除所有空格」：** 单元格内所有空格（含中间空格、全角空格）全部删掉，`" 1 2 3 "` → `123`；勾选后不再单独执行“去首尾空格”。
 - Ruff 与 **221 项测试**通过；并用真实 Excel 验证（含公式与单引号路径）。
