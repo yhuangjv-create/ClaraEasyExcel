@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.18.6-blue)
+![Version](https://img.shields.io/badge/version-1.18.7-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.18.6 (2026-12-09)
+### Latest — v1.18.7 (2026-12-09)
+
+- **Every area box now follows your Excel selection, including when another box has focus.** Previously the page-opening focus (usually 工作表名称) swallowed the first drag-select, leaving 处理区域 empty — that is fixed. Area boxes fill in form order (e.g. 对账: A 键列 → B 键列 → A 值列 → B 值列); a single-cell click still fills the focused value box.
+- Reconcile's key/value column boxes also accept Excel picks (column letters).
+- Ruff and **219 tests** pass.
+
+### v1.18.6 (2026-12-09)
 
 - **Dropdown popups always open fully expanded.** The popup is measured and enlarged after opening so every option is visible at once — no scrollbar for short lists such as Fill method (3 rows). If space below is tight it flips upwards instead of shrinking.
 - Ruff and **217 tests** pass.

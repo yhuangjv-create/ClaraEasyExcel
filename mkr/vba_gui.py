@@ -135,8 +135,8 @@ def _first_cell(address: str) -> str:
 
 
 def _column_letter(address: str) -> str:
-    """'J5' / 'A1:D200' / 'J:J' → 'J'."""
-    head = str(address or "").replace("$", "").split(":")[0]
+    """'J5' / 'A1:D200' / 'J:J' / 'Sheet1!J5' → 'J'."""
+    head = str(address or "").rsplit("!", 1)[-1].replace("$", "").split(":")[0]
     return "".join(ch for ch in head if ch.isalpha()).upper()
 
 
@@ -188,6 +188,10 @@ _AUTO_PICK_KEYS = (
     "value_column",
     "column",
     "key_column",
+    "key_a",
+    "key_b",
+    "value_a",
+    "value_b",
 )
 
 
@@ -397,6 +401,7 @@ class VbaSetupScreen(QWidget):
         # Values we auto-detected from Excel, per field: a selection may refresh
         # a box only while it still holds what we wrote (manual typing wins).
         self._auto_values: dict[str, str] = {}
+        self._auto_pick_index = 0
         self._template_name = ""
         self._pick_timer = QTimer(self)
         self._pick_timer.setInterval(300)
@@ -461,6 +466,7 @@ class VbaSetupScreen(QWidget):
         if name != self._template_name:
             self._auto_values = {}
             self._template_name = name
+        self._auto_pick_index = 0
         self.error.setText("")
         self._pick_key = None
         self._pick_last_ref = ""
@@ -685,38 +691,29 @@ class VbaSetupScreen(QWidget):
         if not ref or ref == self._pick_last_ref:
             return
         self._pick_last_ref = ref
-        if self._pick_key:
+        address = str(snap.get("address") or "")
+        # A dragged region belongs in the area box even when some other text
+        # box happens to hold focus — otherwise the pick is swallowed by, say,
+        # the 工作表名称 box and 处理区域 stays empty.
+        if self._pick_key and (":" not in address or self._pick_key in _AUTO_PICK_KEYS):
             self._pick_filled = True
             self._apply_pick(snap, bridge)
         else:
-            # No box was focused first: still show the selected area.
             self._auto_fill_from_selection(snap)
 
     def _auto_fill_from_selection(self, snap: dict) -> None:
-        """Put a fresh Excel selection into the first empty area box.
+        """Put a fresh Excel selection into the next area box.
 
-        A box keeps the value we last auto-detected, so re-selecting a region
-        refreshes it; once the user types something else, we leave it alone.
+        Boxes are filled in form order (e.g. 分组列 → 值列, or A 表键列 →
+        B 表键列 → A 表值列 → B 表值列).  A box that still holds its default
+        or the value we last auto-detected may be replaced; once the user
+        types something else we leave it alone.
         """
         address = str(snap.get("address") or "")
         if not address:
             return
-        target: str | None = None
-        for key in _AUTO_PICK_KEYS:
-            widget = self._fields.get(key)
-            if isinstance(widget, QLineEdit) and not widget.text().strip():
-                target = key
-                break
-        if target is None:
-            for key in reversed(_AUTO_PICK_KEYS):
-                widget = self._fields.get(key)
-                if (
-                    isinstance(widget, QLineEdit)
-                    and self._auto_values.get(key) == widget.text()
-                ):
-                    target = key
-                    break
-        if target is None:
+        target = self._next_auto_target()
+        if not target:
             return
         value = self._pick_value(target, address)
         if not value:
@@ -727,11 +724,33 @@ class VbaSetupScreen(QWidget):
         self._auto_values[target] = value
         self.error.setText("")
 
+    def _next_auto_target(self) -> str:
+        keys = [k for k in _AUTO_PICK_KEYS if isinstance(self._fields.get(k), QLineEdit)]
+        if not keys:
+            return ""
+        # Stay on the last box once every box has been filled.
+        start = min(self._auto_pick_index, len(keys) - 1)
+        for pos in range(start, len(keys)):
+            key = keys[pos]
+            widget = self._fields[key]
+            if widget.text() == self._auto_values.get(key, widget.text()):
+                self._auto_pick_index = pos + 1
+                return key
+        return ""
+
     @staticmethod
     def _pick_value(key: str, address: str) -> str:
         if key == "range":
             return address
-        if key in ("column", "key_column", "value_column"):
+        if key in (
+            "column",
+            "key_column",
+            "value_column",
+            "key_a",
+            "key_b",
+            "value_a",
+            "value_b",
+        ):
             return _column_letter(address)
         if key in ("key_columns", "group_columns"):
             return _column_letters(address)
@@ -748,9 +767,17 @@ class VbaSetupScreen(QWidget):
             value = str(snap.get("sheet") or "")
             widget.setPlaceholderText(_sheet_placeholder(
                 Config.get().lang, value, str(snap.get("workbook") or "")))
-        elif key in ("column", "key_column"):
+        elif key in (
+            "column",
+            "key_column",
+            "value_column",
+            "key_a",
+            "key_b",
+            "value_a",
+            "value_b",
+        ):
             value = _column_letter(str(snap.get("address") or ""))
-        elif key == "key_columns":
+        elif key in ("key_columns", "group_columns"):
             value = _column_letters(str(snap.get("address") or ""))
         else:
             cell = _first_cell(str(snap.get("address") or ""))

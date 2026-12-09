@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.18.6-blue)
+![版本](https://img.shields.io/badge/version-1.18.7-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,13 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.18.6（2026-12-09）
+### 最新 — v1.18.7（2026-12-09）
+
+- **所有区域输入框都能跟随 Excel 选区，即使焦点在别的输入框上。** 修复了打开页面时焦点默认落在“工作表名称”导致第一次框选被吞掉、“处理区域”仍为空的问题。区域框按表单顺序依次填入（如对账：A 键列 → B 键列 → A 值列 → B 值列）；单击单个单元格仍会填入获得焦点的值输入框。
+- 对账的键列/值列输入框也支持从 Excel 框选（自动转列字母）。
+- Ruff 与 **219 项测试**通过。
+
+### v1.18.6（2026-12-09）
 
 - **下拉列表打开即完整展开。** 弹出后会实测并加高弹窗，所有选项一次全部显示，短列表（如“填充方式”3 项）不再出现滚动条；下方空间不足时自动向上展开，而不是压缩列表。
 - Ruff 与 **217 项测试**通过。

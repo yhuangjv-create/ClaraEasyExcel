@@ -397,6 +397,53 @@ def test_range_box_auto_detects_excel_selection_without_focus(app, monkeypatch):
     win.close()
 
 
+def test_area_pick_wins_over_focused_non_area_box(app, monkeypatch):
+    """Dragging a region fills 处理区域 even if 工作表名称 still had focus."""
+    import mkr.vba_gui as vba_gui
+
+    monkeypatch.setattr(vba_gui, "_excel_is_foreground", lambda: True)
+    win = _new_window(app)
+    win._open_vba("CleanText")
+    app.processEvents()
+    setup = win.vba_setup
+    bridge = win.bridge
+    sheet_box = setup._fields["sheet"]
+    # The sheet box is where focus usually lands when the page opens.
+    setup._on_focus_changed(None, sheet_box)
+    assert setup._pick_key == "sheet"
+
+    bridge.selection = {**bridge.selection, "address": "B3:E120", "ref": "Sheet1!B3:E120"}
+    setup._poll_excel_pick()
+    assert setup._fields["range"].text() == "B3:E120"
+    assert sheet_box.text() == ""
+
+    # A single-cell click still fills the focused value box.
+    bridge.selection = {**bridge.selection, "address": "C7", "ref": "Sheet1!C7"}
+    setup._poll_excel_pick()
+    assert sheet_box.text() == "Sheet1"
+    win.close()
+
+
+def test_ranged_pick_cycles_area_boxes_in_order(app, monkeypatch):
+    """对账：框选按 A 键列 → B 键列 → A 值列 → B 值列 的顺序填入。"""
+    import mkr.vba_gui as vba_gui
+
+    monkeypatch.setattr(vba_gui, "_excel_is_foreground", lambda: True)
+    win = _new_window(app)
+    win._open_vba("ReconcileSheets")
+    app.processEvents()
+    setup = win.vba_setup
+    bridge = win.bridge
+
+    bridge.selection = {**bridge.selection, "address": "B1:B9", "ref": "SheetA!B1:B9"}
+    setup._poll_excel_pick()
+    assert setup._fields["key_a"].text() == "B"
+    bridge.selection = {**bridge.selection, "address": "D1:D9", "ref": "SheetB!D1:D9"}
+    setup._poll_excel_pick()
+    assert setup._fields["key_b"].text() == "D"
+    win.close()
+
+
 def test_dedupe_edits_nth_occurrence_inside_keep_choice(app):
     win = _new_window(app)
     win._open_vba("DedupeRows")
