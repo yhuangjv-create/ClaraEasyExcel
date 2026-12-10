@@ -196,13 +196,13 @@ def test_direct_run_offers_undo(app, monkeypatch):
         lambda *args, **kwargs: QMessageBox.StandardButton.Yes,
     )
     win = _new_window(app)
-    win._open_vba("ExportPdf")
+    win._open_vba("RenameSheets")
     win._show_vba_preview()
     win._run_vba_direct()
     app.processEvents()
 
     assert win.bridge.run_calls
-    assert win.bridge.run_calls[0][0] == "Clara_ExportPdf"
+    assert win.bridge.run_calls[0][0] == "Clara_RenameSheets"
     assert win.vba_preview.btn_undo.isVisible()
     assert win._vba_undo == (r"C:\tmp\undo\Book1.xlsm", r"C:\tmp\Book1.xlsm")
 
@@ -241,6 +241,33 @@ def test_folder_merge_runs_without_any_open_workbook(app, monkeypatch):
     assert not win.bridge.run_calls  # never routed into the live workbook
     assert win._vba_undo is None
     assert not preview.btn_undo.isVisible()
+    win.close()
+
+
+def test_split_runs_without_any_open_workbook(app, monkeypatch):
+    """按一列拆分 must run straight from a source file: no workbook at all."""
+    monkeypatch.setattr(
+        "mkr.gui.QMessageBox.question",
+        lambda *args, **kwargs: QMessageBox.StandardButton.Yes,
+    )
+    win = _new_window(app)
+    win.bridge.connected = False
+    win.bridge.status = {"ok": False, "error": "excel_not_connected"}
+    win._open_vba("SplitToWorkbooks")
+    win.vba_setup._fields["source"].setText(r"C:\tmp\销售.xlsx")
+    win._show_vba_preview()
+    app.processEvents()
+
+    preview = win.vba_preview
+    assert preview.btn_run.isEnabled()
+    assert "无需打开工作簿" in preview.status_label.text()
+
+    win._run_vba_direct()
+    app.processEvents()
+
+    assert win.bridge.standalone_calls
+    assert win.bridge.standalone_calls[0][0] == "Clara_SplitToWorkbooks"
+    assert not win.bridge.run_calls
     win.close()
 
 

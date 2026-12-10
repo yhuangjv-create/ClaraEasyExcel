@@ -1,3 +1,3 @@
 """ClaraEasyExcel — a float-sidecar Excel assistant."""
 
-__version__ = "1.23.0"
+__version__ = "1.24.0"

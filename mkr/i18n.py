@@ -244,24 +244,24 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "en": "Runs in the live workbook; it is saved and backed up first and can be undone.",
     },
     "vba_status_standalone": {
-        "zh": "无需打开工作簿：点「直接运行」会在你填写的文件夹里直接生成合并文件。",
-        "en": "No workbook needed — Run now creates the merged file in the folder you chose.",
+        "zh": "无需打开工作簿：点「直接运行」会按你填写的设置直接生成文件。",
+        "en": "No workbook needed — Run now creates the files with the settings you chose.",
     },
     "vba_run_note_standalone": {
-        "zh": "无需打开工作簿；直接运行会在指定文件夹生成合并文件，不改动你已打开的文件。",
-        "en": "No workbook needed; it creates the merged file in that folder and leaves open files untouched.",
+        "zh": "无需打开工作簿；直接运行会按设置生成文件，不改动你已打开的文件。",
+        "en": "No workbook needed; it creates files from your settings and leaves open files untouched.",
     },
     "vba_run_confirm_standalone": {
-        "zh": "将运行 {module}：在指定文件夹里直接生成合并文件，不会改动你已打开的工作簿。继续吗？",
-        "en": "Run {module} now? The merged file is created in the chosen folder; open workbooks stay untouched.",
+        "zh": "将运行 {module}：按设置直接生成文件，不会改动你已打开的工作簿。继续吗？",
+        "en": "Run {module} now? Files are created from your settings; open workbooks stay untouched.",
     },
     "vba_run_running_standalone": {
-        "zh": "正在合并，请稍候（文件较多时需要一点时间）…",
-        "en": "Merging, please wait (more files take a little longer)…",
+        "zh": "正在生成文件，请稍候（文件较多时需要一点时间）…",
+        "en": "Creating files, please wait (more files take a little longer)…",
     },
     "vba_run_ok_standalone": {
-        "zh": "运行完成（用时 {sec} 秒）；合并文件已生成在你填写的文件夹里。",
-        "en": "Done ({sec}s) — the merged file is in the folder you chose.",
+        "zh": "运行完成（用时 {sec} 秒）；文件已按设置生成。",
+        "en": "Done ({sec}s) — the files were created from your settings.",
     },
     "vba_excel_busy": {
         "zh": "Excel 当前无响应（可能有对话框没关），请先处理后重试。",

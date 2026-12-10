@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.23.0-blue)
+![Version](https://img.shields.io/badge/version-1.24.0-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -117,17 +117,17 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Rename worksheets | Prefix, separator, start number | Visible sheets only; skips names already in use |
 | Delete blank rows | Worksheet, key column | Whole-row blank unless a key column is chosen |
 | Find & replace in a range | Sheet, range, find/replace, case, whole cell | Touches only the selected range |
-| Export PDF | One per sheet or one workbook, output folder | Defaults to a `PDF` folder beside the workbook |
+| Export PDF | Source file (optional), one per sheet or one workbook, output folder | Runs without an open workbook; defaults to a `PDF` folder beside the source |
 | Merge every Excel file in a folder | Folder, sheet name or number, header rows, source column, summary name | Reads every Excel file (open ones as they currently are), merges one sheet, and saves `Summary_timestamp.xlsx` into that folder; optionally adds a source-file column |
-| Split into separate workbooks | Source sheet, column, header rows, prefix, output folder | One `.xlsx` per value; file names are cleaned and never overwritten |
+| Split into separate workbooks | Source file, source sheet, column, header rows, prefix, output folder | Runs without an open workbook; one `.xlsx` per value in the source file's folder (or the chosen folder); names cleaned and never overwritten |
 | De-duplicate by multiple columns | Source sheet, key columns, keep first/last, header rows, result name | Writes to a new sheet; blank key columns compare whole rows |
 | Unmerge and fill down | Worksheet, range | Each former merged area is filled with its top-left value |
 | Fill blank cells | Worksheet, range, method, constant | Fill down, fill up, or one constant; whole-column picks are clipped to the used range |
 | Clean text | Worksheet, range, space/break/invisible toggles | Text cells only; handles full-width and non-breaking spaces |
 | Reconcile two sheets | Sheets A/B, key columns, value columns, header rows, scope | Lists only-A, only-B, and value differences; can include matches |
 | Subtotal by group | Group columns, value column, function, header rows, result name | Sum/average/count/min/max, one row per group |
-| Batch-convert file formats | Source folder, source type, target format, output folder | Saves xls/xlsx/xlsm as xlsx, xls, or csv into a separate folder; duplicates get `_2`, `_3` |
-| Folder pipeline | Folder, output folder, four step toggles, report sheet | Deletes blank rows, cleans text, drops blank sheets, recalculates, then saves copies |
+| Batch-convert file formats | Source folder, source type, target format, output folder | Runs without an open workbook; saves xls/xlsx/xlsm as xlsx, xls, or csv into a separate folder; duplicates get `_2`, `_3` |
+| Folder pipeline | Folder, output folder, four step toggles, report name | Runs without an open workbook; deletes blank rows, cleans text, drops blank sheets, recalculates, saves copies, and writes the report as its own `.xlsx` file |
 | Tidy worksheets | Action (sort/hide/show/delete), name prefix | Sorts sheets by name or hides/deletes them by prefix; always keeps one visible sheet |
 | Fix text numbers & dates | Worksheet, range | Converts numeric/date text to real values; leading-zero codes are skipped |
 | Delete/insert rows by condition | Worksheet, column, comparison, value, header rows, action, count | Deletes matching rows or inserts blank rows above them |
@@ -273,7 +273,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.23.0 (2026-12-10)
+### Latest — v1.24.0 (2026-12-10)
+
+- **"Split a sheet into separate workbooks" now runs with no workbook open.** Type the source Excel file (leave it blank to pick one) and press Run now: the new files are written into the source file's own folder, or another output folder if given. A source file already open in Excel is read as-is and stays open, and the source file itself is never modified.
+- **The other file-producing macros follow the same rule.** Export PDF takes an optional source file and otherwise uses the open workbook; batch format conversion and the folder pipeline also run without any workbook open, and the pipeline report is saved as its own `.xlsx` report file in the output folder instead of being written into the current workbook.
+- Ruff and **225 tests** pass; verified in real Excel with no Excel running: a three-row source split into 拆分_甲.xlsx / 拆分_乙.xlsx in its own folder with values, bold header, fill and column widths copied and the source unchanged; PDF export, xlsx→csv conversion and the folder pipeline (copy + 处理报告.xlsx) also produced their files through the production standalone path.
+
+### v1.23.0 (2026-12-10)
 
 - **Other files now keep their own look; only the cell size follows the first file.** The first file is still copied as the base of the result, so its data and styling stay exactly as they were; every appended file is now pasted with its own fonts, colours, fills, borders and number formats, while row heights and column widths (including the new source column) are taken from the first file.
 - Ruff and **224 tests** pass; verified in real Excel: three files with different fonts (宋体 / 微软雅黑 / 楷体), colours, dashed borders, fills and date/amount formats merged with each file's look intact, all rows at the first file's row height and all columns at its widths; the real two-file `新建文件夹` copy still merged 10,447 rows identically, and sources were untouched.

@@ -108,10 +108,24 @@ def test_replace_escapes_quotes_and_rejects_bad_range():
     assert template.validate({"find": "", "range": ""})
 
 
-def test_pdf_template_requires_a_saved_workbook_in_code():
-    code = get_template("ExportPdf").build(separate="yes", folder="")
-    assert "Save the workbook before exporting" in code
+def test_pdf_template_can_export_a_file_without_an_open_workbook():
+    template = get_template("ExportPdf")
+    code = template.build(separate="yes", folder="", source=r"C:\报表\销售.xlsx")
+    assert template.needs_workbook is False
+    assert 'sourcePath = "C:\\报表\\销售.xlsx"' in code
+    assert "ReadOnly:=True" in code
+    assert "openedHere" in code
+    assert "Clara_PdfOpenBook" in code
+    assert "Clara_PdfPickFile" in code
+    assert "Application.GetOpenFilename" in code
     assert r'outDir = wb.Path & "\PDF"' in code
+    # A blank source falls back to the current/open workbook; keep the guard
+    # for an unsaved live workbook.
+    blank = template.build(separate="no", folder="")
+    assert 'sourcePath = ""' in blank
+    assert "Save the workbook before exporting" in blank
+    assert template.validate({"source": "", "separate": "no", "folder": ""}) == []
+    assert template.validate({"source": r"C:\nope.xlsx", "separate": "no", "folder": ""})
 
 
 def test_validator_blocks_dialogs_and_unrestored_state():
@@ -192,9 +206,12 @@ def test_merge_folder_workbooks_opens_read_only_and_closes(tmp_path):
     assert "Set Clara_MergeFolderSheet = wb.ActiveSheet" in blank
 
 
-def test_split_to_workbooks_validates_and_writes_xlsx():
+def test_split_to_workbooks_validates_and_writes_xlsx(tmp_path):
     template = get_template("SplitToWorkbooks")
+    source = tmp_path / "销售.xlsx"
+    source.write_bytes(b"x")
     code = template.build(
+        source=str(source),
         sheet="数据",
         column="B",
         header_rows="1",
@@ -203,6 +220,7 @@ def test_split_to_workbooks_validates_and_writes_xlsx():
     )
     assert 'colLetter = "B"' in code
     assert 'prefixText = "订单"' in code
+    assert f'sourcePath = "{source}"' in code
     assert 'outDir = "D:\\输出"' in code
     assert "FileFormat:=51" in code
     assert "Clara_SplitSetSheetName" in code
@@ -210,7 +228,22 @@ def test_split_to_workbooks_validates_and_writes_xlsx():
     assert "Paste:=xlPasteFormats" in code
     assert "dst.Rows(r).RowHeight = src.Rows" in code
     assert "keepSet.Exists(r)" in code
+    # Same simplified logic as the folder merge: a source file is read and
+    # the new files land beside it, so no workbook has to be open.
+    assert template.needs_workbook is False
+    assert "ReadOnly:=True" in code
+    assert "Clara_SplitFindOpen" in code
+    assert "Clara_SplitPickFile" in code
+    assert "openedHere" in code
+    blank_folder = template.build(source=str(source), column="A", folder="")
+    assert "If Len(outDir) = 0 Then outDir = Clara_SplitFolderOf(srcWb.FullName)" in blank_folder
+    assert template.validate(
+        {"source": str(source), "column": "A", "header_rows": "1", "prefix": "拆分", "folder": ""}
+    ) == []
     assert template.validate({"column": "A", "header_rows": "1", "prefix": "拆分", "folder": ""}) == []
+    assert template.validate(
+        {"source": r"C:\nope.xlsx", "column": "A", "header_rows": "1", "prefix": "拆分", "folder": ""}
+    )
     assert template.validate({"column": "1", "header_rows": "1", "prefix": "拆分", "folder": ""})
     assert template.validate({"column": "A", "header_rows": "x", "prefix": "拆分", "folder": ""})
     assert template.validate({"column": "A", "header_rows": "1", "prefix": "a/b", "folder": ""})
@@ -422,6 +455,9 @@ def test_batch_convert_builds_pattern_and_file_format(tmp_path):
     assert "MkDir outDir" in code
     assert "Set names = New Collection" in code
     assert "names.Add fileName" in code
+    # Folder-level conversion creates its own files, so no workbook is needed.
+    assert template.needs_workbook is False
+    assert "ThisWorkbook" not in code
     assert template.validate(
         {"folder": str(tmp_path), "source_type": "all", "target_format": "xlsx", "output_folder": ""}
     ) == []
@@ -457,6 +493,12 @@ def test_folder_pipeline_combines_steps_and_saves_copies(tmp_path):
     assert "Clara_PipelineBlankSheets" in code
     assert "AutomationSecurity" in code
     assert "Set names = New Collection" in code
+    # The report is a separate workbook saved into the output folder, so the
+    # template runs without any workbook open.
+    assert template.needs_workbook is False
+    assert "ThisWorkbook.Worksheets(reportName)" not in code
+    assert "reportWb.SaveAs" in code
+    assert "Clara_PipelineReportPath" in code
     assert template.validate(
         {
             "folder": str(tmp_path),

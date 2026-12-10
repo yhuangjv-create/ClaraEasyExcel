@@ -831,25 +831,35 @@ class ExportPdf(VbaTemplate):
     popularity = 60
     zh_title = "导出当前工作簿为 PDF"
     en_title = "Export the workbook as PDF"
+    needs_workbook = False  # can export a chosen file without an open workbook
     zh_desc = (
         "按工作表逐个导出 PDF，或整本导出为一个 PDF。"
-        "默认输出到工作簿同目录的 PDF 文件夹；隐藏工作表不会导出。"
+        "可指定源 Excel 文件；不填则使用当前打开的工作簿。隐藏工作表不会导出。"
     )
     en_desc = (
         "Exports one PDF per visible worksheet, or the whole workbook as a single PDF. "
-        "Files go to a PDF folder beside the workbook."
+        "A source file can be given; otherwise the open workbook is used. Hidden sheets are skipped."
     )
     zh_tips = [
-        "工作簿必须先保存，否则没有可用的导出目录。",
+        "无需打开工作簿：填写源 Excel 文件后点「直接运行」即可导出；留空会使用当前工作簿。",
+        "默认输出到源文件同目录的 PDF 文件夹。",
         "PDF 的外观取决于页面设置和打印区域。",
     ]
     en_tips = [
-        "The workbook must be saved first so an output folder exists.",
+        "No workbook needed: type the source Excel file and press Run now; blank uses the open workbook.",
+        "Files go to a PDF folder beside the source workbook.",
         "Page setup and print areas decide what each PDF page looks like.",
     ]
 
     def args(self) -> list[VbaArg]:
         return [
+            VbaArg(
+                "source",
+                "源 Excel 文件",
+                "Source Excel file",
+                zh_hint="留空表示当前打开的工作簿；没有打开工作簿时会弹出选择文件",
+                en_hint="Leave blank for the open workbook; Run now asks for a file when none is open",
+            ),
             VbaArg(
                 "separate",
                 "导出方式",
@@ -871,13 +881,22 @@ class ExportPdf(VbaTemplate):
         ]
 
     def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        source = str(values.get("source", "")).strip()
+        if source:
+            if not Path(source).is_file():
+                errors.append("找不到这个 Excel 文件 / This Excel file does not exist")
+            elif Path(source).suffix.lower() not in (".xlsx", ".xlsm", ".xlsb", ".xls"):
+                errors.append("源文件必须是 .xlsx / .xlsm / .xlsb / .xls / "
+                              "The source must be an .xlsx, .xlsm, .xlsb or .xls file")
         folder = str(values.get("folder", "")).strip()
         if folder and any(ch in folder for ch in '<>"|?*'):
-            return ["输出路径含非法字符 / The output path contains invalid characters"]
-        return []
+            errors.append("输出路径含非法字符 / The output path contains invalid characters")
+        return errors
 
     def build(self, **kwargs) -> str:
         separate = _yes(kwargs, "separate")
+        source = str(kwargs.get("source", "")).strip()
         folder = str(kwargs.get("folder", "")).strip()
         body = rf'''Public Sub Clara_ExportPdf()
     Dim wb As Workbook
@@ -886,15 +905,43 @@ class ExportPdf(VbaTemplate):
     Dim baseName As String
     Dim onePerSheet As Boolean
     Dim dotAt As Long
+    Dim sourcePath As String
+    Dim openedHere As Boolean
 
     onePerSheet = {separate}
+    sourcePath = {vba_literal(source)}
     outDir = {vba_literal(folder)}
 
     On Error GoTo Failed
     Application.ScreenUpdating = False
     Application.DisplayAlerts = False
 
-    Set wb = ThisWorkbook
+    ' Works without any open workbook: an explicit file wins, otherwise the
+    ' current workbook, otherwise any real open workbook, otherwise ask.
+    If Len(sourcePath) = 0 Then
+        Set wb = Clara_PdfOpenBook()
+        If wb Is Nothing Then
+            sourcePath = Clara_PdfPickFile()
+            If Len(sourcePath) = 0 Then
+                Err.Raise vbObjectError + 560, "Clara_ExportPdf", "Please choose an Excel file"
+            End If
+            On Error Resume Next
+            Set wb = Workbooks.Open(FileName:=sourcePath, ReadOnly:=True, UpdateLinks:=0)
+            On Error GoTo Failed
+            openedHere = True
+        End If
+    Else
+        Set wb = Clara_PdfFindOpen(sourcePath)
+        openedHere = wb Is Nothing
+        If openedHere Then
+            On Error Resume Next
+            Set wb = Workbooks.Open(FileName:=sourcePath, ReadOnly:=True, UpdateLinks:=0)
+            On Error GoTo Failed
+        End If
+    End If
+    If wb Is Nothing Then
+        Err.Raise vbObjectError + 562, "Clara_ExportPdf", "Cannot open " & sourcePath
+    End If
     If Len(wb.Path) = 0 Then
         Err.Raise vbObjectError + 560, "Clara_ExportPdf", "Save the workbook before exporting"
     End If
@@ -921,6 +968,8 @@ class ExportPdf(VbaTemplate):
             Quality:=xlQualityStandard
     End If
 
+    If openedHere Then wb.Close SaveChanges:=False
+    Set wb = Nothing
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Exit Sub
@@ -928,10 +977,60 @@ class ExportPdf(VbaTemplate):
 Failed:
     Dim message As String
     message = Err.Description
+    On Error Resume Next
+    If openedHere And Not wb Is Nothing Then wb.Close SaveChanges:=False
+    Set wb = Nothing
+    On Error GoTo 0
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Err.Raise vbObjectError + 561, "Clara_ExportPdf", message
 End Sub
+
+Private Function Clara_PdfFindOpen(ByVal fullName As String) As Workbook
+    Dim openWb As Workbook
+    On Error Resume Next
+    For Each openWb In Application.Workbooks
+        If StrComp(openWb.FullName, fullName, vbTextCompare) = 0 Then
+            Set Clara_PdfFindOpen = openWb
+            Exit For
+        End If
+    Next openWb
+    On Error GoTo 0
+End Function
+
+Private Function Clara_PdfOpenBook() As Workbook
+    ' ThisWorkbook is the workbook the macro lives in; when the macro is
+    ' inserted into a real workbook it is the natural export target.
+    Dim candidate As Workbook
+    If Len(ThisWorkbook.Path) > 0 Then
+        Set Clara_PdfOpenBook = ThisWorkbook
+        Exit Function
+    End If
+    On Error Resume Next
+    If Len(Application.ActiveWorkbook.Path) > 0 Then
+        Set Clara_PdfOpenBook = Application.ActiveWorkbook
+        Exit Function
+    End If
+    For Each candidate In Application.Workbooks
+        If Len(candidate.Path) > 0 Then
+            Set Clara_PdfOpenBook = candidate
+            Exit For
+        End If
+    Next candidate
+    On Error GoTo 0
+End Function
+
+Private Function Clara_PdfPickFile() As String
+    Dim picked As Variant
+    picked = Application.GetOpenFilename( _
+        FileFilter:="Excel 文件 (*.xlsx;*.xlsm;*.xlsb;*.xls),*.xlsx;*.xlsm;*.xlsb;*.xls", _
+        Title:="选择要导出 PDF 的 Excel 文件")
+    If VarType(picked) = vbBoolean Then
+        Clara_PdfPickFile = ""
+    Else
+        Clara_PdfPickFile = CStr(picked)
+    End If
+End Function
 
 Private Function Clara_SafeFileName(ByVal value As String) As String
     Dim bad As Variant
@@ -1360,33 +1459,43 @@ class SplitToWorkbooks(VbaTemplate):
     popularity = 520
     zh_title = "按一列拆分成多个独立工作簿"
     en_title = "Split a sheet into separate workbooks"
+    needs_workbook = False  # reads a source file and writes new files beside it
     zh_desc = (
-        "按某一列的不同取值，把当前工作表的数据分别保存成独立的 .xlsx 文件，"
-        "每个文件只包含一个分组；可指定输出文件夹和文件名前缀。"
+        "按某一列的不同取值，把一张工作表的数据分别保存成独立的 .xlsx 文件，"
+        "每个文件只包含一个分组；新文件默认生成在源 Excel 所在的文件夹里。"
     )
     en_desc = (
         "Splits one worksheet into one .xlsx file per distinct value in a column, "
-        "each holding a single group. Output folder and file-name prefix are optional."
+        "each holding a single group. The new files go beside the source workbook by default."
     )
     zh_tips = [
+        "无需打开工作簿：填写源 Excel 文件后点「直接运行」即可拆分；留空会弹出选择文件。",
+        "新文件默认生成在源 Excel 所在的文件夹里，可另填输出文件夹。",
         "输出文件名会自动清理非法字符，重名时追加 _2、_3。",
-        "重复执行会生成新文件；需要重跑时请先清理输出文件夹。",
-        "工作簿必须先保存，否则无法确定默认输出目录。",
+        "已经在 Excel 里打开的源文件会直接读取当前内容，运行后不会被关闭。",
     ]
     en_tips = [
+        "No workbook needed: type the source Excel file and press Run now; leave it blank to pick one.",
+        "New files go into the source workbook's folder unless another folder is given.",
         "Illegal characters are cleaned from file names; duplicates get _2, _3.",
-        "Re-running creates new files; clear the output folder for a clean rerun.",
-        "Save the workbook first so a default output folder can be derived.",
+        "A source file already open in Excel is read as-is and stays open after the run.",
     ]
 
     def args(self) -> list[VbaArg]:
         return [
             VbaArg(
+                "source",
+                "源 Excel 文件",
+                "Source Excel file",
+                zh_hint="留空表示当前工作簿；直接运行且没有打开工作簿时会弹出选择文件",
+                en_hint="Leave blank for the current workbook; Run now asks for a file when none is open",
+            ),
+            VbaArg(
                 "sheet",
                 "源工作表名称",
                 "Source worksheet",
-                zh_hint="留空表示当前活动工作表",
-                en_hint="Leave blank to use the active worksheet",
+                zh_hint="留空表示源文件当前打开的那张工作表",
+                en_hint="Leave blank to use the source file's current worksheet",
             ),
             VbaArg(
                 "column",
@@ -1415,13 +1524,20 @@ class SplitToWorkbooks(VbaTemplate):
                 "folder",
                 "输出文件夹",
                 "Output folder",
-                zh_hint="留空表示工作簿目录下的「拆分结果」文件夹",
-                en_hint="Leave blank for a 拆分结果 folder beside the workbook",
+                zh_hint="留空表示源 Excel 所在的文件夹",
+                en_hint="Leave blank to write beside the source workbook",
             ),
         ]
 
     def validate(self, values: dict[str, str]) -> list[str]:
         errors: list[str] = []
+        source = str(values.get("source", "")).strip()
+        if source:
+            if not Path(source).is_file():
+                errors.append("找不到这个 Excel 文件 / This Excel file does not exist")
+            elif Path(source).suffix.lower() not in (".xlsx", ".xlsm", ".xlsb", ".xls"):
+                errors.append("源文件必须是 .xlsx / .xlsm / .xlsb / .xls / "
+                              "The source must be an .xlsx, .xlsm, .xlsb or .xls file")
         column_error = _column_error(str(values.get("column", "")).strip())
         if column_error:
             errors.append(column_error)
@@ -1441,6 +1557,7 @@ class SplitToWorkbooks(VbaTemplate):
 
     def build(self, **kwargs) -> str:
         sheet = str(kwargs.get("sheet", "")).strip()
+        source = str(kwargs.get("source", "")).strip()
         column = str(kwargs.get("column", "")).strip().upper() or "A"
         folder = str(kwargs.get("folder", "")).strip()
         prefix = str(kwargs.get("prefix", "拆分")).strip() or "拆分"
@@ -1449,7 +1566,7 @@ class SplitToWorkbooks(VbaTemplate):
         except ValueError:
             header_rows = 1
         body = rf'''Public Sub Clara_SplitToWorkbooks()
-    Dim wb As Workbook
+    Dim srcWb As Workbook
     Dim src As Worksheet
     Dim data As Variant
     Dim dict As Object
@@ -1473,9 +1590,12 @@ class SplitToWorkbooks(VbaTemplate):
     Dim suffix As Long
     Dim message As String
     Dim sourceName As String
+    Dim sourcePath As String
     Dim colLetter As String
+    Dim openedHere As Boolean
 
     sourceName = {vba_literal(sheet)}
+    sourcePath = {vba_literal(source)}
     colLetter = {vba_literal(column)}
     outDir = {vba_literal(folder)}
     prefixText = {vba_literal(prefix)}
@@ -1487,16 +1607,37 @@ class SplitToWorkbooks(VbaTemplate):
     Application.EnableEvents = False
     Application.CutCopyMode = False
 
-    Set wb = ThisWorkbook
+    ' The split runs from a source file, so it works even when no workbook
+    ' is open: a file typed in the form is used, otherwise the current
+    ' workbook, otherwise the user is asked to pick one.
+    If Len(sourcePath) = 0 Then
+        If Len(ThisWorkbook.Path) > 0 Then
+            sourcePath = ThisWorkbook.FullName
+        Else
+            sourcePath = Clara_SplitPickFile()
+        End If
+    End If
+    If Len(sourcePath) = 0 Then
+        Err.Raise vbObjectError + 580, "Clara_SplitToWorkbooks", "Please choose an Excel file"
+    End If
+    ' A file that is already open is read as-is and left open: closing it
+    ' would throw away the user's work.
+    Set srcWb = Clara_SplitFindOpen(sourcePath)
+    openedHere = srcWb Is Nothing
+    If openedHere Then
+        On Error Resume Next
+        Set srcWb = Workbooks.Open(FileName:=sourcePath, ReadOnly:=True, UpdateLinks:=0)
+        On Error GoTo Failed
+    End If
+    If srcWb Is Nothing Then
+        Err.Raise vbObjectError + 588, "Clara_SplitToWorkbooks", "Cannot open " & sourcePath
+    End If
     If Len(sourceName) = 0 Then
-        Set src = wb.ActiveSheet
+        Set src = srcWb.ActiveSheet
     Else
-        Set src = wb.Worksheets(sourceName)
+        Set src = srcWb.Worksheets(sourceName)
     End If
-    If Len(wb.Path) = 0 Then
-        Err.Raise vbObjectError + 580, "Clara_SplitToWorkbooks", "Save the workbook before splitting"
-    End If
-    If Len(outDir) = 0 Then outDir = wb.Path & "\拆分结果"
+    If Len(outDir) = 0 Then outDir = Clara_SplitFolderOf(srcWb.FullName)
     If Right$(outDir, 1) = "\" Then outDir = Left$(outDir, Len(outDir) - 1)
     If Dir(outDir, vbDirectory) = "" Then MkDir outDir
 
@@ -1565,6 +1706,8 @@ class SplitToWorkbooks(VbaTemplate):
         Set outWb = Nothing
     Next key
 
+    If openedHere Then srcWb.Close SaveChanges:=False
+    Set srcWb = Nothing
     Application.CutCopyMode = False
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
@@ -1576,6 +1719,8 @@ Failed:
     On Error Resume Next
     If Not outWb Is Nothing Then outWb.Close SaveChanges:=False
     Set outWb = Nothing
+    If openedHere And Not srcWb Is Nothing Then srcWb.Close SaveChanges:=False
+    Set srcWb = Nothing
     On Error GoTo 0
     Application.CutCopyMode = False
     Application.ScreenUpdating = True
@@ -1583,6 +1728,40 @@ Failed:
     Application.EnableEvents = True
     Err.Raise vbObjectError + 586, "Clara_SplitToWorkbooks", message
 End Sub
+
+Private Function Clara_SplitFindOpen(ByVal fullName As String) As Workbook
+    Dim openWb As Workbook
+    On Error Resume Next
+    For Each openWb In Application.Workbooks
+        If StrComp(openWb.FullName, fullName, vbTextCompare) = 0 Then
+            Set Clara_SplitFindOpen = openWb
+            Exit For
+        End If
+    Next openWb
+    On Error GoTo 0
+End Function
+
+Private Function Clara_SplitFolderOf(ByVal fullName As String) As String
+    Dim at As Long
+    at = InStrRev(fullName, "\")
+    If at > 0 Then
+        Clara_SplitFolderOf = Left$(fullName, at - 1)
+    Else
+        Clara_SplitFolderOf = CurDir$()
+    End If
+End Function
+
+Private Function Clara_SplitPickFile() As String
+    Dim picked As Variant
+    picked = Application.GetOpenFilename( _
+        FileFilter:="Excel 文件 (*.xlsx;*.xlsm;*.xlsb;*.xls),*.xlsx;*.xlsm;*.xlsb;*.xls", _
+        Title:="选择要拆分的 Excel 文件")
+    If VarType(picked) = vbBoolean Then
+        Clara_SplitPickFile = ""
+    Else
+        Clara_SplitPickFile = CStr(picked)
+    End If
+End Function
 
 Private Function Clara_SplitSafe(ByVal value As String) As String
     Dim bad As Variant
@@ -3464,6 +3643,7 @@ class BatchConvertFormat(VbaTemplate):
     name = "BatchConvertFormat"
     level = "intermediate"
     popularity = 630
+    needs_workbook = False  # converts a folder without touching the open workbook
     zh_title = "批量转换文件格式"
     en_title = "Batch-convert file formats"
     zh_desc = (
@@ -3685,6 +3865,7 @@ class FolderPipeline(VbaTemplate):
     name = "FolderPipeline"
     level = "advanced"
     popularity = 700
+    needs_workbook = False  # processes a folder and writes copies + a report file
     zh_title = "文件夹批处理流水线"
     en_title = "Batch-clean every workbook in a folder"
     zh_desc = (
@@ -3697,14 +3878,16 @@ class FolderPipeline(VbaTemplate):
         "the originals are never modified."
     )
     zh_tips = [
+        "无需打开工作簿：填好源文件夹后点「直接运行」即可处理。",
         "四项处理可单独关闭，至少要启用一项；关掉不需要的步骤可以明显加快速度。",
         "结果默认保存到源文件夹下的「批处理结果」子文件夹，同名文件自动追加 _2。",
-        "处理报告会写入当前工作簿的指定工作表，同名表会被覆盖。",
+        "处理报告会另存为输出文件夹里的报告文件，不会改动你当前打开的工作簿。",
     ]
     en_tips = [
+        "No workbook needed: fill in the source folder and press Run now.",
         "Each step can be switched off; keep at least one. Fewer steps run faster.",
         "Copies go to a 批处理结果 subfolder by default; duplicates get _2.",
-        "The report is written to the chosen sheet in the current workbook and overwrites it.",
+        "The report is saved as a report file in the output folder; open workbooks stay untouched.",
     ]
 
     def args(self) -> list[VbaArg]:
@@ -3770,10 +3953,12 @@ class FolderPipeline(VbaTemplate):
             ),
             VbaArg(
                 "report_sheet",
-                "处理报告表名",
-                "Report sheet name",
+                "处理报告文件名",
+                "Report file name",
                 default="批处理报告",
                 required=True,
+                zh_hint="报告会以这个名称另存为输出文件夹里的 .xlsx 文件",
+                en_hint="The report is saved as an .xlsx file with this name in the output folder",
             ),
         ]
 
@@ -3822,6 +4007,7 @@ class FolderPipeline(VbaTemplate):
     Dim fileFormat As Long
     Dim suffix As Long
     Dim wb As Workbook
+    Dim reportWb As Workbook
     Dim report As Worksheet
     Dim names As Collection
     Dim i As Long
@@ -3870,22 +4056,17 @@ class FolderPipeline(VbaTemplate):
     Set names = New Collection
     fileName = Dir(folderPath & "\*.xls*")
     Do While Len(fileName) > 0
-        If Left$(fileName, 2) <> "~$" Then
-            If StrComp(folderPath & "\" & fileName, ThisWorkbook.FullName, vbTextCompare) <> 0 Then
-                names.Add fileName
-            End If
-        End If
+        If Left$(fileName, 2) <> "~$" Then names.Add fileName
         fileName = Dir()
     Loop
 
-    Set report = Nothing
+    ' The report gets its own workbook so the run never touches an open
+    ' workbook; it is saved into the output folder at the end.
+    Set reportWb = Workbooks.Add
+    Set report = reportWb.Worksheets(1)
     On Error Resume Next
-    Set report = ThisWorkbook.Worksheets(reportName)
+    report.Name = "报告"
     On Error GoTo Failed
-    If report Is Nothing Then
-        Set report = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count))
-        report.Name = reportName
-    End If
     report.Cells.Clear
     report.Cells(1, 1).Value = "文件"
     report.Cells(1, 2).Value = "状态"
@@ -3954,6 +4135,9 @@ class FolderPipeline(VbaTemplate):
     Next i
 
     report.Columns.AutoFit
+    reportWb.SaveAs FileName:=Clara_PipelineReportPath(outDir, reportName), FileFormat:=51
+    reportWb.Close SaveChanges:=False
+    Set reportWb = Nothing
     app.StatusBar = "ClaraEasyExcel: processed " & CStr(processed) & " file(s), skipped " & CStr(skipped)
     app.AutomationSecurity = oldSecurity
     app.ScreenUpdating = True
@@ -3966,6 +4150,8 @@ Failed:
     On Error Resume Next
     If Not wb Is Nothing Then wb.Close SaveChanges:=False
     Set wb = Nothing
+    If Not reportWb Is Nothing Then reportWb.Close SaveChanges:=False
+    Set reportWb = Nothing
     app.AutomationSecurity = oldSecurity
     app.ScreenUpdating = True
     app.DisplayAlerts = True
@@ -3973,6 +4159,35 @@ Failed:
     On Error GoTo 0
     Err.Raise vbObjectError + 669, "Clara_FolderPipeline", message
 End Sub
+
+Private Function Clara_PipelineReportPath(ByVal folder As String, ByVal baseName As String) As String
+    Dim safeName As String
+    Dim candidate As String
+    Dim suffix As Long
+    safeName = Clara_PipelineSafe(baseName)
+    candidate = folder & "\" & safeName & ".xlsx"
+    suffix = 1
+    Do While Dir(candidate) <> ""
+        suffix = suffix + 1
+        If suffix > 999 Then
+            Err.Raise vbObjectError + 670, "Clara_FolderPipeline", "Too many report files named " & safeName
+        End If
+        candidate = folder & "\" & safeName & "_" & CStr(suffix) & ".xlsx"
+    Loop
+    Clara_PipelineReportPath = candidate
+End Function
+
+Private Function Clara_PipelineSafe(ByVal value As String) As String
+    Dim bad As Variant
+    Dim i As Long
+    bad = Array("\", "/", ":", "*", "?", """", "<", ">", "|")
+    For i = LBound(bad) To UBound(bad)
+        value = Replace(value, CStr(bad(i)), "_")
+    Next i
+    value = Trim$(value)
+    If Len(value) = 0 Then value = "报告"
+    Clara_PipelineSafe = value
+End Function
 
 Private Function Clara_PipelineFormat(ByVal ext As String) As Long
     If ext = "xlsm" Then
