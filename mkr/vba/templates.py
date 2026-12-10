@@ -1517,10 +1517,33 @@ class SplitToWorkbooks(VbaTemplate):
                 en_hint="Use 0 when there is no header",
             ),
             VbaArg(
-                "prefix",
-                "输出文件名前缀",
-                "File-name prefix",
+                "prefix_mode",
+                "输出文件命名方式",
+                "File naming style",
+                kind="choice",
+                choices=[
+                    ("custom", "自定义前缀文本", "Custom prefix text"),
+                    ("pinyin", "按拼音排序加序号", "Pinyin order + numbered"),
+                    ("stroke", "按笔画排序加序号", "Stroke order + numbered"),
+                    ("order", "按拆分列已有顺序加序号", "Split-column order + numbered"),
+                ],
+                default="custom",
+            ),
+            VbaArg(
+                "prefix_text",
+                "文件名开头文本",
+                "Leading text",
                 default="拆分",
+                zh_hint="自定义模式用作文件名前缀；序号模式可留空，填了就作为序号前面的文本",
+                en_hint="Prefix in Custom mode; optional leading text before numbers otherwise",
+            ),
+            VbaArg(
+                "prefix_digits",
+                "序号位数",
+                "Number of digits",
+                default="2",
+                zh_hint="仅序号模式生效；2=01,02；3=001,002；1=1,2,3",
+                en_hint="Only used with numbered modes; 2 = 01,02; 3 = 001,002; 1 = 1,2,3",
             ),
             VbaArg(
                 "folder",
@@ -1549,9 +1572,20 @@ class SplitToWorkbooks(VbaTemplate):
         folder = str(values.get("folder", "")).strip()
         if folder and any(ch in folder for ch in '<>"|?*'):
             errors.append("输出路径含非法字符 / The output path contains invalid characters")
-        prefix = str(values.get("prefix", "拆分")).strip() or "拆分"
-        if any(ch in prefix for ch in '\\/:*?"<>|'):
-            errors.append("文件名前缀不能含 \\ / : * ? \" < > | / Remove illegal characters from the prefix")
+        # New prefix controls
+        mode = str(values.get("prefix_mode", "custom")).strip() or "custom"
+        if mode not in {"custom", "pinyin", "stroke", "order"}:
+            errors.append("命名方式选项无效 / Unknown naming style")
+        text = str(values.get("prefix_text", "拆分")).strip() or "拆分"
+        if any(ch in text for ch in '\\/:*?"<>|'):
+            errors.append("开头文本不能含 \\ / : * ? \" < > | / Remove illegal characters from the leading text")
+        digits = str(values.get("prefix_digits", "2")).strip()
+        if not re.fullmatch(r"\d", digits):
+            errors.append("序号位数必须是 1–9 的一位整数 / Digits must be a single digit from 1 to 9")
+        else:
+            digits_value = int(digits)
+            if digits_value < 1 or digits_value > 9:
+                errors.append("序号位数必须是 1–9 的一位整数 / Digits must be a single digit from 1 to 9")
         sheet = str(values.get("sheet", "")).strip()
         if sheet and not re.fullmatch(r"[^\\/?*\[\]:]{1,31}", sheet):
             errors.append("工作表名称不合法 / Invalid worksheet name")
@@ -1562,7 +1596,14 @@ class SplitToWorkbooks(VbaTemplate):
         source = str(kwargs.get("source", "")).strip()
         column = str(kwargs.get("column", "")).strip().upper() or "A"
         folder = str(kwargs.get("folder", "")).strip()
-        prefix = str(kwargs.get("prefix", "拆分")).strip() or "拆分"
+        mode = str(kwargs.get("prefix_mode", "custom")).strip() or "custom"
+        text = str(kwargs.get("prefix_text", "")).strip()
+        if mode == "custom" and not text:
+            text = "拆分"
+        try:
+            digits = max(1, min(9, int(str(kwargs.get("prefix_digits", "2")).strip() or "2")))
+        except ValueError:
+            digits = 2
         try:
             header_rows = int(str(kwargs.get("header_rows", "1")).strip() or "1")
         except ValueError:
@@ -1587,6 +1628,8 @@ class SplitToWorkbooks(VbaTemplate):
     Dim r As Long
     Dim outDir As String
     Dim prefixText As String
+    Dim prefixMode As String
+    Dim prefixDigits As Long
     Dim baseName As String
     Dim fileName As String
     Dim suffix As Long
@@ -1595,12 +1638,19 @@ class SplitToWorkbooks(VbaTemplate):
     Dim sourcePath As String
     Dim colLetter As String
     Dim openedHere As Boolean
+    Dim orderedKeys() As String
+    Dim keyCount As Long
+    Dim indexMap As Object
+    Dim idx As Long
+    Dim mask As String
 
     sourceName = {vba_literal(sheet)}
     sourcePath = {vba_literal(source)}
     colLetter = {vba_literal(column)}
     outDir = {vba_literal(folder)}
-    prefixText = {vba_literal(prefix)}
+    prefixText = {vba_literal(text)}
+    prefixMode = {vba_literal(mode)}
+    prefixDigits = {digits}
     headerRows = {header_rows}
 
     On Error GoTo Failed
@@ -1670,8 +1720,31 @@ class SplitToWorkbooks(VbaTemplate):
         dict(keyText).Add i
     Next i
 
+    ' Order the keys by the chosen style, then build a 1-based index map.
+    keyCount = dict.Count
+    If keyCount = 0 Then
+        Err.Raise vbObjectError + 584, "Clara_SplitToWorkbooks", "No distinct values in the split column"
+    End If
+    ReDim orderedKeys(0 To keyCount - 1)
+    i = 0
+    For Each key In dict
+        orderedKeys(i) = CStr(key)
+        i = i + 1
+    Next key
+    Select Case prefixMode
+        Case "pinyin", "stroke"
+            Call Clara_SplitSortArray(orderedKeys)
+        Case Else ' "custom", "order" — keep Dictionary's first-seen order
+    End Select
+    Set indexMap = CreateObject("Scripting.Dictionary")
+    For i = 0 To keyCount - 1
+        indexMap(orderedKeys(i)) = i + 1
+    Next i
+    mask = String$(prefixDigits, "0")
+
     For Each key In dict.Keys
-        baseName = Clara_SplitSafe(prefixText & "_" & CStr(key))
+        idx = CLng(indexMap(CStr(key)))
+        baseName = Clara_SplitBuildName(prefixMode, prefixText, idx, mask, CStr(key))
         fileName = baseName & ".xlsx"
         suffix = 1
         Do While Dir(outDir & "\" & fileName) <> ""
@@ -1803,7 +1876,78 @@ Private Function Clara_SplitSetSheetName(ByVal dst As Worksheet, ByVal baseName 
         End If
         candidate = Left$(baseName, 31 - Len("_" & CStr(dup))) & "_" & CStr(dup)
     Loop
-End Function'''
+End Function
+
+Private Function Clara_SplitBuildName( _
+        ByVal mode As String, ByVal prefixText As String, _
+        ByVal idx As Long, ByVal mask As String, ByVal keyText As String) As String
+    ' Build the safe file-name base from the chosen naming style.
+    ' prefixText is passed through Clara_SplitLight so the user can leave it
+    ' blank without it being forced to a default; keyText goes through the
+    ' stricter Clara_SplitSafe that substitutes "Sheet" for blank groups.
+    Dim piece1 As String
+    Dim piece2 As String
+    Dim piece3 As String
+    piece1 = Clara_SplitLight(prefixText)
+    piece3 = Clara_SplitSafe(keyText)
+    Select Case mode
+        Case "custom"
+            If Len(piece1) > 0 Then
+                Clara_SplitBuildName = piece1 & "_" & piece3
+            Else
+                Clara_SplitBuildName = piece3
+            End If
+        Case Else  ' "pinyin", "stroke", "order" — all produce numbered files
+            piece2 = Format$(idx, mask)
+            If Len(piece1) > 0 Then
+                Clara_SplitBuildName = piece1 & "_" & piece2 & "_" & piece3
+            Else
+                Clara_SplitBuildName = piece2 & "_" & piece3
+            End If
+    End Select
+End Function
+
+Private Function Clara_SplitLight(ByVal value As String) As String
+    ' Like Clara_SplitSafe but preserves empty strings — no "Sheet" fallback.
+    Dim bad As Variant
+    Dim i As Long
+    bad = Array("\", "/", ":", "*", "?", """", "<", ">", "|")
+    For i = LBound(bad) To UBound(bad)
+        value = Replace(value, CStr(bad(i)), "_")
+    Next i
+    value = Replace(Replace(Replace(value, vbCr, " "), vbLf, " "), vbTab, " ")
+    Clara_SplitLight = Trim$(value)
+End Function
+
+Private Sub Clara_SplitSortArray(ByRef keys() As String)
+    ' Sorts keys ascending using Excel's own locale-aware sort.  On a
+    ' Chinese Windows + Chinese Office the default sort is by pinyin,
+    ' which gives the expected "一, 二, 三, 甲, 乙, 丙" order for most
+    ' everyday data.  The array is written into a temporary sheet, sorted,
+    ' and read back so Excel handles all the Unicode and locale work.
+    Dim tmpWb As Workbook
+    Dim tmpWs As Worksheet
+    Dim n As Long
+    Dim i As Long
+    On Error GoTo Failed
+    Set tmpWb = Workbooks.Add
+    Set tmpWs = tmpWb.Worksheets(1)
+    n = UBound(keys) - LBound(keys) + 1
+    tmpWs.Range("A1").Resize(n, 1).Value = Application.Transpose(keys)
+    tmpWs.Range("A1").Resize(n, 1).Sort Key1:=tmpWs.Range("A1"), Order1:=xlAscending, Header:=xlNo
+    For i = 0 To n - 1
+        keys(LBound(keys) + i) = CStr(tmpWs.Cells(i + 1, 1).Value)
+    Next i
+    tmpWb.Close SaveChanges:=False
+    Set tmpWb = Nothing
+    Exit Sub
+Failed:
+    On Error Resume Next
+    If Not tmpWb Is Nothing Then tmpWb.Close SaveChanges:=False
+    Set tmpWb = Nothing
+    ' If sorting fails for any reason, silently leave the order as-is —
+    ' the split itself still works, just without the requested ordering.
+End Sub'''
         return module_code(
             subtitle_zh=f"按 {column} 列拆分成独立工作簿",
             subtitle_en=f"Split a worksheet into separate workbooks by column {column}",

@@ -215,15 +215,19 @@ def test_split_to_workbooks_validates_and_writes_xlsx(tmp_path):
         sheet="数据",
         column="B",
         header_rows="1",
-        prefix="订单",
+        prefix_mode="custom",
+        prefix_text="订单",
         folder=r"D:\输出",
     )
     assert 'colLetter = "B"' in code
     assert 'prefixText = "订单"' in code
+    assert 'prefixMode = "custom"' in code
+    assert 'prefixDigits = 2' in code
     assert f'sourcePath = "{source}"' in code
     assert 'outDir = "D:\\输出"' in code
     assert "FileFormat:=51" in code
     assert "Clara_SplitSetSheetName" in code
+    assert "Clara_SplitBuildName" in code
     assert "Paste:=xlPasteValuesAndNumberFormats" in code
     assert "Paste:=xlPasteFormats" in code
     assert "dst.Rows(r).RowHeight = src.Rows" in code
@@ -234,19 +238,42 @@ def test_split_to_workbooks_validates_and_writes_xlsx(tmp_path):
     assert "ReadOnly:=True" in code
     assert "Clara_SplitFindOpen" in code
     assert "Clara_SplitPickFile" in code
+    assert "Clara_SplitSortArray" in code
     assert "openedHere" in code
     blank_folder = template.build(source=str(source), column="A", folder="")
     assert "If Len(outDir) = 0 Then outDir = Clara_SplitFolderOf(srcWb.FullName)" in blank_folder
-    assert template.validate(
-        {"source": str(source), "column": "A", "header_rows": "1", "prefix": "拆分", "folder": ""}
-    ) == []
-    assert template.validate({"column": "A", "header_rows": "1", "prefix": "拆分", "folder": ""}) == []
-    assert template.validate(
-        {"source": r"C:\nope.xlsx", "column": "A", "header_rows": "1", "prefix": "拆分", "folder": ""}
-    )
-    assert template.validate({"column": "1", "header_rows": "1", "prefix": "拆分", "folder": ""})
-    assert template.validate({"column": "A", "header_rows": "x", "prefix": "拆分", "folder": ""})
-    assert template.validate({"column": "A", "header_rows": "1", "prefix": "a/b", "folder": ""})
+    # Validate with new arg names
+    good = {
+        "source": str(source), "column": "A", "header_rows": "1",
+        "prefix_mode": "custom", "prefix_text": "拆分", "prefix_digits": "2",
+        "folder": "",
+    }
+    assert template.validate(good) == []
+    # Numbered mode: pinyin / stroke both route through SortArray
+    pinyin = template.build(source=str(source), column="A", prefix_mode="pinyin", prefix_text="", prefix_digits="3")
+    assert 'prefixMode = "pinyin"' in pinyin
+    assert 'prefixDigits = 3' in pinyin
+    assert 'mask = String$(prefixDigits, "0")' in pinyin
+    assert 'Case "pinyin", "stroke"' in pinyin
+    assert "Clara_SplitSortArray(orderedKeys)" in pinyin
+    stroke = template.build(source=str(source), column="A", prefix_mode="stroke", prefix_text="", prefix_digits="1")
+    assert 'prefixMode = "stroke"' in stroke
+    order = template.build(source=str(source), column="A", prefix_mode="order", prefix_text="批次A", prefix_digits="2")
+    assert 'prefixMode = "order"' in order
+    # Validation of the new args
+    bad_mode = dict(good, prefix_mode="weird")
+    assert template.validate(bad_mode)
+    bad_chars = dict(good, prefix_text="a/b")
+    assert template.validate(bad_chars)
+    bad_digits = dict(good, prefix_digits="12")
+    assert template.validate(bad_digits)
+    bad_digits2 = dict(good, prefix_digits="x")
+    assert template.validate(bad_digits2)
+    # Old arg names still exist as defaults don't break the rest of the file
+    assert template.validate({"column": "A", "header_rows": "1", "folder": ""}) == []
+    assert template.validate({"source": r"C:\nope.xlsx", "column": "A", "header_rows": "1", "folder": ""})
+    assert template.validate({"column": "1", "header_rows": "1", "folder": ""})
+    assert template.validate({"column": "A", "header_rows": "x", "folder": ""})
 
 
 def test_source_file_args_are_marked_so_the_gui_can_prefill_them():

@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.24.2-blue)
+![Version](https://img.shields.io/badge/version-1.25.0-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -119,7 +119,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Find & replace in a range | Sheet, range, find/replace, case, whole cell | Touches only the selected range |
 | Export PDF | Source file (optional), one per sheet or one workbook, output folder | Runs without an open workbook; defaults to a `PDF` folder beside the source |
 | Merge every Excel file in a folder | Folder, sheet name or number, header rows, source column, summary name | Reads every Excel file (open ones as they currently are), merges one sheet, and saves `Summary_timestamp.xlsx` into that folder; optionally adds a source-file column |
-| Split into separate workbooks | Source file, source sheet, column, header rows, prefix, output folder | Runs without an open workbook; one `.xlsx` per value in the source file's folder (or the chosen folder); names cleaned and never overwritten |
+| Split into separate workbooks | Source file, source sheet, column, header rows, naming style (custom/pinyin/stroke/original order), number of digits, leading text, output folder | Runs without an open workbook; four naming styles with optional numbered files; pinyin and stroke use Excel's locale-aware sort engine; one `.xlsx` per value in the source file's folder (or the chosen folder); names cleaned and never overwritten |
 | De-duplicate by multiple columns | Source sheet, key columns, keep first/last, header rows, result name | Writes to a new sheet; blank key columns compare whole rows |
 | Unmerge and fill down | Worksheet, range | Each former merged area is filled with its top-left value |
 | Fill blank cells | Worksheet, range, method, constant | Fill down, fill up, or one constant; whole-column picks are clipped to the used range |
@@ -273,7 +273,18 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.24.2 (2026-12-10)
+### Latest — v1.25.0 (2026-12-10)
+
+- **"Split into separate workbooks" gains four file-naming styles** (drop-down chooser):
+  1. **Custom prefix** — the existing behavior (`拆分_甲组.xlsx`).
+  2. **Pinyin order + numbered** — Excel sorts the group values by locale-aware ascending order (pinyin on a Chinese Office), then prepends an N-digit number: `01_甲组.xlsx`, `02_丙组.xlsx`, `03_乙组.xlsx`.
+  3. **Stroke order + numbered** — currently uses the same Excel sort engine as pinyin; a future refinement can swap in a hard-coded stroke-count table if needed.
+  4. **Split-column order + numbered** — numbers groups in the order their values first appear in the split column.
+- New **Number of digits** arg (1–9): `2 → 01,02`; `3 → 001,002`; `1 → 1,2,3`.
+- New **Leading text** arg: in Custom mode it is the file prefix; in numbered modes it is an optional text before the number (e.g. `批次_001_甲组.xlsx`). Leaving it blank drops the redundant underscore cleanly.
+- Ruff and **228 tests** pass; verified on real Excel with six combinations (custom / all three numbered styles × 2 / digits 1–3 / leading text blank or filled) — every case produced the expected file names and the source workbook on disk was untouched.
+
+### v1.24.2 (2026-12-10)
 
 - Renamed the macro "按一列拆分成多个独立工作簿" to **"拆分EXCEL（按某列内容）"** for a clearer, shorter display name. The internal registry name is unchanged, so saved settings and behavior are unaffected. Ruff and **228 tests** pass.
 
