@@ -249,6 +249,18 @@ def test_split_to_workbooks_validates_and_writes_xlsx(tmp_path):
     assert template.validate({"column": "A", "header_rows": "1", "prefix": "a/b", "folder": ""})
 
 
+def test_source_file_args_are_marked_so_the_gui_can_prefill_them():
+    """Split/Export PDF's source-file box auto-fills the frontmost workbook."""
+    split = get_template("SplitToWorkbooks")
+    pdf = get_template("ExportPdf")
+    split_source = next(a for a in split.args() if a.key == "source")
+    pdf_source = next(a for a in pdf.args() if a.key == "source")
+    assert split_source.role == "source_file"
+    assert pdf_source.role == "source_file"
+    # Ordinary fields carry no role, so nothing else gets auto-filled.
+    assert all(a.role == "" for a in get_template("MergeSheets").args())
+
+
 def test_dedupe_builds_first_or_last_and_validates_keys():
     template = get_template("DedupeRows")
     first = template.build(

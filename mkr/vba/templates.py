@@ -857,8 +857,9 @@ class ExportPdf(VbaTemplate):
                 "source",
                 "源 Excel 文件",
                 "Source Excel file",
-                zh_hint="留空表示当前打开的工作簿；没有打开工作簿时会弹出选择文件",
-                en_hint="Leave blank for the open workbook; Run now asks for a file when none is open",
+                zh_hint="打开了 Excel 时自动填入最前端的工作簿；留空且没打开工作簿时会弹出选择文件",
+                en_hint="Auto-fills the frontmost open workbook; blank with no Excel open asks you to pick one",
+                role="source_file",
             ),
             VbaArg(
                 "separate",
@@ -1487,8 +1488,9 @@ class SplitToWorkbooks(VbaTemplate):
                 "source",
                 "源 Excel 文件",
                 "Source Excel file",
-                zh_hint="留空表示当前工作簿；直接运行且没有打开工作簿时会弹出选择文件",
-                en_hint="Leave blank for the current workbook; Run now asks for a file when none is open",
+                zh_hint="打开了 Excel 时自动填入最前端的工作簿；留空且没打开工作簿时会弹出选择文件",
+                en_hint="Auto-fills the frontmost open workbook; blank with no Excel open asks you to pick one",
+                role="source_file",
             ),
             VbaArg(
                 "sheet",

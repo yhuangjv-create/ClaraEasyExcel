@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.24.0-blue)
+![Version](https://img.shields.io/badge/version-1.24.1-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,12 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.24.0 (2026-12-10)
+### Latest — v1.24.1 (2026-12-10)
+
+- **The "Source Excel file" box auto-fills the frontmost open workbook.** When one or more Excel windows are open, the box is filled with the file in front, and it follows the window you bring to the front — so you no longer have to type or browse. Anything you type by hand (or clear) is left alone. With no Excel open the box stays blank and Run now asks you to pick a file. Applies to every macro with a source-file box (split into separate workbooks, export PDF).
+- Ruff and **228 tests** pass; verified in real Excel: with a workbook open and an unsaved edit added, the box showed that file's path and a standalone split read the live in-memory content (the unsaved row was included), while the file on disk was left unchanged.
+
+### v1.24.0 (2026-12-10)
 
 - **"Split a sheet into separate workbooks" now runs with no workbook open.** Type the source Excel file (leave it blank to pick one) and press Run now: the new files are written into the source file's own folder, or another output folder if given. A source file already open in Excel is read as-is and stays open, and the source file itself is never modified.
 - **The other file-producing macros follow the same rule.** Export PDF takes an optional source file and otherwise uses the open workbook; batch format conversion and the folder pipeline also run without any workbook open, and the pipeline report is saved as its own `.xlsx` report file in the output folder instead of being written into the current workbook.

@@ -543,6 +543,9 @@ class VbaSetupScreen(QWidget):
         # a box only while it still holds what we wrote (manual typing wins).
         self._auto_values: dict[str, str] = {}
         self._auto_pick_index = 0
+        # Source-file boxes the user has typed into: once edited, we stop
+        # overwriting them with the live frontmost workbook.
+        self._source_user_edited: set[str] = set()
         self._template_name = ""
         self._pick_timer = QTimer(self)
         self._pick_timer.setInterval(300)
@@ -606,6 +609,7 @@ class VbaSetupScreen(QWidget):
         self.template = get_template(name)
         if name != self._template_name:
             self._auto_values = {}
+            self._source_user_edited = set()
             self._template_name = name
         self._auto_pick_index = 0
         self.error.setText("")
@@ -696,6 +700,12 @@ class VbaSetupScreen(QWidget):
                     # A pristine default (e.g. column "A") may still be replaced
                     # by a live Excel selection; user-typed text may not.
                     self._auto_values[arg.key] = widget.text()
+                if arg.role == "source_file":
+                    # Track manual edits so the live frontmost workbook never
+                    # clobbers a path the user typed (or cleared).
+                    widget.textEdited.connect(
+                        lambda _t, k=arg.key: self._source_user_edited.add(k)
+                    )
             self.form_layout.addWidget(widget)
             self._fields[arg.key] = widget
 
@@ -706,6 +716,7 @@ class VbaSetupScreen(QWidget):
                 hint.setWordWrap(True)
                 self.form_layout.addWidget(hint)
 
+        self._refresh_source_file_defaults()
         self.form_layout.addStretch(1)
 
     def _clear_form(self) -> None:
@@ -825,6 +836,7 @@ class VbaSetupScreen(QWidget):
             return
         # Follow manual workbook/worksheet switches even when no field is armed.
         self._refresh_sheet_placeholders()
+        self._refresh_source_file_defaults()
         if not _excel_is_foreground():
             return
         bridge = self._bridge()
@@ -952,6 +964,7 @@ class VbaSetupScreen(QWidget):
     def showEvent(self, event) -> None:
         super().showEvent(event)
         self._refresh_sheet_placeholders()
+        self._refresh_source_file_defaults()
         self._pick_timer.start()
 
     def _refresh_sheet_placeholders(self) -> None:
@@ -965,6 +978,45 @@ class VbaSetupScreen(QWidget):
             widget = self._fields.get(key)
             if isinstance(widget, QLineEdit) and widget.placeholderText() != text:
                 widget.setPlaceholderText(text)
+
+    def _source_file_keys(self) -> list[str]:
+        if self.template is None:
+            return []
+        return [arg.key for arg in self.template.args() if arg.role == "source_file"]
+
+    def _frontmost_workbook_full_name(self) -> str:
+        bridge = self._bridge()
+        if bridge is None:
+            return ""
+        try:
+            return bridge.workbook_full_name()
+        except Exception:
+            return ""
+
+    def _refresh_source_file_defaults(self) -> None:
+        """Fill source-file boxes with the frontmost open workbook's path.
+
+        Runs while the widget is open: a box auto-fills the workbook in front,
+        and tracks which workbook is frontmost — switching to another window
+        updates the value until the user edits the box by hand.
+        """
+        if not self._fields:
+            return
+        keys = self._source_file_keys()
+        if not keys:
+            return
+        frontmost = self._frontmost_workbook_full_name()
+        if not frontmost:
+            return
+        for key in keys:
+            widget = self._fields.get(key)
+            if not isinstance(widget, QLineEdit):
+                continue
+            if key in self._source_user_edited:
+                continue
+            if widget.text() != frontmost:
+                widget.setText(frontmost)
+                widget.setCursorPosition(len(frontmost))
 
     def hideEvent(self, event) -> None:
         self._pick_timer.stop()

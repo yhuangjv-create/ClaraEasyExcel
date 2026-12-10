@@ -61,6 +61,9 @@ class FakeBridge:
     def workbook_path(self) -> str:
         return r"C:\tmp" if self.connected else ""
 
+    def workbook_full_name(self) -> str:
+        return r"C:\tmp\Book1.xlsm" if self.connected else ""
+
     def vba_status(self) -> dict:
         return self.status
 
@@ -268,6 +271,40 @@ def test_split_runs_without_any_open_workbook(app, monkeypatch):
     assert win.bridge.standalone_calls
     assert win.bridge.standalone_calls[0][0] == "Clara_SplitToWorkbooks"
     assert not win.bridge.run_calls
+    win.close()
+
+
+def test_source_file_field_prefills_the_frontmost_workbook(app):
+    """When Excel is open, the 源 Excel 文件 box auto-fills its frontmost file."""
+    win = _new_window(app)
+    win.bridge.workbook_full_name = lambda: r"C:\data\销售.xlsx"
+    win._open_vba("SplitToWorkbooks")
+    app.processEvents()
+
+    field = win.vba_setup._fields["source"]
+    assert field.text() == r"C:\data\销售.xlsx"
+
+    # Switching the frontmost workbook updates a box the user has not touched.
+    win.bridge.workbook_full_name = lambda: r"C:\data\采购.xlsx"
+    win.vba_setup._refresh_source_file_defaults()
+    assert field.text() == r"C:\data\采购.xlsx"
+
+    # A hand-typed path is never overwritten by the live workbook.
+    field.setText(r"C:\other\手工.xlsx")
+    field.textEdited.emit(r"C:\other\手工.xlsx")
+    win.bridge.workbook_full_name = lambda: r"C:\data\销售.xlsx"
+    win.vba_setup._refresh_source_file_defaults()
+    assert field.text() == r"C:\other\手工.xlsx"
+    win.close()
+
+
+def test_source_file_field_stays_blank_without_excel(app):
+    win = _new_window(app)
+    win.bridge.connected = False
+    win._open_vba("ExportPdf")
+    app.processEvents()
+
+    assert win.vba_setup._fields["source"].text() == ""
     win.close()
 
 

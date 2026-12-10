@@ -25,6 +25,9 @@ class VbaArg:
     # (value, zh label, en label)
     choices: list[tuple[str, str, str]] = field(default_factory=list)
     required: bool = False
+    # Optional semantic role so the GUI can prefill a field from the live
+    # Excel state.  "source_file" → the frontmost open workbook's full path.
+    role: str = ""
 
 
 @dataclass

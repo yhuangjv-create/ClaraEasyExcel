@@ -319,6 +319,22 @@ class ExcelComBridge:
         except Exception:
             return ""
 
+    def workbook_full_name(self) -> str:
+        """Full path of the frontmost active workbook, or '' when unsaved.
+
+        Unsaved books (Book1, …) have no folder and are skipped so the GUI
+        does not offer to split/export a file that does not exist on disk.
+        """
+        try:
+            wb = self._excel.ActiveWorkbook
+            if wb is None:
+                return ""
+            if not str(wb.Path or ""):
+                return ""
+            return str(wb.FullName or "")
+        except Exception:
+            return ""
+
     # ---------- public connect ----------
     def connect(self) -> dict:
         self.co_init()
