@@ -962,21 +962,28 @@ class MergeFolderWorkbooks(VbaTemplate):
     en_title = "Merge every Excel file in a folder"
     zh_desc = (
         "逐个读取指定文件夹里的 Excel 文件（.xlsx / .xlsm / .xlsb / .xls），把同一张工作表"
-        "（按名称或序号）的数据汇总，并在该文件夹里直接生成合并文件；"
-        "字体、数字格式、边框、行高列宽都以第一个文件为模板，可加一列记录数据来自哪个文件。"
+        "的数据汇总，并在该文件夹里直接生成合并文件；工作表默认取每个文件当前打开的那张，"
+        "也可指定名称或序号；字体、数字格式、边框、行高列宽都以第一个文件为模板，"
+        "可加一列记录数据来自哪个文件。"
     )
     en_desc = (
         "Reads every Excel file in a folder (.xlsx / .xlsm / .xlsb / .xls), merges one worksheet, "
-        "and saves the result into that folder, styled exactly like the first file "
+        "and saves the result into that folder. By default it uses each file's current sheet; "
+        "a name or number can be given. Styling follows the first file "
         "(fonts, number formats, borders, column widths and row heights)."
     )
     zh_tips = [
+        "「工作表名称或序号」留空即可：默认合并每个文件当前打开的那张工作表（通常是保存时所在的那张）。",
+        "需要指定工作表时再填写名称或序号；填 1 表示第一张表。",
         "所有文件的工作表结构应一致；表头和样式都取自文件夹里的第一个文件。",
         "合并结果会完整沿用第一个文件的字体、数字格式、边框、合并单元格、行高列宽。",
         "已经在 Excel 里打开的文件也能合并：直接读取它当前的内容（含未保存的修改）后不会被关闭。",
         "合并结果会直接保存到该文件夹（文件名带时间戳），不占用你当前打开的工作簿。",
     ]
     en_tips = [
+        "Leave \"Worksheet name or number\" blank to merge each file's current sheet "
+        "(the one it opens on).",
+        "Type a sheet name or number only when you need a specific sheet; 1 means the first sheet.",
         "All files should share the same layout; the header and styling come from the first file.",
         "Fonts, number formats, borders, merged cells, column widths and row heights follow the first file.",
         "Files already open in Excel are merged from their current content and stay open.",
@@ -997,9 +1004,10 @@ class MergeFolderWorkbooks(VbaTemplate):
                 "sheet",
                 "工作表名称或序号",
                 "Worksheet name or number",
-                default="1",
-                zh_hint="填 1 表示每个文件的第一张表，也可填工作表名称",
-                en_hint="Use 1 for the first sheet, or type a worksheet name",
+                default="",
+                zh_hint="留空表示每个文件当前打开的那张工作表；需要指定时再填名称或序号，填 1 表示第一张表",
+                en_hint="Leave blank for each file's current sheet; or type a name / number, "
+                        "where 1 is the first sheet",
             ),
             VbaArg(
                 "header_rows",
@@ -1053,7 +1061,7 @@ class MergeFolderWorkbooks(VbaTemplate):
 
     def build(self, **kwargs) -> str:
         folder = str(kwargs.get("folder", "")).strip()
-        sheet = str(kwargs.get("sheet", "")).strip() or "1"
+        sheet = str(kwargs.get("sheet", "")).strip()
         target = str(kwargs.get("target", "")).strip() or "合并结果"
         source_header = str(kwargs.get("source_header", "")).strip() or "来源文件"
         add_source = _yes(kwargs, "add_source")
@@ -1281,7 +1289,14 @@ End Sub
 Private Function Clara_MergeFolderSheet(ByVal wb As Workbook, ByVal key As String) As Worksheet
     Dim idx As Long
     If Len(key) = 0 Then
-        Set Clara_MergeFolderSheet = wb.Worksheets(1)
+        ' No sheet chosen: merge the sheet each file opens on (its current
+        ' sheet), falling back to the first sheet when there is none.
+        On Error Resume Next
+        Set Clara_MergeFolderSheet = wb.ActiveSheet
+        On Error GoTo 0
+        If Clara_MergeFolderSheet Is Nothing Then
+            Set Clara_MergeFolderSheet = wb.Worksheets(1)
+        End If
     ElseIf IsNumeric(key) Then
         idx = CLng(key)
         If idx >= 1 And idx <= wb.Worksheets.Count Then

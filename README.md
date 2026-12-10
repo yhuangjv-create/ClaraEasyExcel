@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.22.0-blue)
+![Version](https://img.shields.io/badge/version-1.22.1-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,12 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.22.0 (2026-12-10)
+### Latest — v1.22.1 (2026-12-10)
+
+- **The "Worksheet name or number" box now defaults to the current sheet.** Leave it blank and every file's current sheet (the one it opens on) is merged; type a name or number only when you want a specific sheet (1 = first sheet).
+- Ruff and **224 tests** pass; verified in real Excel: two files whose active sheet was not the first sheet merged exactly that sheet when the box was blank, the named sheet still merged when typed, and the real two-file `新建文件夹` copy still merged 10,447 rows with identical styling and untouched sources.
+
+### v1.22.0 (2026-12-10)
 
 - **Merged output now looks exactly like the first file.** The macro starts from a copy of the first file's worksheet, so fonts, number formats, borders, fills, merged cells, column widths, row heights and print setup all come from it; the first file's rows are kept as-is, and every appended row is restyled with the first file's data-row formats and row heights. The optional source-file column copies the look and width of the last data column.
 - **Values are still copied only**, so source files are not modified and already-open files stay open.

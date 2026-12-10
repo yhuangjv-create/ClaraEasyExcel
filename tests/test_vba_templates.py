@@ -180,6 +180,14 @@ def test_merge_folder_workbooks_opens_read_only_and_closes(tmp_path):
     assert template.validate({"folder": str(tmp_path), "target": "汇总", "header_rows": "1"}) == []
     assert template.validate({"folder": "", "target": "汇总", "header_rows": "1"})
     assert template.validate({"folder": str(tmp_path), "target": "汇总", "header_rows": "11"})
+    # The sheet box is optional: blank means each file's current sheet.
+    sheet_arg = next(arg for arg in template.args() if arg.key == "sheet")
+    assert sheet_arg.default == ""
+    blank = template.build(
+        folder=str(tmp_path), sheet="", header_rows="1", add_source="no", target="汇总",
+    )
+    assert 'sheetKey = ""' in blank
+    assert "Set Clara_MergeFolderSheet = wb.ActiveSheet" in blank
 
 
 def test_split_to_workbooks_validates_and_writes_xlsx():
