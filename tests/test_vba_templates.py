@@ -167,10 +167,12 @@ def test_merge_folder_workbooks_opens_read_only_and_closes(tmp_path):
     assert "outWb.SaveAs" in code
     assert "FileFormat:=51" in code
     assert "wb.Name" not in code
-    # The first file is the style master: its sheet is copied as the base and
-    # its data rows restyle every appended row.
+    # The first file is the style base; appended files keep their own formats
+    # and only their cell size follows the first file.
     assert "firstSheet.Copy After:=outWb.Worksheets(1)" in code
+    assert "Paste:=xlPasteValuesAndNumberFormats" in code
     assert "Paste:=xlPasteFormats" in code
+    assert "src.Cells(headerRows + 1, srcLastCol).Copy" in code
     assert "dst.Columns.AutoFit" not in code
     # The merged file is written into the folder, so no workbook is needed.
     assert template.needs_workbook is False

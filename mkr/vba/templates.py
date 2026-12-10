@@ -963,20 +963,22 @@ class MergeFolderWorkbooks(VbaTemplate):
     zh_desc = (
         "逐个读取指定文件夹里的 Excel 文件（.xlsx / .xlsm / .xlsb / .xls），把同一张工作表"
         "的数据汇总，并在该文件夹里直接生成合并文件；工作表默认取每个文件当前打开的那张，"
-        "也可指定名称或序号；字体、数字格式、边框、行高列宽都以第一个文件为模板，"
-        "可加一列记录数据来自哪个文件。"
+        "也可指定名称或序号。第一个文件的样式完整保留，其他文件保留各自原有的字体、"
+        "数字格式和边框，只有行高列宽沿用第一个文件；可加一列记录数据来自哪个文件。"
     )
     en_desc = (
         "Reads every Excel file in a folder (.xlsx / .xlsm / .xlsb / .xls), merges one worksheet, "
         "and saves the result into that folder. By default it uses each file's current sheet; "
-        "a name or number can be given. Styling follows the first file "
-        "(fonts, number formats, borders, column widths and row heights)."
+        "a name or number can be given. The first file keeps all of its styling; other files keep "
+        "their own fonts, number formats and borders, while row heights and column widths "
+        "follow the first file."
     )
     zh_tips = [
         "「工作表名称或序号」留空即可：默认合并每个文件当前打开的那张工作表（通常是保存时所在的那张）。",
         "需要指定工作表时再填写名称或序号；填 1 表示第一张表。",
-        "所有文件的工作表结构应一致；表头和样式都取自文件夹里的第一个文件。",
-        "合并结果会完整沿用第一个文件的字体、数字格式、边框、合并单元格、行高列宽。",
+        "所有文件的工作表结构应一致；表头取自文件夹里的第一个文件。",
+        "第一个文件的数据和样式原样保留；其余文件保留自己的字体、数字格式、边框和填充。",
+        "只有单元格大小（行高、列宽）统一沿用第一个文件。",
         "已经在 Excel 里打开的文件也能合并：直接读取它当前的内容（含未保存的修改）后不会被关闭。",
         "合并结果会直接保存到该文件夹（文件名带时间戳），不占用你当前打开的工作簿。",
     ]
@@ -984,8 +986,10 @@ class MergeFolderWorkbooks(VbaTemplate):
         "Leave \"Worksheet name or number\" blank to merge each file's current sheet "
         "(the one it opens on).",
         "Type a sheet name or number only when you need a specific sheet; 1 means the first sheet.",
-        "All files should share the same layout; the header and styling come from the first file.",
-        "Fonts, number formats, borders, merged cells, column widths and row heights follow the first file.",
+        "All files should share the same layout; the header comes from the first file.",
+        "The first file keeps its own data and styling; other files keep their fonts, "
+        "number formats, borders and fills.",
+        "Only the cell size (row heights and column widths) follows the first file.",
         "Files already open in Excel are merged from their current content and stay open.",
         "The merged workbook is saved into the folder with a timestamp in its name.",
     ]
@@ -1092,6 +1096,7 @@ class MergeFolderWorkbooks(VbaTemplate):
     Dim firstLastCol As Long
     Dim firstDataRows As Long
     Dim lastCol As Long
+    Dim c As Long
     Dim openedHere As Boolean
     Dim firstOpen As Boolean
     Dim message As String
@@ -1117,9 +1122,10 @@ class MergeFolderWorkbooks(VbaTemplate):
         Err.Raise vbObjectError + 571, "Clara_MergeFolderWorkbooks", "Folder not found: " & folderPath
     End If
 
-    ' The first file is the style master: its sheet (fonts, number formats,
-    ' borders, merged cells, column widths, row heights) is copied as the base
-    ' of the result, and its data rows style every appended row.
+    ' The first file keeps all of its styling: its sheet (fonts, number
+    ' formats, borders, merged cells, column widths, row heights) is copied
+    ' as the base of the result.  Appended files keep their own fonts and
+    ' cell formats; only their cell size follows the first file.
     fileName = Dir(folderPath & "\*.xls*")
     Do While Len(fileName) > 0
         If Not Clara_MergeSkipFile(fileName, targetName) Then
@@ -1165,8 +1171,19 @@ class MergeFolderWorkbooks(VbaTemplate):
     firstDataRows = firstLastRow - headerRows
     lastCol = firstLastCol + 1
 
+    ' Column widths are copied as values so the merged sheet keeps exactly
+    ' the first file's column sizes, including the new source column.  The
+    ' base font is aligned first so widths do not get rescaled.
+    On Error Resume Next
+    outWb.Styles("Normal").Font.Name = firstWb.Styles("Normal").Font.Name
+    outWb.Styles("Normal").Font.Size = firstWb.Styles("Normal").Font.Size
+    On Error GoTo 0
+    For c = 1 To firstLastCol
+        dst.Columns(c).ColumnWidth = firstSheet.Columns(c).ColumnWidth
+    Next c
+    dst.Columns(lastCol).ColumnWidth = dst.Columns(firstLastCol).ColumnWidth
+
     If addSource Then
-        dst.Columns(lastCol).ColumnWidth = dst.Columns(firstLastCol).ColumnWidth
         If headerRows > 0 Then
             dst.Cells(headerRows, firstLastCol).Copy
             dst.Cells(headerRows, lastCol).PasteSpecial Paste:=xlPasteFormats
@@ -1240,35 +1257,34 @@ Private Sub Clara_MergeAppend(ByRef dst As Worksheet, ByVal styleSheet As Worksh
         ByVal headerRows As Long, ByVal firstLastCol As Long, ByVal firstDataRows As Long, _
         ByVal addSource As Boolean, ByRef dstRow As Long, ByVal fileName As String, _
         ByVal src As Worksheet)
-    ' Appends one file's data rows and restyles them like the first file.
+    ' Appends one file's data rows keeping that file's own fonts, fills,
+    ' borders and number formats; only the cell size (row heights and the
+    ' sheet's column widths) follows the first file.
     Dim rngSrc As Range
     Dim rngDst As Range
     Dim copyRows As Long
-    Dim chunk As Long
-    Dim r As Long
     Dim k As Long
     Dim lastCol As Long
+    Dim srcLastCol As Long
 
     Set rngSrc = src.UsedRange
     copyRows = rngSrc.Rows.Count - headerRows
     If copyRows <= 0 Then Exit Sub
     lastCol = firstLastCol + 1
-    dst.Cells(dstRow, 1).Resize(copyRows, rngSrc.Columns.Count).Value = _
-        rngSrc.Offset(headerRows, 0).Resize(copyRows, rngSrc.Columns.Count).Value
+    srcLastCol = rngSrc.Column + rngSrc.Columns.Count - 1
+
+    ' Values and every cell format come from the source file, so its rows
+    ' look exactly like they did there.
+    rngSrc.Offset(headerRows, 0).Resize(copyRows, rngSrc.Columns.Count).Copy
+    Set rngDst = dst.Range(dst.Cells(dstRow, 1), _
+        dst.Cells(dstRow + copyRows - 1, rngSrc.Columns.Count))
+    rngDst.PasteSpecial Paste:=xlPasteValuesAndNumberFormats
+    rngDst.PasteSpecial Paste:=xlPasteFormats
+    Application.CutCopyMode = False
+
+    ' Only the cell size is unified: row heights repeat the first file's
+    ' data-row heights.
     If firstDataRows > 0 Then
-        r = 0
-        Do While r < copyRows
-            chunk = copyRows - r
-            If chunk > firstDataRows Then chunk = firstDataRows
-            Set rngDst = styleSheet.Range(styleSheet.Cells(headerRows + 1, 1), _
-                styleSheet.Cells(headerRows + chunk, firstLastCol))
-            rngDst.Copy
-            Set rngDst = dst.Range(dst.Cells(dstRow + r, 1), _
-                dst.Cells(dstRow + r + chunk - 1, firstLastCol))
-            rngDst.PasteSpecial Paste:=xlPasteFormats
-            Application.CutCopyMode = False
-            r = r + chunk
-        Loop
         For k = 0 To copyRows - 1
             dst.Rows(dstRow + k).RowHeight = _
                 styleSheet.Rows(headerRows + 1 + (k Mod firstDataRows)).RowHeight
@@ -1277,11 +1293,9 @@ Private Sub Clara_MergeAppend(ByRef dst As Worksheet, ByVal styleSheet As Worksh
     If addSource Then
         Set rngDst = dst.Range(dst.Cells(dstRow, lastCol), dst.Cells(dstRow + copyRows - 1, lastCol))
         rngDst.Value = fileName
-        If firstDataRows > 0 Then
-            dst.Cells(headerRows + 1, firstLastCol).Copy
-            rngDst.PasteSpecial Paste:=xlPasteFormats
-            Application.CutCopyMode = False
-        End If
+        src.Cells(headerRows + 1, srcLastCol).Copy
+        rngDst.PasteSpecial Paste:=xlPasteFormats
+        Application.CutCopyMode = False
     End If
     dstRow = dstRow + copyRows
 End Sub

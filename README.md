@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.22.1-blue)
+![Version](https://img.shields.io/badge/version-1.23.0-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,12 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.22.1 (2026-12-10)
+### Latest — v1.23.0 (2026-12-10)
+
+- **Other files now keep their own look; only the cell size follows the first file.** The first file is still copied as the base of the result, so its data and styling stay exactly as they were; every appended file is now pasted with its own fonts, colours, fills, borders and number formats, while row heights and column widths (including the new source column) are taken from the first file.
+- Ruff and **224 tests** pass; verified in real Excel: three files with different fonts (宋体 / 微软雅黑 / 楷体), colours, dashed borders, fills and date/amount formats merged with each file's look intact, all rows at the first file's row height and all columns at its widths; the real two-file `新建文件夹` copy still merged 10,447 rows identically, and sources were untouched.
+
+### v1.22.1 (2026-12-10)
 
 - **The "Worksheet name or number" box now defaults to the current sheet.** Leave it blank and every file's current sheet (the one it opens on) is merged; type a name or number only when you want a specific sheet (1 = first sheet).
 - Ruff and **224 tests** pass; verified in real Excel: two files whose active sheet was not the first sheet merged exactly that sheet when the box was blank, the named sheet still merged when typed, and the real two-file `新建文件夹` copy still merged 10,447 rows with identical styling and untouched sources.
