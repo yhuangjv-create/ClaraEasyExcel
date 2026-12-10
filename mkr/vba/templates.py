@@ -961,24 +961,26 @@ class MergeFolderWorkbooks(VbaTemplate):
     zh_title = "合并文件夹里所有 Excel 文件的数据"
     en_title = "Merge every Excel file in a folder"
     zh_desc = (
-        "逐个打开指定文件夹里的 Excel 文件（.xlsx / .xlsm / .xlsb / .xls），把同一张工作表"
-        "（按名称或序号）的数据汇总，并在该文件夹里直接生成合并文件；可加一列记录数据来自哪个文件。"
+        "逐个读取指定文件夹里的 Excel 文件（.xlsx / .xlsm / .xlsb / .xls），把同一张工作表"
+        "（按名称或序号）的数据汇总，并在该文件夹里直接生成合并文件；"
+        "字体、数字格式、边框、行高列宽都以第一个文件为模板，可加一列记录数据来自哪个文件。"
     )
     en_desc = (
-        "Opens every Excel file in a folder (.xlsx / .xlsm / .xlsb / .xls), copies data from "
-        "the chosen worksheet, and saves the merged workbook straight into that folder."
+        "Reads every Excel file in a folder (.xlsx / .xlsm / .xlsb / .xls), merges one worksheet, "
+        "and saves the result into that folder, styled exactly like the first file "
+        "(fonts, number formats, borders, column widths and row heights)."
     )
     zh_tips = [
-        "所有文件的工作表结构应一致，表头只需在第一个文件里出现一次。",
+        "所有文件的工作表结构应一致；表头和样式都取自文件夹里的第一个文件。",
+        "合并结果会完整沿用第一个文件的字体、数字格式、边框、合并单元格、行高列宽。",
         "已经在 Excel 里打开的文件也能合并：直接读取它当前的内容（含未保存的修改）后不会被关闭。",
         "合并结果会直接保存到该文件夹（文件名带时间戳），不占用你当前打开的工作簿。",
-        "只汇总第一个找到的工作表；不会修改任何源文件。",
     ]
     en_tips = [
-        "All files should share the same layout; the header is taken from the first file.",
+        "All files should share the same layout; the header and styling come from the first file.",
+        "Fonts, number formats, borders, merged cells, column widths and row heights follow the first file.",
         "Files already open in Excel are merged from their current content and stay open.",
         "The merged workbook is saved into the folder with a timestamp in its name.",
-        "Only the first matching worksheet is read; no source file is modified.",
     ]
 
     def args(self) -> list[VbaArg]:
@@ -1062,24 +1064,28 @@ class MergeFolderWorkbooks(VbaTemplate):
         body = rf'''Public Sub Clara_MergeFolderWorkbooks()
     Dim outWb As Workbook
     Dim srcWb As Workbook
+    Dim firstWb As Workbook
+    Dim firstSheet As Worksheet
     Dim ws As Worksheet
     Dim dst As Worksheet
-    Dim src As Range
-    Dim data As Range
+    Dim rngSrc As Range
+    Dim rngDst As Range
     Dim folderPath As String
     Dim sheetKey As String
     Dim targetName As String
     Dim sourceHeader As String
     Dim fileName As String
+    Dim firstName As String
     Dim outPath As String
     Dim headerRows As Long
     Dim addSource As Boolean
     Dim dstRow As Long
-    Dim rowsCopied As Long
-    Dim filesUsed As Long
-    Dim r As Long
-    Dim isFirst As Boolean
+    Dim firstLastRow As Long
+    Dim firstLastCol As Long
+    Dim firstDataRows As Long
+    Dim lastCol As Long
     Dim openedHere As Boolean
+    Dim firstOpen As Boolean
     Dim message As String
 
     folderPath = {vba_literal(folder)}
@@ -1103,80 +1109,100 @@ class MergeFolderWorkbooks(VbaTemplate):
         Err.Raise vbObjectError + 571, "Clara_MergeFolderWorkbooks", "Folder not found: " & folderPath
     End If
 
-    ' Build the merged workbook from scratch and save it straight into the
-    ' folder, so nothing has to be prepared in the currently open workbook.
+    ' The first file is the style master: its sheet (fonts, number formats,
+    ' borders, merged cells, column widths, row heights) is copied as the base
+    ' of the result, and its data rows style every appended row.
+    fileName = Dir(folderPath & "\*.xls*")
+    Do While Len(fileName) > 0
+        If Not Clara_MergeSkipFile(fileName, targetName) Then
+            firstName = fileName
+            Exit Do
+        End If
+        fileName = Dir
+    Loop
+    If Len(firstName) = 0 Then
+        Err.Raise vbObjectError + 573, "Clara_MergeFolderWorkbooks", "No Excel file found in the folder"
+    End If
+
+    ' A file that is already open is read as-is and left open: closing it
+    ' would throw away the user's work.
+    Set firstWb = Clara_MergeFindOpen(folderPath & "\" & firstName)
+    firstOpen = firstWb Is Nothing
+    If firstOpen Then
+        On Error Resume Next
+        Set firstWb = Workbooks.Open(FileName:=folderPath & "\" & firstName, ReadOnly:=True, UpdateLinks:=0)
+        On Error GoTo Failed
+    End If
+    If firstWb Is Nothing Then
+        Err.Raise vbObjectError + 574, "Clara_MergeFolderWorkbooks", "Cannot open " & firstName
+    End If
+    Set firstSheet = Clara_MergeFolderSheet(firstWb, sheetKey)
+    If firstSheet Is Nothing Then
+        Err.Raise vbObjectError + 574, "Clara_MergeFolderWorkbooks", "Worksheet not found in " & firstName
+    End If
+
+    ' Starting from a copy of the first sheet keeps every style it carries.
     Set outWb = Workbooks.Add
     Do While outWb.Worksheets.Count > 1
         outWb.Worksheets(outWb.Worksheets.Count).Delete
     Loop
+    firstSheet.Copy After:=outWb.Worksheets(1)
+    outWb.Worksheets(1).Delete
     Set dst = outWb.Worksheets(1)
     dst.Name = targetName
-    dst.Cells.UnMerge
-    dst.Cells.Clear
-    dstRow = 1
-    isFirst = True
-    filesUsed = 0
+
+    Set rngSrc = firstSheet.UsedRange
+    firstLastRow = rngSrc.Row + rngSrc.Rows.Count - 1
+    firstLastCol = rngSrc.Column + rngSrc.Columns.Count - 1
+    firstDataRows = firstLastRow - headerRows
+    lastCol = firstLastCol + 1
+
+    If addSource Then
+        dst.Columns(lastCol).ColumnWidth = dst.Columns(firstLastCol).ColumnWidth
+        If headerRows > 0 Then
+            dst.Cells(headerRows, firstLastCol).Copy
+            dst.Cells(headerRows, lastCol).PasteSpecial Paste:=xlPasteFormats
+            dst.Cells(headerRows, lastCol).Value = sourceHeader
+        End If
+        If firstLastRow > headerRows Then
+            dst.Cells(headerRows + 1, firstLastCol).Copy
+            Set rngDst = dst.Range(dst.Cells(headerRows + 1, lastCol), dst.Cells(firstLastRow, lastCol))
+            rngDst.PasteSpecial Paste:=xlPasteFormats
+            rngDst.Value = firstName
+        End If
+        Application.CutCopyMode = False
+    End If
+    dstRow = firstLastRow + 1
 
     fileName = Dir(folderPath & "\*.xls*")
     Do While Len(fileName) > 0
-        If Left$(fileName, 2) <> "~$" And LCase$(Left$(fileName, Len(targetName) + 1)) <> LCase$(targetName & "_") Then
-            ' A file that is already open must be read as-is and then left
-            ' open: closing it would throw away the user's work.
-            Set srcWb = Clara_MergeFindOpen(folderPath & "\" & fileName)
-            openedHere = srcWb Is Nothing
-            If openedHere Then
-                On Error Resume Next
-                Set srcWb = Workbooks.Open(FileName:=folderPath & "\" & fileName, ReadOnly:=True, UpdateLinks:=0)
-                On Error GoTo Failed
-            End If
-            If Not srcWb Is Nothing Then
-                Set ws = Clara_MergeFolderSheet(srcWb, sheetKey)
-                If Not ws Is Nothing Then
-                    Set src = ws.UsedRange
-                    If src.Cells.Count > 1 Or Len(Trim$(CStr(src.Cells(1, 1).Value))) > 0 Then
-                        If isFirst And headerRows > 0 Then
-                            If src.Rows.Count >= headerRows Then
-                                src.Rows("1:" & CStr(headerRows)).Copy
-                                dst.Cells(dstRow, 1).PasteSpecial Paste:=xlPasteValues
-                                Application.CutCopyMode = False
-                                If addSource Then
-                                    dst.Cells(dstRow, src.Columns.Count + 1).Value = sourceHeader
-                                End If
-                                dstRow = dstRow + headerRows
-                            End If
-                        End If
-                        rowsCopied = src.Rows.Count - headerRows
-                        If rowsCopied > 0 Then
-                            Set data = src.Offset(headerRows, 0).Resize(rowsCopied, src.Columns.Count)
-                            data.Copy
-                            dst.Cells(dstRow, 1).PasteSpecial Paste:=xlPasteValues
-                            Application.CutCopyMode = False
-                            If addSource Then
-                                For r = 0 To rowsCopied - 1
-                                    dst.Cells(dstRow + r, src.Columns.Count + 1).Value = fileName
-                                Next r
-                            End If
-                            dstRow = dstRow + rowsCopied
-                        End If
-                        isFirst = False
-                        filesUsed = filesUsed + 1
-                    End If
+        If Not Clara_MergeSkipFile(fileName, targetName) Then
+            ' The first file is already in place: it is the style base.
+            If StrComp(fileName, firstName, vbTextCompare) <> 0 Then
+                Set srcWb = Clara_MergeFindOpen(folderPath & "\" & fileName)
+                openedHere = srcWb Is Nothing
+                If openedHere Then
+                    On Error Resume Next
+                    Set srcWb = Workbooks.Open(FileName:=folderPath & "\" & fileName, ReadOnly:=True, UpdateLinks:=0)
+                    On Error GoTo Failed
                 End If
-                If openedHere Then srcWb.Close SaveChanges:=False
-                Set srcWb = Nothing
+                If Not srcWb Is Nothing Then
+                    Set ws = Clara_MergeFolderSheet(srcWb, sheetKey)
+                    If Not ws Is Nothing Then
+                        Clara_MergeAppend dst, firstSheet, headerRows, firstLastCol, _
+                            firstDataRows, addSource, dstRow, fileName, ws
+                    End If
+                    If openedHere Then srcWb.Close SaveChanges:=False
+                    Set srcWb = Nothing
+                End If
             End If
         End If
         fileName = Dir()
     Loop
 
-    If filesUsed = 0 Then
-        outWb.Close SaveChanges:=False
-        Set outWb = Nothing
-        Err.Raise vbObjectError + 573, "Clara_MergeFolderWorkbooks", _
-                  "No Excel file was merged; check the folder and the worksheet name"
-    End If
+    If firstOpen Then firstWb.Close SaveChanges:=False
+    Set firstWb = Nothing
 
-    dst.Columns.AutoFit
     outPath = folderPath & "\" & targetName & "_" & Format$(Now, "yyyymmdd_hhnnss") & ".xlsx"
     outWb.SaveAs FileName:=outPath, FileFormat:=51
     Application.CutCopyMode = False
@@ -1190,6 +1216,8 @@ Failed:
     On Error Resume Next
     If Not srcWb Is Nothing Then srcWb.Close SaveChanges:=False
     Set srcWb = Nothing
+    If firstOpen And Not firstWb Is Nothing Then firstWb.Close SaveChanges:=False
+    Set firstWb = Nothing
     If Not outWb Is Nothing Then outWb.Close SaveChanges:=False
     Set outWb = Nothing
     On Error GoTo 0
@@ -1198,6 +1226,56 @@ Failed:
     Application.DisplayAlerts = True
     Application.EnableEvents = True
     Err.Raise vbObjectError + 572, "Clara_MergeFolderWorkbooks", message
+End Sub
+
+Private Sub Clara_MergeAppend(ByRef dst As Worksheet, ByVal styleSheet As Worksheet, _
+        ByVal headerRows As Long, ByVal firstLastCol As Long, ByVal firstDataRows As Long, _
+        ByVal addSource As Boolean, ByRef dstRow As Long, ByVal fileName As String, _
+        ByVal src As Worksheet)
+    ' Appends one file's data rows and restyles them like the first file.
+    Dim rngSrc As Range
+    Dim rngDst As Range
+    Dim copyRows As Long
+    Dim chunk As Long
+    Dim r As Long
+    Dim k As Long
+    Dim lastCol As Long
+
+    Set rngSrc = src.UsedRange
+    copyRows = rngSrc.Rows.Count - headerRows
+    If copyRows <= 0 Then Exit Sub
+    lastCol = firstLastCol + 1
+    dst.Cells(dstRow, 1).Resize(copyRows, rngSrc.Columns.Count).Value = _
+        rngSrc.Offset(headerRows, 0).Resize(copyRows, rngSrc.Columns.Count).Value
+    If firstDataRows > 0 Then
+        r = 0
+        Do While r < copyRows
+            chunk = copyRows - r
+            If chunk > firstDataRows Then chunk = firstDataRows
+            Set rngDst = styleSheet.Range(styleSheet.Cells(headerRows + 1, 1), _
+                styleSheet.Cells(headerRows + chunk, firstLastCol))
+            rngDst.Copy
+            Set rngDst = dst.Range(dst.Cells(dstRow + r, 1), _
+                dst.Cells(dstRow + r + chunk - 1, firstLastCol))
+            rngDst.PasteSpecial Paste:=xlPasteFormats
+            Application.CutCopyMode = False
+            r = r + chunk
+        Loop
+        For k = 0 To copyRows - 1
+            dst.Rows(dstRow + k).RowHeight = _
+                styleSheet.Rows(headerRows + 1 + (k Mod firstDataRows)).RowHeight
+        Next k
+    End If
+    If addSource Then
+        Set rngDst = dst.Range(dst.Cells(dstRow, lastCol), dst.Cells(dstRow + copyRows - 1, lastCol))
+        rngDst.Value = fileName
+        If firstDataRows > 0 Then
+            dst.Cells(headerRows + 1, firstLastCol).Copy
+            rngDst.PasteSpecial Paste:=xlPasteFormats
+            Application.CutCopyMode = False
+        End If
+    End If
+    dstRow = dstRow + copyRows
 End Sub
 
 Private Function Clara_MergeFolderSheet(ByVal wb As Workbook, ByVal key As String) As Worksheet
@@ -1228,6 +1306,15 @@ Private Function Clara_MergeFindOpen(ByVal fullName As String) As Workbook
         End If
     Next openWb
     On Error GoTo 0
+End Function
+
+Private Function Clara_MergeSkipFile(ByVal fileName As String, ByVal targetName As String) As Boolean
+    ' Skip Excel lock files and results of a previous run in the same folder.
+    If Left$(fileName, 2) = "~$" Then
+        Clara_MergeSkipFile = True
+    ElseIf LCase$(Left$(fileName, Len(targetName) + 1)) = LCase$(targetName & "_") Then
+        Clara_MergeSkipFile = True
+    End If
 End Function'''
         return module_code(
             subtitle_zh=f"把「{folder or '所选文件夹'}」里的 Excel 文件合并成「{target}」",

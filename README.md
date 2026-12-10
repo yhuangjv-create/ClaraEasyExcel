@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.21.1-blue)
+![Version](https://img.shields.io/badge/version-1.22.0-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.21.1 (2026-12-10)
+### Latest — v1.22.0 (2026-12-10)
+
+- **Merged output now looks exactly like the first file.** The macro starts from a copy of the first file's worksheet, so fonts, number formats, borders, fills, merged cells, column widths, row heights and print setup all come from it; the first file's rows are kept as-is, and every appended row is restyled with the first file's data-row formats and row heights. The optional source-file column copies the look and width of the last data column.
+- **Values are still copied only**, so source files are not modified and already-open files stay open.
+- Ruff and **224 tests** pass; verified in real Excel through the production path: a three-file set with a merged title, custom fonts/fills/borders, date & amount formats, 33px rows and custom widths came out fully identical to the first file, and the real two-file `新建文件夹` copy merged 10,447 rows with widths, row heights, header font and number formats identical to its first file.
+
+### v1.21.1 (2026-12-10)
 
 - **"Merge every Excel file in a folder" now runs with no workbook open at all.** The Run button used to require a saved macro-enabled workbook in Excel (or asked you to save as `.xlsm`); folder-level macros now run from a scratch workbook of their own: they reuse an open Excel, start one when none is running, close the scratch workbook afterwards, and never write into — or leave a module inside — the file you are editing. The merged result is all that stays behind.
 - **Source files that are already open are merged without being closed.** The macro detects open workbooks, reads their current content (including unsaved edits), and no longer opens/closes them.
