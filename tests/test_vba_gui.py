@@ -17,6 +17,7 @@ class FakeBridge:
     def __init__(self) -> None:
         self.insert_calls: list[tuple[str, str]] = []
         self.run_calls: list[tuple[str, str]] = []
+        self.standalone_calls: list[tuple[str, str]] = []
         self.undo_calls: list[tuple[str, str]] = []
         self.trust_calls = 0
         self.trust_result = {"ok": True, "data": "dialog_open"}
@@ -82,6 +83,10 @@ class FakeBridge:
     def undo_vba_run(self, backup_path: str, original_path: str) -> dict:
         self.undo_calls.append((backup_path, original_path))
         return {"ok": True, "data": {"workbook": "Book1.xlsm", "reopened": True}}
+
+    def run_vba_module_standalone(self, module_name: str, code: str) -> dict:
+        self.standalone_calls.append((module_name, code))
+        return {"ok": True, "data": {"elapsed": 0.2, "module": module_name}}
 
     def open_vba_trust_center(self) -> dict:
         self.trust_calls += 1
@@ -207,6 +212,35 @@ def test_direct_run_offers_undo(app, monkeypatch):
     assert win.bridge.undo_calls == [(r"C:\tmp\undo\Book1.xlsm", r"C:\tmp\Book1.xlsm")]
     assert win._vba_undo is None
     assert not win.vba_preview.btn_undo.isVisible()
+    win.close()
+
+
+def test_folder_merge_runs_without_any_open_workbook(app, monkeypatch):
+    """合并文件夹 must run straight from the folder: no open workbook at all."""
+    monkeypatch.setattr(
+        "mkr.gui.QMessageBox.question",
+        lambda *args, **kwargs: QMessageBox.StandardButton.Yes,
+    )
+    win = _new_window(app)
+    win.bridge.connected = False
+    win.bridge.status = {"ok": False, "error": "excel_not_connected"}
+    win._open_vba("MergeFolderWorkbooks")
+    win.vba_setup._fields["folder"].setText(r"C:\tmp\报表")
+    win._show_vba_preview()
+    app.processEvents()
+
+    preview = win.vba_preview
+    assert preview.btn_run.isEnabled()
+    assert "无需打开工作簿" in preview.status_label.text()
+
+    win._run_vba_direct()
+    app.processEvents()
+
+    assert win.bridge.standalone_calls
+    assert win.bridge.standalone_calls[0][0] == "Clara_MergeFolderWorkbooks"
+    assert not win.bridge.run_calls  # never routed into the live workbook
+    assert win._vba_undo is None
+    assert not preview.btn_undo.isVisible()
     win.close()
 
 

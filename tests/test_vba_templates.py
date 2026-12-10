@@ -167,6 +167,8 @@ def test_merge_folder_workbooks_opens_read_only_and_closes(tmp_path):
     assert "outWb.SaveAs" in code
     assert "FileFormat:=51" in code
     assert "wb.Name" not in code
+    # The merged file is written into the folder, so no workbook is needed.
+    assert template.needs_workbook is False
     assert "headerRows = 1" in code
     assert "addSource = True" in code
     assert "*.xls*" in code

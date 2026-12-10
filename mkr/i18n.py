@@ -243,6 +243,30 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "zh": "直接在当前工作簿运行；运行前自动保存并备份，可撤销。",
         "en": "Runs in the live workbook; it is saved and backed up first and can be undone.",
     },
+    "vba_status_standalone": {
+        "zh": "无需打开工作簿：点「直接运行」会在你填写的文件夹里直接生成合并文件。",
+        "en": "No workbook needed — Run now creates the merged file in the folder you chose.",
+    },
+    "vba_run_note_standalone": {
+        "zh": "无需打开工作簿；直接运行会在指定文件夹生成合并文件，不改动你已打开的文件。",
+        "en": "No workbook needed; it creates the merged file in that folder and leaves open files untouched.",
+    },
+    "vba_run_confirm_standalone": {
+        "zh": "将运行 {module}：在指定文件夹里直接生成合并文件，不会改动你已打开的工作簿。继续吗？",
+        "en": "Run {module} now? The merged file is created in the chosen folder; open workbooks stay untouched.",
+    },
+    "vba_run_running_standalone": {
+        "zh": "正在合并，请稍候（文件较多时需要一点时间）…",
+        "en": "Merging, please wait (more files take a little longer)…",
+    },
+    "vba_run_ok_standalone": {
+        "zh": "运行完成（用时 {sec} 秒）；合并文件已生成在你填写的文件夹里。",
+        "en": "Done ({sec}s) — the merged file is in the folder you chose.",
+    },
+    "vba_excel_busy": {
+        "zh": "Excel 当前无响应（可能有对话框没关），请先处理后重试。",
+        "en": "Excel is not responding (a dialog may be open) — close it and try again.",
+    },
     "vba_undo_confirm": {
         "zh": "将关闭当前工作簿并恢复运行前的备份，运行后未保存的修改会丢失。继续吗？",
         "en": "The workbook will be closed and restored from the pre-run backup; "

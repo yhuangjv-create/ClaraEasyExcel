@@ -1138,6 +1138,95 @@ class ExcelComBridge:
 
         return self._with_protection(_work)
 
+    def run_vba_module_standalone(self, module_name: str, code: str) -> dict:
+        """Run a macro that builds its own output file — no user workbook needed.
+
+        Folder-level templates (merge every Excel file in a folder, …) write a
+        new file next to the sources, so they must not depend on whatever the
+        user happens to have open.  The module runs in a scratch workbook: an
+        open workbook is left untouched (nothing is saved, no module stays
+        behind), and when Excel is not running at all it is started for this
+        one job — only after the user clicked Run now.
+        """
+        if win32com is None or pythoncom is None:
+            return {"ok": False, "error": "pywin32 not installed"}
+        if not _VBA_MODULE_NAME.fullmatch(str(module_name or "")):
+            return {"ok": False, "error": "invalid_module_name"}
+        if not str(code or "").strip():
+            return {"ok": False, "error": "empty_code"}
+
+        self.co_init()
+        try:
+            app, started_excel = self._excel_for_standalone()
+        except Exception as exc:
+            return {"ok": False, "error": "run_failed", "detail": str(exc)}
+        if app is None:
+            return {"ok": False, "error": "excel_busy"}
+        old_security = None
+        scratch = None
+        started = time.time()
+        try:
+            try:
+                old_security = int(app.AutomationSecurity)
+                # Never let Workbook_Open macros from the folder's files run.
+                app.AutomationSecurity = 1  # msoAutomationSecurityForceDisable
+            except Exception:
+                old_security = None
+            scratch = app.Workbooks.Add()
+            _vba_insert_raw(scratch, module_name, code)
+            app.Run(_macro_run_name(module_name))
+            elapsed = round(time.time() - started, 2)
+            return {
+                "ok": True,
+                "data": {
+                    "module": module_name,
+                    "elapsed": elapsed,
+                    "started_excel": started_excel,
+                },
+            }
+        except Exception as exc:
+            return {"ok": False, "error": "run_failed", "detail": str(exc)}
+        finally:
+            if scratch is not None:
+                try:
+                    scratch.Close(SaveChanges=False)
+                except Exception:
+                    pass
+            if old_security is not None:
+                try:
+                    app.AutomationSecurity = old_security
+                except Exception:
+                    pass
+
+    def _excel_for_standalone(self) -> tuple[Any, bool]:
+        """Excel instance for a folder-level run: reuse the open one, else start.
+
+        Returns ``(None, False)`` when a window exists but cannot be reached
+        (modal dialog, protected view) — starting a second instance there
+        would silently work against a different desktop state.
+        """
+        if self._excel is not None:
+            try:
+                _ = self._excel.Workbooks.Count
+                return self._excel, False
+            except Exception:
+                self._excel = None
+                self._hwnd = None
+        windows = self._excel_hwnds()
+        if windows:
+            if self._try_attach():
+                return self._excel, False
+            return None, False
+        app = win32com.client.DispatchEx("Excel.Application")
+        app.Visible = True
+        app.DisplayAlerts = False
+        self._excel = app
+        try:
+            self._hwnd = int(app.Hwnd)
+        except Exception:
+            self._hwnd = None
+        return app, True
+
     def undo_vba_run(self, backup_path: str, original_path: str) -> dict:
         """Restore the pre-run file copy, then reopen the workbook.
 

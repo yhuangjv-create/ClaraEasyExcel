@@ -2181,6 +2181,7 @@ class SidecarWindow(QWidget):
             "macro_workbook_required": "vba_xlsm_required",
             "save_workbook_first": "vba_saved_required",
             "excel_not_connected": "vba_no_excel",
+            "excel_busy": "vba_excel_busy",
             "insert_failed": "vba_insert_failed",
             "run_failed": "vba_run_failed",
             "save_failed": "vba_run_failed",
@@ -2237,7 +2238,10 @@ class SidecarWindow(QWidget):
     def _run_vba_direct(self) -> None:
         cfg = Config.get()
         lang = cfg.lang
-        if not self.bridge.is_connected():
+        # Folder-level macros build their own output file, so they must run
+        # even when Excel has no workbook open at all.
+        standalone = not getattr(self.vba_preview.template, "needs_workbook", True)
+        if not standalone and not self.bridge.is_connected():
             QMessageBox.warning(self, "Error", tr("vba_no_excel", lang=lang))
             return
         if self.vba_preview.has_blockers:
@@ -2247,7 +2251,7 @@ class SidecarWindow(QWidget):
             self,
             tr("vba_run", lang=lang),
             tr(
-                "vba_run_confirm",
+                "vba_run_confirm_standalone" if standalone else "vba_run_confirm",
                 lang=lang,
                 module=self.vba_preview.module_name,
             ),
@@ -2255,12 +2259,18 @@ class SidecarWindow(QWidget):
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
-        self._set_status(lambda lang: tr("vba_run_running", lang=lang))
-        self.vba_preview.show_message(tr("vba_run_running", lang=lang))
+        running_key = "vba_run_running_standalone" if standalone else "vba_run_running"
+        self._set_status(lambda lang: tr(running_key, lang=lang))
+        self.vba_preview.show_message(tr(running_key, lang=lang))
         QApplication.processEvents()
-        result = self.bridge.run_vba_module_live(
-            self.vba_preview.module_name, self.vba_preview.code
-        )
+        if standalone:
+            result = self.bridge.run_vba_module_standalone(
+                self.vba_preview.module_name, self.vba_preview.code
+            )
+        else:
+            result = self.bridge.run_vba_module_live(
+                self.vba_preview.module_name, self.vba_preview.code
+            )
         data = result.get("data") or {}
         if result.get("ok"):
             self._vba_undo = (
@@ -2269,10 +2279,11 @@ class SidecarWindow(QWidget):
                 else None
             )
             self.vba_preview.set_undo_available(self._vba_undo is not None)
-            text = tr("vba_run_ok", lang=lang, sec=data.get("elapsed", ""))
+            ok_key = "vba_run_ok_standalone" if standalone else "vba_run_ok"
+            text = tr(ok_key, lang=lang, sec=data.get("elapsed", ""))
             self.vba_preview.show_message(text)
             elapsed = str(data.get("elapsed", ""))
-            self._set_status(lambda lang: tr("vba_run_ok", lang=lang, sec=elapsed))
+            self._set_status(lambda lang: tr(ok_key, lang=lang, sec=elapsed))
         else:
             # A failed run may still have modified the workbook; keep the
             # backup reachable so the user can revert.

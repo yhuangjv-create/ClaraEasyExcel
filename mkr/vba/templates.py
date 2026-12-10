@@ -957,6 +957,7 @@ class MergeFolderWorkbooks(VbaTemplate):
     name = "MergeFolderWorkbooks"
     level = "intermediate"
     popularity = 510
+    needs_workbook = False  # writes its own file into the folder
     zh_title = "合并文件夹里所有 Excel 文件的数据"
     en_title = "Merge every Excel file in a folder"
     zh_desc = (
@@ -969,15 +970,15 @@ class MergeFolderWorkbooks(VbaTemplate):
     )
     zh_tips = [
         "所有文件的工作表结构应一致，表头只需在第一个文件里出现一次。",
-        "请先关闭文件夹中已被打开的工作簿，避免读到未保存的内容。",
+        "已经在 Excel 里打开的文件也能合并：直接读取它当前的内容（含未保存的修改）后不会被关闭。",
         "合并结果会直接保存到该文件夹（文件名带时间戳），不占用你当前打开的工作簿。",
-        "只汇总第一个找到的工作表；源文件以只读方式打开，不会修改。",
+        "只汇总第一个找到的工作表；不会修改任何源文件。",
     ]
     en_tips = [
         "All files should share the same layout; the header is taken from the first file.",
-        "Close any file from the folder that is already open in Excel first.",
+        "Files already open in Excel are merged from their current content and stay open.",
         "The merged workbook is saved into the folder with a timestamp in its name.",
-        "Only the first matching worksheet is read; source files open read-only.",
+        "Only the first matching worksheet is read; no source file is modified.",
     ]
 
     def args(self) -> list[VbaArg]:
@@ -1078,6 +1079,7 @@ class MergeFolderWorkbooks(VbaTemplate):
     Dim filesUsed As Long
     Dim r As Long
     Dim isFirst As Boolean
+    Dim openedHere As Boolean
     Dim message As String
 
     folderPath = {vba_literal(folder)}
@@ -1118,10 +1120,15 @@ class MergeFolderWorkbooks(VbaTemplate):
     fileName = Dir(folderPath & "\*.xls*")
     Do While Len(fileName) > 0
         If Left$(fileName, 2) <> "~$" And LCase$(Left$(fileName, Len(targetName) + 1)) <> LCase$(targetName & "_") Then
-            Set srcWb = Nothing
-            On Error Resume Next
-            Set srcWb = Workbooks.Open(FileName:=folderPath & "\" & fileName, ReadOnly:=True, UpdateLinks:=0)
-            On Error GoTo Failed
+            ' A file that is already open must be read as-is and then left
+            ' open: closing it would throw away the user's work.
+            Set srcWb = Clara_MergeFindOpen(folderPath & "\" & fileName)
+            openedHere = srcWb Is Nothing
+            If openedHere Then
+                On Error Resume Next
+                Set srcWb = Workbooks.Open(FileName:=folderPath & "\" & fileName, ReadOnly:=True, UpdateLinks:=0)
+                On Error GoTo Failed
+            End If
             If Not srcWb Is Nothing Then
                 Set ws = Clara_MergeFolderSheet(srcWb, sheetKey)
                 If Not ws Is Nothing Then
@@ -1155,7 +1162,7 @@ class MergeFolderWorkbooks(VbaTemplate):
                         filesUsed = filesUsed + 1
                     End If
                 End If
-                srcWb.Close SaveChanges:=False
+                If openedHere Then srcWb.Close SaveChanges:=False
                 Set srcWb = Nothing
             End If
         End If
@@ -1207,6 +1214,20 @@ Private Function Clara_MergeFolderSheet(ByVal wb As Workbook, ByVal key As Strin
         Set Clara_MergeFolderSheet = wb.Worksheets(key)
         On Error GoTo 0
     End If
+End Function
+
+Private Function Clara_MergeFindOpen(ByVal fullName As String) As Workbook
+    ' The workbook behind a file that is already open, so it can be read
+    ' without opening (and later closing) a second window of it.
+    Dim openWb As Workbook
+    On Error Resume Next
+    For Each openWb In Application.Workbooks
+        If StrComp(openWb.FullName, fullName, vbTextCompare) = 0 Then
+            Set Clara_MergeFindOpen = openWb
+            Exit For
+        End If
+    Next openWb
+    On Error GoTo 0
 End Function'''
         return module_code(
             subtitle_zh=f"把「{folder or '所选文件夹'}」里的 Excel 文件合并成「{target}」",

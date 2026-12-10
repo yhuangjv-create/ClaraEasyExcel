@@ -1207,6 +1207,7 @@ class VbaPreviewScreen(QWidget):
             "macro_workbook_required": "vba_xlsm_required",
             "save_workbook_first": "vba_saved_required",
             "excel_not_connected": "vba_no_excel",
+            "excel_busy": "vba_excel_busy",
             "insert_failed": "vba_insert_failed",
         }
         key = mapping.get(error)
@@ -1219,6 +1220,12 @@ class VbaPreviewScreen(QWidget):
 
     def _render_status(self, lang: str) -> None:
         blocking = any(issue.severity == "error" for issue in self._issues)
+        # Folder-level macros create their own file; the live workbook (or its
+        # absence) must not block "Run now".
+        standalone = bool(
+            self.template is not None
+            and not getattr(self.template, "needs_workbook", True)
+        )
         vbom_off = bool(
             self._status is not None
             and not self._status.get("ok")
@@ -1263,6 +1270,13 @@ class VbaPreviewScreen(QWidget):
         self.btn_insert.setEnabled(enabled)
         self.btn_run.setEnabled(run_enabled)
         self.btn_run.setToolTip(tr("vba_run_note", lang=lang))
+        if standalone:
+            text = tr("vba_status_standalone", lang=lang)
+            if blocking:
+                text += f" — {tr('vba_blocked', lang=lang)}"
+            self.status_label.setText(text)
+            self.btn_run.setEnabled(not blocking)
+            self.btn_run.setToolTip(tr("vba_run_note_standalone", lang=lang))
 
     def _render_checks(self, lang: str) -> None:
         if not self._issues:

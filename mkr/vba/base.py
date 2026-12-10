@@ -49,6 +49,9 @@ class VbaTemplate:
     en_desc: str = ""
     zh_tips: list[str] = []
     en_tips: list[str] = []
+    # False for folder-level templates that build their own output file:
+    # "Run now" then works without any workbook open in Excel.
+    needs_workbook: bool = True
 
     @property
     def module_name(self) -> str:
