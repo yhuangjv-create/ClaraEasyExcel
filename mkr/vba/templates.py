@@ -1458,7 +1458,7 @@ class SplitToWorkbooks(VbaTemplate):
     name = "SplitToWorkbooks"
     level = "intermediate"
     popularity = 520
-    zh_title = "按一列拆分成多个独立工作簿"
+    zh_title = "拆分EXCEL（按某列内容）"
     en_title = "Split a sheet into separate workbooks"
     needs_workbook = False  # reads a source file and writes new files beside it
     zh_desc = (
