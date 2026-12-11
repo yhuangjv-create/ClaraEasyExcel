@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.2-blue)
+![Version](https://img.shields.io/badge/version-1.25.3-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,11 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.2 (2026-12-11)
+### Latest — v1.25.3 (2026-12-11)
+
+- **A blank "A/B worksheet" name now reads the sheet the file currently shows**, instead of the first worksheet: whichever sheet the A file was left on is the one used, and the same for B. Only when the file's current view is not a worksheet (a chart sheet, say) does it fall back to the first worksheet. Hints and docs updated to match.
+
+### v1.25.2 (2026-12-11)
 
 - **Fixed: 对账结果.xlsx was not landing in A's folder.** Paths dragged from Explorer arrive as `C:/…` with forward slashes, while the VBA split on backslashes, failed to find the folder and fell back to Excel's current directory — so the result went to Documents. Both Python and VBA now normalise the separators, and the result is always written to A's folder.
 - **The saved location is verified right away.** After writing, the workbook's real path is compared with the target path; a mismatch raises an error naming the actual path, so a run can no longer "open the result but not drop it next to A" silently.

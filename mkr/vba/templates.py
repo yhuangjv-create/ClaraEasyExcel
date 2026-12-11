@@ -3108,7 +3108,7 @@ class ReconcileSheets(VbaTemplate):
     needs_workbook = False  # opens the two source files itself
     zh_tips = [
         "把 Excel 文件从资源管理器拖到「A 表文件」「B 表文件」框里，路径会自动填上。",
-        "工作表名留空时，读该文件的第一个工作表。",
+        "工作表名留空时，读该文件打开时显示的那张表（活动表），不是第一张。",
         "两个文件都已经开始处理，不需要事先在 Excel 里打开。",
         "结果保存为 A 表所在文件夹里的「对账结果.xlsx」并保持打开；重名会自动加 _2、_3。",
         "关键字为空的行会被跳过；值列留空时只比较关键字是否存在。",
@@ -3116,7 +3116,7 @@ class ReconcileSheets(VbaTemplate):
     ]
     en_tips = [
         "Drag an Excel file from Explorer into the A or B file box and its path is filled in.",
-        "Leave the worksheet name blank to read the file's first worksheet.",
+        "Leave the worksheet name blank to read the sheet the file shows when opened, not the first sheet.",
         "Neither file has to be open in Excel beforehand.",
         "The result is saved beside the A file as 对账结果.xlsx and stays open; duplicates get _2, _3.",
         "Rows with an empty key are skipped; leave the value columns blank to compare presence only.",
@@ -3138,8 +3138,8 @@ class ReconcileSheets(VbaTemplate):
                 "sheet_a",
                 "A 表工作表名",
                 "A worksheet",
-                zh_hint="留空表示该文件的第一个工作表",
-                en_hint="Leave blank to use the file's first worksheet",
+                zh_hint="留空表示用该文件当前显示的工作表",
+                en_hint="Leave blank to use the sheet the file currently shows",
             ),
             VbaArg(
                 "key_a",
@@ -3170,8 +3170,8 @@ class ReconcileSheets(VbaTemplate):
                 "sheet_b",
                 "B 表工作表名",
                 "B worksheet",
-                zh_hint="留空表示该文件的第一个工作表",
-                en_hint="Leave blank to use the file's first worksheet",
+                zh_hint="留空表示用该文件当前显示的工作表",
+                en_hint="Leave blank to use the sheet the file currently shows",
             ),
             VbaArg(
                 "key_b",
@@ -3507,7 +3507,15 @@ End Function
 Private Function Clara_ReconSheet(ByVal book As Workbook, ByVal sheetName As String) As Worksheet
     Dim found As Worksheet
     If Len(sheetName) = 0 Then
-        Set Clara_ReconSheet = book.Worksheets(1)
+        ' Leave the name blank to use the file's own active sheet; fall back to
+        ' the first worksheet when the active sheet is not a worksheet.
+        On Error Resume Next
+        Set found = book.ActiveSheet
+        On Error GoTo 0
+        If found Is Nothing Then
+            Set found = book.Worksheets(1)
+        End If
+        Set Clara_ReconSheet = found
         Exit Function
     End If
     On Error Resume Next

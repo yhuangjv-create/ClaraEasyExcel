@@ -435,6 +435,9 @@ def test_reconcile_opens_two_files_and_validates_pairing(tmp_path):
     assert f'pathA = Replace("{file_a}", "/", Chr$(92))' in code
     assert "Workbooks.Open(FileName:=pathA, ReadOnly:=True, UpdateLinks:=0)" in code
     assert "Clara_ReconSheet(srcB, nameB)" in code
+    # A blank worksheet name means "the sheet the file shows", not the first one.
+    assert "Set found = book.ActiveSheet" in code
+    assert "Set found = book.Worksheets(1)" in code
     assert 'nameA = "A表"' in code and 'nameB = ""' in code
     assert 'keyB = "B"' in code
     assert 'valueA = "C"' in code

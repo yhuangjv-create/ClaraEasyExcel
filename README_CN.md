@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.25.2-blue)
+![版本](https://img.shields.io/badge/version-1.25.3-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,11 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.25.2（2026-12-11）
+### 最新 — v1.25.3（2026-12-11）
+
+- **「A/B 表工作表名」留空改为读取该文件当前显示的工作表**（原来是取第一张表）：A 表文件打开时停在哪张表就读哪张，B 表同理；只有当该文件当前显示的不是工作表（如图表页）时才退回第一张工作表。提示文字与说明同步更新。
+
+### v1.25.2（2026-12-11）
 
 - **修复「对账结果.xlsx」没有生成在 A 表所在文件夹**：从资源管理器拖入的路径是 `C:/…` 正斜杠，而 VBA 取文件夹时按反斜杠切分，取不到目录就退回了 Excel 的当前目录，结果文件落到「文档」里。现在路径在 Python 侧和 VBA 侧都统一转成反斜杠，结果文件固定写到 A 表目录。
 - **保存后立即校验落盘位置**：写出后比对工作簿的实际路径与目标路径，不一致就直接报错并给出实际路径，不再出现「文件打开了却没落到 A 表文件夹」的静默情况。
