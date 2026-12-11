@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.1-blue)
+![Version](https://img.shields.io/badge/version-1.25.2-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,12 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.1 (2026-12-11)
+### Latest — v1.25.2 (2026-12-11)
+
+- **Fixed: 对账结果.xlsx was not landing in A's folder.** Paths dragged from Explorer arrive as `C:/…` with forward slashes, while the VBA split on backslashes, failed to find the folder and fell back to Excel's current directory — so the result went to Documents. Both Python and VBA now normalise the separators, and the result is always written to A's folder.
+- **The saved location is verified right away.** After writing, the workbook's real path is compared with the target path; a mismatch raises an error naming the actual path, so a run can no longer "open the result but not drop it next to A" silently.
+
+### v1.25.1 (2026-12-11)
 
 - **"Reconcile two sheets" now takes two Excel files.** A/B no longer come from sheets of the currently open workbook — with two workbooks open there is no telling which one is A and which is B. Each of A and B is now a file path; the macro opens both files read-only, the worksheet name is optional (first worksheet by default), and the result is saved beside the A file as 对账结果.xlsx and left open (duplicates get `_2`).
 - **The A/B file boxes accept drag and drop.** Drag an Excel file from Explorer into the A or B file box and its path is filled in; both the box placeholder and the hint below say so, and dropping a non-Excel file leaves the current path untouched.

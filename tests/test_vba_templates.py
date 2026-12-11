@@ -432,7 +432,7 @@ def test_reconcile_opens_two_files_and_validates_pairing(tmp_path):
     }
     code = template.build(**base)
     assert template.needs_workbook is False
-    assert f'pathA = "{file_a}"' in code
+    assert f'pathA = Replace("{file_a}", "/", Chr$(92))' in code
     assert "Workbooks.Open(FileName:=pathA, ReadOnly:=True, UpdateLinks:=0)" in code
     assert "Clara_ReconSheet(srcB, nameB)" in code
     assert 'nameA = "A表"' in code and 'nameB = ""' in code
@@ -441,7 +441,13 @@ def test_reconcile_opens_two_files_and_validates_pairing(tmp_path):
     assert "dictB.Exists(keyText)" in code
     assert "仅A表有" in code and "仅B表有" in code and "值不同" in code
     assert "showAll = True" in code
-    assert "outWb.SaveAs FileName:=Clara_ReconOutPath(pathA, targetName)" in code
+    assert "outWb.SaveAs FileName:=outPath, FileFormat:=51" in code
+    assert "StrComp(outWb.FullName, outPath, vbTextCompare) <> 0" in code
+
+    # Paths dropped from Explorer carry forward slashes; the macro must still
+    # work out A's folder and write the file there.
+    slashed = template.build(**dict(base, file_a=str(file_a).replace("\\", "/")))
+    assert f'pathA = Replace("{file_a}", "/", Chr$(92))' in slashed
 
     presence = dict(base, value_a="", value_b="", output_mode="diff")
     presence_code = template.build(**presence)

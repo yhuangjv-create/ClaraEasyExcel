@@ -378,8 +378,10 @@ class _ExcelFileLineEdit(QLineEdit):
             # Never paste a dropped file's URL text over the path already set.
             event.ignore()
             return
-        self.setText(path)
-        self.setCursorPosition(len(path))
+        # Qt hands over forward slashes on Windows; show the native form.
+        text = str(Path(path))
+        self.setText(text)
+        self.setCursorPosition(len(text))
         self.setFocus()
         event.acceptProposedAction()
 

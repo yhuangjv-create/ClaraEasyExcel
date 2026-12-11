@@ -3257,8 +3257,14 @@ class ReconcileSheets(VbaTemplate):
         return errors
 
     def build(self, **kwargs) -> str:
-        file_a = str(kwargs.get("file_a", "")).strip()
-        file_b = str(kwargs.get("file_b", "")).strip()
+        def _path(key: str) -> str:
+            # Dropped paths arrive with forward slashes from Qt; VBA folder
+            # handling below splits on backslashes, so normalise here.
+            raw = str(kwargs.get(key, "")).strip()
+            return str(Path(raw)) if raw else ""
+
+        file_a = _path("file_a")
+        file_b = _path("file_b")
         sheet_a = str(kwargs.get("sheet_a", "")).strip()
         sheet_b = str(kwargs.get("sheet_b", "")).strip()
         key_a = str(kwargs.get("key_a", "")).strip().upper() or "A"
@@ -3308,10 +3314,11 @@ class ReconcileSheets(VbaTemplate):
     Dim outRow As Long
     Dim textA As String
     Dim textB As String
+    Dim outPath As String
     Dim message As String
 
-    pathA = {vba_literal(file_a)}
-    pathB = {vba_literal(file_b)}
+    pathA = Replace({vba_literal(file_a)}, "/", Chr$(92))
+    pathB = Replace({vba_literal(file_b)}, "/", Chr$(92))
     nameA = {vba_literal(sheet_a)}
     nameB = {vba_literal(sheet_b)}
     keyA = {vba_literal(key_a)}
@@ -3458,7 +3465,11 @@ class ReconcileSheets(VbaTemplate):
     Next j
 
     dst.Columns.AutoFit
-    outWb.SaveAs FileName:=Clara_ReconOutPath(pathA, targetName), FileFormat:=51
+    outPath = Clara_ReconOutPath(pathA, targetName)
+    outWb.SaveAs FileName:=outPath, FileFormat:=51
+    If StrComp(outWb.FullName, outPath, vbTextCompare) <> 0 Then
+        Err.Raise vbObjectError + 641, "Clara_ReconcileSheets", "Result was saved to " & outWb.FullName
+    End If
     outWb.Activate
     If openedA Then srcA.Close SaveChanges:=False
     If openedB Then srcB.Close SaveChanges:=False
@@ -3506,10 +3517,12 @@ Private Function Clara_ReconSheet(ByVal book As Workbook, ByVal sheetName As Str
 End Function
 
 Private Function Clara_ReconFolderOf(ByVal fullName As String) As String
+    Dim normalized As String
     Dim pos As Long
-    pos = InStrRev(fullName, Chr$(92))
+    normalized = Replace(fullName, "/", Chr$(92))
+    pos = InStrRev(normalized, Chr$(92))
     If pos > 1 Then
-        Clara_ReconFolderOf = Left$(fullName, pos - 1)
+        Clara_ReconFolderOf = Left$(normalized, pos - 1)
     Else
         Clara_ReconFolderOf = CurDir$()
     End If

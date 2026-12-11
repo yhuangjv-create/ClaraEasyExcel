@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.25.1-blue)
+![版本](https://img.shields.io/badge/version-1.25.2-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,12 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.25.1（2026-12-11）
+### 最新 — v1.25.2（2026-12-11）
+
+- **修复「对账结果.xlsx」没有生成在 A 表所在文件夹**：从资源管理器拖入的路径是 `C:/…` 正斜杠，而 VBA 取文件夹时按反斜杠切分，取不到目录就退回了 Excel 的当前目录，结果文件落到「文档」里。现在路径在 Python 侧和 VBA 侧都统一转成反斜杠，结果文件固定写到 A 表目录。
+- **保存后立即校验落盘位置**：写出后比对工作簿的实际路径与目标路径，不一致就直接报错并给出实际路径，不再出现「文件打开了却没落到 A 表文件夹」的静默情况。
+
+### v1.25.1（2026-12-11）
 
 - **「两张表按关键字对账」改为选两个 Excel 文件**：A/B 不再从「当前打开的工作簿」里取工作表名——同时开两个 Excel 时根本分不清哪个是 A、哪个是 B。现在 A 表、B 表各是一个文件路径，宏自己打开这两个文件（只读），工作表名可留空（默认第一个工作表），对账结果另存为 A 表旁边的「对账结果.xlsx」并保持打开，重名自动加 `_2`。
 - **A/B 文件框支持拖入**：从资源管理器把 Excel 文件拖到「A 表文件」「B 表文件」框里即可填入路径，框内与下方都有「可将 Excel 文件拖到这里」的提示；拖入非 Excel 文件不会改动已填内容。
