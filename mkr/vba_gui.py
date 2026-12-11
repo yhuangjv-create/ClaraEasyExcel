@@ -6,8 +6,9 @@ palette lives in mkr.gui, imported lazily to avoid a circular import.
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
-from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QMimeData, QPoint, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -315,9 +316,10 @@ def _column_letters(address: str) -> str:
 
 
 # Sheet-name boxes that describe the source sheet: when left blank they show
-# the active worksheet (and its workbook) as a placeholder.  "sheet_b" is a
-# different sheet, so it is deliberately not included.
-_SHEET_ARG_KEYS = ("sheet", "sheet_a")
+# the active worksheet (and its workbook) as a placeholder.  Templates whose
+# sheets live in other files (the A/B reconciliation files) are deliberately
+# not listed: with two workbooks open there is no telling which one is meant.
+_SHEET_ARG_KEYS = ("sheet",)
 
 # Boxes that describe an area/column in Excel.  A fresh selection in Excel is
 # written into the first empty one of these, without the user clicking the box
@@ -335,6 +337,51 @@ _AUTO_PICK_KEYS = (
     "value_b",
 )
 
+
+
+_EXCEL_SUFFIXES = (".xlsx", ".xlsm", ".xlsb", ".xls")
+
+
+def _dropped_excel_path(mime: QMimeData) -> str:
+    """First Excel file path carried by a drag, or "" when there is none."""
+    if mime is None or not mime.hasUrls():
+        return ""
+    for url in mime.urls():
+        path = url.toLocalFile()
+        if path and Path(path).suffix.lower() in _EXCEL_SUFFIXES:
+            return path
+    return ""
+
+
+class _ExcelFileLineEdit(QLineEdit):
+    """Path box that accepts an Excel file dragged in from Explorer."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setAcceptDrops(True)
+
+    def dragEnterEvent(self, event) -> None:
+        if _dropped_excel_path(event.mimeData()):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dragMoveEvent(self, event) -> None:
+        if _dropped_excel_path(event.mimeData()):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dropEvent(self, event) -> None:
+        path = _dropped_excel_path(event.mimeData())
+        if not path:
+            # Never paste a dropped file's URL text over the path already set.
+            event.ignore()
+            return
+        self.setText(path)
+        self.setCursorPosition(len(path))
+        self.setFocus()
+        event.acceptProposedAction()
 
 
 def _sheet_placeholder(lang: str, sheet: str, workbook: str) -> str:
@@ -689,12 +736,21 @@ class VbaSetupScreen(QWidget):
                     index = widget.findData(previous.get(arg.key, arg.default))
                     widget.setCurrentIndex(max(0, index))
             else:
-                widget = QLineEdit()
+                if arg.role == "excel_file":
+                    widget = _ExcelFileLineEdit()
+                else:
+                    widget = QLineEdit()
                 widget.setStyleSheet(style.INPUT)
                 widget.setText(previous.get(arg.key, arg.default))
                 if arg.key in _SHEET_ARG_KEYS:
                     widget.setPlaceholderText(
                         _sheet_placeholder(lang, current_sheet, current_workbook)
+                    )
+                elif arg.role == "excel_file":
+                    widget.setPlaceholderText(
+                        "可将 Excel 文件拖到这里"
+                        if lang == "zh"
+                        else "Drag an Excel file here"
                     )
                 if arg.key in _AUTO_PICK_KEYS and arg.key not in previous:
                     # A pristine default (e.g. column "A") may still be replaced
@@ -924,7 +980,11 @@ class VbaSetupScreen(QWidget):
         key = self._pick_key or ""
         if key == "range":
             value = str(snap.get("address") or "")
-        elif key in ("sheet", "sheet_a", "sheet_b"):
+        elif key in ("sheet_a", "sheet_b"):
+            # A/B worksheets belong to the dropped files, so a selection in the
+            # frontmost workbook says nothing about them.
+            return
+        elif key == "sheet":
             value = str(snap.get("sheet") or "")
             widget.setPlaceholderText(_sheet_placeholder(
                 Config.get().lang, value, str(snap.get("workbook") or "")))

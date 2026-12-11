@@ -1524,7 +1524,6 @@ class SplitToWorkbooks(VbaTemplate):
                 choices=[
                     ("custom", "自定义前缀文本", "Custom prefix text"),
                     ("pinyin", "按拼音排序加序号", "Pinyin order + numbered"),
-                    ("stroke", "按笔画排序加序号", "Stroke order + numbered"),
                     ("order", "按拆分列已有顺序加序号", "Split-column order + numbered"),
                 ],
                 default="custom",
@@ -1574,7 +1573,7 @@ class SplitToWorkbooks(VbaTemplate):
             errors.append("输出路径含非法字符 / The output path contains invalid characters")
         # New prefix controls
         mode = str(values.get("prefix_mode", "custom")).strip() or "custom"
-        if mode not in {"custom", "pinyin", "stroke", "order"}:
+        if mode not in {"custom", "pinyin", "order"}:
             errors.append("命名方式选项无效 / Unknown naming style")
         text = str(values.get("prefix_text", "拆分")).strip() or "拆分"
         if any(ch in text for ch in '\\/:*?"<>|'):
@@ -1732,7 +1731,7 @@ class SplitToWorkbooks(VbaTemplate):
         i = i + 1
     Next key
     Select Case prefixMode
-        Case "pinyin", "stroke"
+        Case "pinyin"
             Call Clara_SplitSortArray(orderedKeys)
         Case Else ' "custom", "order" — keep Dictionary's first-seen order
     End Select
@@ -1897,7 +1896,7 @@ Private Function Clara_SplitBuildName( _
             Else
                 Clara_SplitBuildName = piece3
             End If
-        Case Else  ' "pinyin", "stroke", "order" — all produce numbered files
+        Case Else  ' "pinyin", "order" — all produce numbered files
             piece2 = Format$(idx, mask)
             If Len(piece1) > 0 Then
                 Clara_SplitBuildName = piece1 & "_" & piece2 & "_" & piece3
@@ -3098,28 +3097,50 @@ class ReconcileSheets(VbaTemplate):
     zh_title = "两张表按关键字对账"
     en_title = "Reconcile two sheets by a key column"
     zh_desc = (
-        "在同一工作簿的两张表里按关键字逐行比对，列出「仅 A 表有」「仅 B 表有」"
-        "和「值不同」的记录；也可以选择把所有匹配结果都列出来。"
+        "选两个 Excel 文件，按各自的关键字列逐行比对，列出「仅 A 表有」「仅 B 表有」"
+        "和「值不同」的记录；也可以选择把所有匹配结果都列出来。结果另存为 A 表旁边的新文件。"
     )
     en_desc = (
-        "Compares two sheets in this workbook by a key column and lists rows only in A, "
-        "only in B, and rows whose values differ; optionally lists every matched row."
+        "Compares two Excel files by a key column and lists rows only in A, only in B, "
+        "and rows whose values differ; optionally lists every matched row. "
+        "The result is saved as a new file beside the A file."
     )
+    needs_workbook = False  # opens the two source files itself
     zh_tips = [
-        "两张表需要在本工作簿内，且关键字列尽量唯一。",
+        "把 Excel 文件从资源管理器拖到「A 表文件」「B 表文件」框里，路径会自动填上。",
+        "工作表名留空时，读该文件的第一个工作表。",
+        "两个文件都已经开始处理，不需要事先在 Excel 里打开。",
+        "结果保存为 A 表所在文件夹里的「对账结果.xlsx」并保持打开；重名会自动加 _2、_3。",
         "关键字为空的行会被跳过；值列留空时只比较关键字是否存在。",
         "数值会按数值比较（100 与 100.00 视为相同），文本按原样比较。",
     ]
     en_tips = [
-        "Both sheets must live in this workbook; key values should be unique.",
+        "Drag an Excel file from Explorer into the A or B file box and its path is filled in.",
+        "Leave the worksheet name blank to read the file's first worksheet.",
+        "Neither file has to be open in Excel beforehand.",
+        "The result is saved beside the A file as 对账结果.xlsx and stays open; duplicates get _2, _3.",
         "Rows with an empty key are skipped; leave the value columns blank to compare presence only.",
         "Numbers compare numerically (100 equals 100.00); text compares as written.",
     ]
 
     def args(self) -> list[VbaArg]:
         return [
-            VbaArg("sheet_a", "A 表名称", "Sheet A", required=True),
-            VbaArg("sheet_b", "B 表名称", "Sheet B", required=True),
+            VbaArg(
+                "file_a",
+                "A 表文件",
+                "A file",
+                required=True,
+                zh_hint="把 Excel 文件拖到这个框里，会自动填入路径",
+                en_hint="Drag an Excel file into this box to fill in its path",
+                role="excel_file",
+            ),
+            VbaArg(
+                "sheet_a",
+                "A 表工作表名",
+                "A worksheet",
+                zh_hint="留空表示该文件的第一个工作表",
+                en_hint="Leave blank to use the file's first worksheet",
+            ),
             VbaArg(
                 "key_a",
                 "A 表关键字列",
@@ -3130,18 +3151,36 @@ class ReconcileSheets(VbaTemplate):
                 en_hint="Use a column letter such as A or B",
             ),
             VbaArg(
-                "key_b",
-                "B 表关键字列",
-                "B key column",
-                default="A",
-                required=True,
-            ),
-            VbaArg(
                 "value_a",
                 "A 表对比列",
                 "A value column",
                 zh_hint="留空表示只比较关键字是否存在",
                 en_hint="Leave blank to compare presence only",
+            ),
+            VbaArg(
+                "file_b",
+                "B 表文件",
+                "B file",
+                required=True,
+                zh_hint="把 Excel 文件拖到这个框里，会自动填入路径",
+                en_hint="Drag an Excel file into this box to fill in its path",
+                role="excel_file",
+            ),
+            VbaArg(
+                "sheet_b",
+                "B 表工作表名",
+                "B worksheet",
+                zh_hint="留空表示该文件的第一个工作表",
+                en_hint="Leave blank to use the file's first worksheet",
+            ),
+            VbaArg(
+                "key_b",
+                "B 表关键字列",
+                "B key column",
+                default="A",
+                required=True,
+                zh_hint="填列字母，如 A、B",
+                en_hint="Use a column letter such as A or B",
             ),
             VbaArg(
                 "value_b",
@@ -3173,21 +3212,30 @@ class ReconcileSheets(VbaTemplate):
                 "Result sheet name",
                 default="对账结果",
                 required=True,
+                zh_hint="结果存成 A 表所在文件夹里的这个文件名",
+                en_hint="Saved beside the A file under this name",
             ),
         ]
 
     def validate(self, values: dict[str, str]) -> list[str]:
         errors: list[str] = []
+        file_a = str(values.get("file_a", "")).strip()
+        file_b = str(values.get("file_b", "")).strip()
+        for label, path in (("A 表", file_a), ("B 表", file_b)):
+            if not path:
+                errors.append(f"请选择{label}文件 / Choose the {label} file")
+            elif not Path(path).is_file():
+                errors.append(f"找不到{label}文件 / The {label} file does not exist")
+            elif Path(path).suffix.lower() not in (".xlsx", ".xlsm", ".xlsb", ".xls"):
+                errors.append(f"{label}必须是 Excel 文件 / The {label} file must be an Excel workbook")
+        if file_a and file_b and file_a.casefold() == file_b.casefold():
+            errors.append("A 表和 B 表不能是同一个文件 / A and B must be different files")
         sheet_a = str(values.get("sheet_a", "")).strip()
         sheet_b = str(values.get("sheet_b", "")).strip()
-        target = str(values.get("target", "")).strip()
         for label, name in (("A 表", sheet_a), ("B 表", sheet_b)):
-            if not name:
-                errors.append(f"请填写{label}名称 / Provide sheet {label[0]}")
-            elif not re.fullmatch(r"[^\\/?*\[\]:]{1,31}", name):
-                errors.append(f"{label}名称不合法 / Invalid sheet name")
-        if sheet_a and sheet_b and sheet_a.lower() == sheet_b.lower():
-            errors.append("A 表和 B 表不能是同一张表 / Sheet A and B must be different")
+            if name and not re.fullmatch(r"[^\\/?*\[\]:]{1,31}", name):
+                errors.append(f"{label}工作表名不合法 / Invalid worksheet name")
+        target = str(values.get("target", "")).strip()
         for label, key in (("A", str(values.get("key_a", "")).strip()),
                            ("B", str(values.get("key_b", "")).strip())):
             if not re.fullmatch(r"[A-Za-z]{1,3}", key):
@@ -3203,12 +3251,14 @@ class ReconcileSheets(VbaTemplate):
         if not re.fullmatch(r"\d{1,2}", header) or int(header) > 10:
             errors.append("表头行数必须是 0–10 的整数 / Header rows must be 0 to 10")
         if _bad_sheet_name(target):
-            errors.append("结果表名称不合法 / Use a valid result sheet name")
-        if target and target.lower() in (sheet_a.lower(), sheet_b.lower()):
-            errors.append("结果表不能与 A/B 表同名 / The result sheet must differ from A and B")
+            errors.append("结果表名称不合法 / Use a valid result name")
+        elif any(ch in target for ch in '"<>|'):
+            errors.append("结果表名称不能含 \" < > | / Remove \" < > | from the result name")
         return errors
 
     def build(self, **kwargs) -> str:
+        file_a = str(kwargs.get("file_a", "")).strip()
+        file_b = str(kwargs.get("file_b", "")).strip()
         sheet_a = str(kwargs.get("sheet_a", "")).strip()
         sheet_b = str(kwargs.get("sheet_b", "")).strip()
         key_a = str(kwargs.get("key_a", "")).strip().upper() or "A"
@@ -3222,17 +3272,20 @@ class ReconcileSheets(VbaTemplate):
         except ValueError:
             header_rows = 1
         body = rf'''Public Sub Clara_ReconcileSheets()
-    Dim wb As Workbook
+    Dim srcA As Workbook
+    Dim srcB As Workbook
     Dim wsA As Worksheet
     Dim wsB As Worksheet
+    Dim outWb As Workbook
     Dim dst As Worksheet
     Dim dataA As Variant
     Dim dataB As Variant
     Dim dictB As Object
     Dim seenB As Object
-    Dim keyIndex As Variant
     Dim keyText As String
     Dim status As String
+    Dim pathA As String
+    Dim pathB As String
     Dim keyA As String
     Dim keyB As String
     Dim valueA As String
@@ -3248,6 +3301,8 @@ class ReconcileSheets(VbaTemplate):
     Dim lastB As Long
     Dim headerRows As Long
     Dim showAll As Boolean
+    Dim openedA As Boolean
+    Dim openedB As Boolean
     Dim i As Long
     Dim j As Long
     Dim outRow As Long
@@ -3255,6 +3310,8 @@ class ReconcileSheets(VbaTemplate):
     Dim textB As String
     Dim message As String
 
+    pathA = {vba_literal(file_a)}
+    pathB = {vba_literal(file_b)}
     nameA = {vba_literal(sheet_a)}
     nameB = {vba_literal(sheet_b)}
     keyA = {vba_literal(key_a)}
@@ -3270,24 +3327,47 @@ class ReconcileSheets(VbaTemplate):
     Application.DisplayAlerts = False
     Application.EnableEvents = False
 
-    Set wb = ThisWorkbook
-    If Len(nameA) = 0 Or Len(nameB) = 0 Then
-        Err.Raise vbObjectError + 630, "Clara_ReconcileSheets", "Please provide both sheet names"
+    If Len(pathA) = 0 Or Len(pathB) = 0 Then
+        Err.Raise vbObjectError + 630, "Clara_ReconcileSheets", "Please provide both Excel files"
     End If
-    Set wsA = wb.Worksheets(nameA)
-    Set wsB = wb.Worksheets(nameB)
+    ' Both files are opened read-only; a file that is already open in Excel is
+    ' read as-is and left open afterwards.
+    Set srcA = Clara_ReconFindOpen(pathA)
+    openedA = srcA Is Nothing
+    If openedA Then
+        Set srcA = Workbooks.Open(FileName:=pathA, ReadOnly:=True, UpdateLinks:=0)
+    End If
+    If srcA Is Nothing Then
+        Err.Raise vbObjectError + 631, "Clara_ReconcileSheets", "Cannot open " & pathA
+    End If
+    Set srcB = Clara_ReconFindOpen(pathB)
+    openedB = srcB Is Nothing
+    If openedB Then
+        Set srcB = Workbooks.Open(FileName:=pathB, ReadOnly:=True, UpdateLinks:=0)
+    End If
+    If srcB Is Nothing Then
+        Err.Raise vbObjectError + 632, "Clara_ReconcileSheets", "Cannot open " & pathB
+    End If
+    Set wsA = Clara_ReconSheet(srcA, nameA)
+    Set wsB = Clara_ReconSheet(srcB, nameB)
+    If wsA Is Nothing Then
+        Err.Raise vbObjectError + 633, "Clara_ReconcileSheets", "Worksheet not found in " & pathA
+    End If
+    If wsB Is Nothing Then
+        Err.Raise vbObjectError + 634, "Clara_ReconcileSheets", "Worksheet not found in " & pathB
+    End If
     If wsA.UsedRange.Cells.Count < 2 Or wsB.UsedRange.Cells.Count < 2 Then
-        Err.Raise vbObjectError + 631, "Clara_ReconcileSheets", "Both sheets need data"
+        Err.Raise vbObjectError + 635, "Clara_ReconcileSheets", "Both sheets need data"
     End If
     dataA = wsA.UsedRange.Value
     dataB = wsB.UsedRange.Value
     If Not IsArray(dataA) Or Not IsArray(dataB) Then
-        Err.Raise vbObjectError + 632, "Clara_ReconcileSheets", "Both sheets need at least two rows"
+        Err.Raise vbObjectError + 636, "Clara_ReconcileSheets", "Both sheets need at least two rows"
     End If
     lastA = UBound(dataA, 1)
     lastB = UBound(dataB, 1)
     If lastA <= headerRows Or lastB <= headerRows Then
-        Err.Raise vbObjectError + 633, "Clara_ReconcileSheets", "No data rows after the header"
+        Err.Raise vbObjectError + 637, "Clara_ReconcileSheets", "No data rows after the header"
     End If
 
     colKeyA = Clara_ReconCol(wsA, keyA)
@@ -3299,11 +3379,11 @@ class ReconcileSheets(VbaTemplate):
         colValB = Clara_ReconCol(wsB, valueB)
     End If
     If colKeyA < 1 Or colKeyA > UBound(dataA, 2) Or colKeyB < 1 Or colKeyB > UBound(dataB, 2) Then
-        Err.Raise vbObjectError + 634, "Clara_ReconcileSheets", "Key column is outside the used range"
+        Err.Raise vbObjectError + 638, "Clara_ReconcileSheets", "Key column is outside the used range"
     End If
     If colValA > 0 Then
         If colValA > UBound(dataA, 2) Or colValB < 1 Or colValB > UBound(dataB, 2) Then
-            Err.Raise vbObjectError + 635, "Clara_ReconcileSheets", "Value column is outside the used range"
+            Err.Raise vbObjectError + 639, "Clara_ReconcileSheets", "Value column is outside the used range"
         End If
     End If
 
@@ -3319,14 +3399,9 @@ class ReconcileSheets(VbaTemplate):
         End If
     Next j
 
-    Set dst = Nothing
-    On Error Resume Next
-    Set dst = wb.Worksheets(targetName)
-    On Error GoTo Failed
-    If dst Is Nothing Then
-        Set dst = wb.Worksheets.Add(After:=wb.Worksheets(wb.Worksheets.Count))
-        dst.Name = targetName
-    End If
+    Set outWb = Workbooks.Add
+    Set dst = outWb.Worksheets(1)
+    dst.Name = targetName
     dst.Cells.UnMerge
     dst.Cells.Clear
     dst.Cells(1, 1).Value = "状态"
@@ -3383,6 +3458,10 @@ class ReconcileSheets(VbaTemplate):
     Next j
 
     dst.Columns.AutoFit
+    outWb.SaveAs FileName:=Clara_ReconOutPath(pathA, targetName), FileFormat:=51
+    outWb.Activate
+    If openedA Then srcA.Close SaveChanges:=False
+    If openedB Then srcB.Close SaveChanges:=False
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
@@ -3393,8 +3472,62 @@ Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
-    Err.Raise vbObjectError + 636, "Clara_ReconcileSheets", message
+    On Error Resume Next
+    If openedA Then
+        If Not srcA Is Nothing Then srcA.Close SaveChanges:=False
+    End If
+    If openedB Then
+        If Not srcB Is Nothing Then srcB.Close SaveChanges:=False
+    End If
+    On Error GoTo 0
+    Err.Raise vbObjectError + 640, "Clara_ReconcileSheets", message
 End Sub
+
+Private Function Clara_ReconFindOpen(ByVal fullName As String) As Workbook
+    Dim openWb As Workbook
+    For Each openWb In Application.Workbooks
+        If StrComp(openWb.FullName, fullName, vbTextCompare) = 0 Then
+            Set Clara_ReconFindOpen = openWb
+            Exit Function
+        End If
+    Next openWb
+End Function
+
+Private Function Clara_ReconSheet(ByVal book As Workbook, ByVal sheetName As String) As Worksheet
+    Dim found As Worksheet
+    If Len(sheetName) = 0 Then
+        Set Clara_ReconSheet = book.Worksheets(1)
+        Exit Function
+    End If
+    On Error Resume Next
+    Set found = book.Worksheets(sheetName)
+    On Error GoTo 0
+    Set Clara_ReconSheet = found
+End Function
+
+Private Function Clara_ReconFolderOf(ByVal fullName As String) As String
+    Dim pos As Long
+    pos = InStrRev(fullName, Chr$(92))
+    If pos > 1 Then
+        Clara_ReconFolderOf = Left$(fullName, pos - 1)
+    Else
+        Clara_ReconFolderOf = CurDir$()
+    End If
+End Function
+
+Private Function Clara_ReconOutPath(ByVal sourcePath As String, ByVal baseName As String) As String
+    Dim folder As String
+    Dim candidate As String
+    Dim n As Long
+    folder = Clara_ReconFolderOf(sourcePath)
+    candidate = folder & Chr$(92) & baseName & ".xlsx"
+    n = 1
+    Do While Len(Dir$(candidate)) > 0
+        n = n + 1
+        candidate = folder & Chr$(92) & baseName & "_" & CStr(n) & ".xlsx"
+    Loop
+    Clara_ReconOutPath = candidate
+End Function
 
 Private Function Clara_ReconCol(ByVal ws As Worksheet, ByVal letter As String) As Long
     Clara_ReconCol = ws.Range(letter & "1").Column - ws.UsedRange.Column + 1
@@ -3414,8 +3547,8 @@ Private Function Clara_ReconText(ByVal value As Variant) As String
     End If
 End Function'''
         return module_code(
-            subtitle_zh=f"对账「{sheet_a or 'A表'}」与「{sheet_b or 'B表'}」",
-            subtitle_en=f"Reconcile {sheet_a or 'sheet A'} with {sheet_b or 'sheet B'}",
+            subtitle_zh=f"对账「{Path(file_a).name or 'A表'}」与「{Path(file_b).name or 'B表'}」",
+            subtitle_en=f"Reconcile {Path(file_a).name or 'file A'} with {Path(file_b).name or 'file B'}",
             procedure="Clara_ReconcileSheets",
             body=body,
         )

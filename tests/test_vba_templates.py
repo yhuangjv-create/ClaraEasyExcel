@@ -249,17 +249,20 @@ def test_split_to_workbooks_validates_and_writes_xlsx(tmp_path):
         "folder": "",
     }
     assert template.validate(good) == []
-    # Numbered mode: pinyin / stroke both route through SortArray
+    # Numbered modes: pinyin and order both produce numbered files
     pinyin = template.build(source=str(source), column="A", prefix_mode="pinyin", prefix_text="", prefix_digits="3")
     assert 'prefixMode = "pinyin"' in pinyin
     assert 'prefixDigits = 3' in pinyin
     assert 'mask = String$(prefixDigits, "0")' in pinyin
-    assert 'Case "pinyin", "stroke"' in pinyin
+    assert 'Case "pinyin"' in pinyin
     assert "Clara_SplitSortArray(orderedKeys)" in pinyin
-    stroke = template.build(source=str(source), column="A", prefix_mode="stroke", prefix_text="", prefix_digits="1")
-    assert 'prefixMode = "stroke"' in stroke
     order = template.build(source=str(source), column="A", prefix_mode="order", prefix_text="批次A", prefix_digits="2")
     assert 'prefixMode = "order"' in order
+    # The stroke style was removed: it is no longer offered and must be rejected.
+    mode_arg = next(a for a in template.args() if a.key == "prefix_mode")
+    assert "stroke" not in {c[0] for c in mode_arg.choices}
+    assert template.validate(dict(good, prefix_mode="stroke"))
+    assert template.validate(dict(good, prefix_mode="pinyin")) == []
     # Validation of the new args
     bad_mode = dict(good, prefix_mode="weird")
     assert template.validate(bad_mode)
@@ -408,44 +411,53 @@ def test_clean_text_only_touches_strings_and_handles_unicode_spaces():
     assert template.validate({"sheet": "", "range": "A2:"})
 
 
-def test_reconcile_builds_key_and_value_comparison_and_validates_pairing():
+def test_reconcile_opens_two_files_and_validates_pairing(tmp_path):
     template = get_template("ReconcileSheets")
-    code = template.build(
-        sheet_a="A表",
-        sheet_b="B表",
-        key_a="A",
-        key_b="B",
-        value_a="C",
-        value_b="C",
-        header_rows="1",
-        output_mode="all",
-        target="对账",
-    )
-    assert 'nameA = "A表"' in code
+    file_a = tmp_path / "A表.xlsx"
+    file_b = tmp_path / "B表.xlsx"
+    file_a.write_bytes(b"x")
+    file_b.write_bytes(b"x")
+    base = {
+        "file_a": str(file_a),
+        "file_b": str(file_b),
+        "sheet_a": "A表",
+        "sheet_b": "",
+        "key_a": "A",
+        "key_b": "B",
+        "value_a": "C",
+        "value_b": "C",
+        "header_rows": "1",
+        "output_mode": "all",
+        "target": "对账",
+    }
+    code = template.build(**base)
+    assert template.needs_workbook is False
+    assert f'pathA = "{file_a}"' in code
+    assert "Workbooks.Open(FileName:=pathA, ReadOnly:=True, UpdateLinks:=0)" in code
+    assert "Clara_ReconSheet(srcB, nameB)" in code
+    assert 'nameA = "A表"' in code and 'nameB = ""' in code
     assert 'keyB = "B"' in code
     assert 'valueA = "C"' in code
     assert "dictB.Exists(keyText)" in code
     assert "仅A表有" in code and "仅B表有" in code and "值不同" in code
     assert "showAll = True" in code
-    presence = template.build(sheet_a="A表", sheet_b="B表", key_a="A", key_b="A")
-    assert "colValA = 0" in presence
-    assert "showAll = False" in presence
-    assert template.validate(
-        {"sheet_a": "A表", "sheet_b": "B表", "key_a": "A", "key_b": "A",
-         "value_a": "C", "value_b": "C", "header_rows": "1", "target": "对账"}
-    ) == []
-    assert template.validate(
-        {"sheet_a": "A表", "sheet_b": "B表", "key_a": "A", "key_b": "A",
-         "value_a": "C", "value_b": "", "header_rows": "1", "target": "对账"}
-    )
-    assert template.validate(
-        {"sheet_a": "A表", "sheet_b": "A表", "key_a": "A", "key_b": "A",
-         "value_a": "", "value_b": "", "header_rows": "1", "target": "对账"}
-    )
-    assert template.validate(
-        {"sheet_a": "A表", "sheet_b": "B表", "key_a": "1", "key_b": "A",
-         "value_a": "", "value_b": "", "header_rows": "1", "target": "对账"}
-    )
+    assert "outWb.SaveAs FileName:=Clara_ReconOutPath(pathA, targetName)" in code
+
+    presence = dict(base, value_a="", value_b="", output_mode="diff")
+    presence_code = template.build(**presence)
+    assert "colValA = 0" in presence_code
+    assert "showAll = False" in presence_code
+
+    assert template.validate(base) == []
+    assert template.validate(dict(base, file_a=""))  # both files are required
+    assert template.validate(dict(base, file_a=str(tmp_path / "缺失.xlsx")))  # must exist
+    txt = tmp_path / "说明.txt"
+    txt.write_text("x", encoding="utf-8")
+    assert template.validate(dict(base, file_a=str(txt)))  # must be a workbook
+    assert template.validate(dict(base, file_b=str(file_a)))  # A and B must differ
+    assert template.validate(dict(base, value_b=""))  # value columns pair up
+    assert template.validate(dict(base, key_a="1"))  # key must be a column letter
+    assert template.validate(dict(base, sheet_a="坏/名字"))  # invalid worksheet name
 
 
 def test_subtotal_builds_group_and_value_logic():

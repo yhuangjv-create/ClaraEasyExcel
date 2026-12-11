@@ -1,6 +1,7 @@
 """GUI flow for VBA mode: home cards → setup → preview → insert / run / undo."""
 
 import os
+from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -658,17 +659,66 @@ def test_source_sheet_box_shows_active_sheet_and_workbook(app, monkeypatch):
     assert english_box.text() == ""
     assert "Active sheet: Sheet2" in english_box.placeholderText()
 
-    # Reconcile's A-sheet box follows the same rule and can be picked.
+    # Reconcile's A/B boxes belong to the dropped files, so the live workbook
+    # never fills them in.
     setup.start("ReconcileSheets")
     app.processEvents()
     sheet_a = setup._fields["sheet_a"]
     setup._on_focus_changed(None, sheet_a)
     win.bridge.selection = {**win.bridge.selection, "sheet": "甲表", "ref": "甲表!A1"}
     setup._poll_excel_pick()
-    assert sheet_a.text() == "甲表"
+    assert sheet_a.text() == ""
+    assert sheet_a.placeholderText() == ""
 
     # No connection → no misleading hint.
     win.bridge.connected = False
     setup._rebuild_form("zh")
     assert setup._fields["sheet_a"].placeholderText() == ""
     win.close()
+
+
+def test_reconcile_file_boxes_accept_dropped_excel_files(app, tmp_path):
+    from PySide6.QtCore import QMimeData, QPointF, QUrl
+    from PySide6.QtGui import QDropEvent
+
+    import mkr.vba_gui as vba_gui
+
+    def drop(box, path, text=None):
+        mime = QMimeData()
+        if path is not None:
+            mime.setUrls([QUrl.fromLocalFile(str(path))])
+        else:
+            mime.setText(text or "")
+        box.dropEvent(QDropEvent(
+            QPointF(2, 2), Qt.DropAction.CopyAction, mime,
+            Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+        ))
+
+    win = _new_window(app)
+    win._open_vba("ReconcileSheets")
+    app.processEvents()
+    setup = win.vba_setup
+    box_a = setup._fields["file_a"]
+    box_b = setup._fields["file_b"]
+
+    assert isinstance(box_a, vba_gui._ExcelFileLineEdit)
+    assert isinstance(box_b, vba_gui._ExcelFileLineEdit)
+    assert "拖" in box_a.placeholderText()
+
+    file_a = tmp_path / "A表.xlsx"
+    file_b = tmp_path / "B表.xlsm"
+    file_a.write_bytes(b"x")
+    file_b.write_bytes(b"x")
+    drop(box_a, file_a)
+    drop(box_b, file_b)
+    assert Path(box_a.text()) == file_a
+    assert Path(box_b.text()) == file_b
+    assert Path(setup.values()["file_a"]) == file_a
+
+    # Anything that is not an Excel file leaves the box untouched.
+    note = tmp_path / "说明.txt"
+    note.write_text("x", encoding="utf-8")
+    drop(box_a, note)
+    assert Path(box_a.text()) == file_a
+    win.close()
+
