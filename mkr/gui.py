@@ -525,18 +525,21 @@ class HomeScreen(QWidget):
             self._render_vba_cards(lang)
             return
 
-        self.recom_head.setText(tr("home_all", lang=lang))
+        recent = self._recent_rows()
+        self.recom_head.setText(
+            tr("home_recent", lang=lang)
+            if recent
+            else tr("home_all", lang=lang)
+        )
+        for kind, name in recent:
+            self._add_card(kind, name, lang, badge=True)
+        if recent:
+            self.list_widget.addItem(self._section_item(tr("home_all", lang=lang)))
+        shown = set(recent)
         for name in all_formula_names():
-            f = get_formula(name)
-            if not f:
+            if ("formula", name) in shown:
                 continue
-            card = _build_card(f, lang)
-            item = QListWidgetItem()
-            item.setData(Qt.ItemDataRole.UserRole, name)
-            item.setData(CARD_KIND_ROLE, "formula")
-            self.list_widget.addItem(item)
-            self.list_widget.setItemWidget(item, card)
-            self._fit_item(item, card)
+            self._add_card("formula", name, lang)
 
     def _render_search_results(self, query: str, lang: str) -> None:
         rows = self._search_rows(query)
@@ -548,22 +551,7 @@ class HomeScreen(QWidget):
             return
 
         for kind, name in rows:
-            if kind == "vba":
-                template = get_template(name)
-                if template is None:
-                    continue
-                card = _build_vba_card(template, lang, badge=True)
-            else:
-                f = get_formula(name)
-                if not f:
-                    continue
-                card = _build_card(f, lang)
-            item = QListWidgetItem()
-            item.setData(Qt.ItemDataRole.UserRole, name)
-            item.setData(CARD_KIND_ROLE, kind)
-            self.list_widget.addItem(item)
-            self.list_widget.setItemWidget(item, card)
-            self._fit_item(item, card)
+            self._add_card(kind, name, lang, badge=True)
 
     def _search_rows(self, query: str) -> list[tuple[str, str]]:
         """Formulas and VBA templates ranked together by match strength.
@@ -630,18 +618,69 @@ class HomeScreen(QWidget):
         return rows
 
     def _render_vba_cards(self, lang: str) -> None:
-        self.recom_head.setText(tr("vba_all", lang=lang))
+        recent = self._recent_rows()
+        self.recom_head.setText(
+            tr("home_recent", lang=lang)
+            if recent
+            else tr("vba_all", lang=lang)
+        )
+        for kind, name in recent:
+            self._add_card(kind, name, lang, badge=True)
+        if recent:
+            self.list_widget.addItem(self._section_item(tr("vba_all", lang=lang)))
+        shown = set(recent)
         for name in all_template_names():
+            if ("vba", name) in shown:
+                continue
+            self._add_card("vba", name, lang)
+
+    def _recent_rows(self, limit: int = 6) -> list[tuple[str, str]]:
+        """Recently used features, newest first, skipping ones no longer shipped."""
+        rows: list[tuple[str, str]] = []
+        for entry in Config.get().recent_features:
+            kind = str(entry.get("kind") or "")
+            name = str(entry.get("name") or "")
+            if (kind, name) in rows:
+                continue
+            if kind == "formula" and get_formula(name) is None:
+                continue
+            if kind == "vba" and get_template(name) is None:
+                continue
+            if kind not in ("formula", "vba"):
+                continue
+            rows.append((kind, name))
+            if len(rows) >= limit:
+                break
+        return rows
+
+    def _add_card(self, kind: str, name: str, lang: str, *, badge: bool = False) -> None:
+        if kind == "vba":
             template = get_template(name)
             if template is None:
-                continue
-            card = _build_vba_card(template, lang)
-            item = QListWidgetItem()
-            item.setData(Qt.ItemDataRole.UserRole, name)
-            item.setData(CARD_KIND_ROLE, "vba")
-            self.list_widget.addItem(item)
-            self.list_widget.setItemWidget(item, card)
-            self._fit_item(item, card)
+                return
+            card = _build_vba_card(template, lang, badge=badge)
+        else:
+            f = get_formula(name)
+            if f is None:
+                return
+            card = _build_card(f, lang)
+        item = QListWidgetItem()
+        item.setData(Qt.ItemDataRole.UserRole, name)
+        item.setData(CARD_KIND_ROLE, kind)
+        self.list_widget.addItem(item)
+        self.list_widget.setItemWidget(item, card)
+        self._fit_item(item, card)
+
+    def _section_item(self, text: str) -> QListWidgetItem:
+        """A non-clickable dim heading separating “recent” from “all”."""
+        item = QListWidgetItem(text)
+        item.setFlags(Qt.ItemFlag.NoItemFlags)
+        item.setData(Qt.ItemDataRole.ForegroundRole, QColor(_TEXT_DIM))
+        font = item.font()
+        font.setBold(True)
+        item.setFont(font)
+        item.setSizeHint(QSize(1, 22))
+        return item
 
     def _fit_item(self, item: QListWidgetItem, card: QWidget) -> None:
         """Make a card exactly as wide as the viewport.
@@ -2112,6 +2151,7 @@ class SidecarWindow(QWidget):
     def _open_wizard(self, name: str) -> None:
         self.wizard.start(name)
         self.stack.setCurrentWidget(self.wizard)
+        Config.get().remember_feature("formula", name)
 
     def _formula_target(self) -> tuple[str, str]:
         """(workbook, path) the formula will be written into.
@@ -2158,6 +2198,7 @@ class SidecarWindow(QWidget):
     def _open_vba(self, name: str) -> None:
         self.vba_setup.start(name)
         self.stack.setCurrentWidget(self.vba_setup)
+        Config.get().remember_feature("vba", name)
 
     def _show_vba_preview(self) -> None:
         template = self.vba_setup.template
@@ -2466,8 +2507,59 @@ class SidecarWindow(QWidget):
         if (ok, name) != self._shown_conn:
             self._refresh_status()
 
+    # ---------- last state (restored on the next launch) ----------
+    def _current_feature(self) -> tuple[str, str, dict[str, str], int]:
+        """(kind, name, args, step) for the screen in front; name is "" on home."""
+        screen = self.stack.currentWidget()
+        if screen in (self.wizard, self.preview) and self.wizard.formula is not None:
+            wizard = self.wizard
+            args = dict(wizard.values)
+            if wizard.steps:
+                # Include the box on screen, even before “Next” is pressed.
+                args[wizard.steps[wizard.current].key] = wizard._current_value()
+            return "formula", wizard.formula.name, args, wizard.current
+        if screen in (self.vba_setup, self.vba_preview) and self.vba_setup.template is not None:
+            return "vba", self.vba_setup.template.name, self.vba_setup.values(), 0
+        return "", "", {}, 0
+
+    def _capture_state(self) -> None:
+        """Persist where the user is (and what they filled in) for the next launch."""
+        cfg = Config.get()
+        kind, name, args, step = self._current_feature()
+        if not name:
+            cfg.remember_home()
+            return
+        cfg.remember_feature(kind, name, args, step=step)
+
+    def restore_last_state(self) -> None:
+        """Reopen the feature and inputs the app was on when it last closed."""
+        cfg = Config.get()
+        feat = cfg.last_feature
+        if cfg.open_page != "feature" or not feat:
+            return
+        kind, name = str(feat.get("kind") or ""), str(feat.get("name") or "")
+        args = feat.get("args") or {}
+        step = int(feat.get("step") or 0)
+        if kind == "formula":
+            if get_formula(name) is None:
+                return
+            self.wizard.start(name)
+            wizard = self.wizard
+            for key, value in args.items():
+                if key in wizard.values:
+                    wizard.values[key] = str(value)
+            wizard.current = max(0, min(step, len(wizard.steps) - 1))
+            wizard._render_step()
+            self.stack.setCurrentWidget(self.wizard)
+        elif kind == "vba":
+            if get_template(name) is None:
+                return
+            self.vba_setup.start(name, values=args)
+            self.stack.setCurrentWidget(self.vba_setup)
+
     # ---------- close / save geometry ----------
     def _on_close(self) -> None:
+        self._capture_state()
         cfg = Config.get()
         geom = self.geometry()
         cfg.window_geom = (geom.x(), geom.y(), geom.width(), geom.height())
@@ -2670,6 +2762,7 @@ def launch() -> int:
     cfg = Config.get()
     set_base_color(None if cfg.theme == "auto" else cfg.theme)  # before widgets are built
     window = SidecarWindow(bridge)
+    window.restore_last_state()
     window.show()
     bridge.co_init()  # one-time COM apartment init on GUI thread
     if cfg.auto_connect:
@@ -2680,6 +2773,7 @@ def launch() -> int:
 
     def _cleanup() -> None:
         cfg = Config.get()
+        window._capture_state()
         bridge.co_uninit()
         cfg.save()
 

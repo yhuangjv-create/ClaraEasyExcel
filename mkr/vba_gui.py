@@ -596,6 +596,9 @@ class VbaSetupScreen(QWidget):
         # overwriting them with the live frontmost workbook.
         self._source_user_edited: set[str] = set()
         self._template_name = ""
+        # Values to prefill once instead of the built-in defaults (used when
+        # restoring the last session); consumed by _rebuild_form().
+        self._pending_values: dict[str, str] = {}
         self._pick_timer = QTimer(self)
         self._pick_timer.setInterval(300)
         self._pick_timer.timeout.connect(self._poll_excel_pick)
@@ -654,7 +657,7 @@ class VbaSetupScreen(QWidget):
         v.addLayout(bottom)
 
     # ---------- lifecycle ----------
-    def start(self, name: str) -> None:
+    def start(self, name: str, values: dict[str, str] | None = None) -> None:
         self.template = get_template(name)
         if name != self._template_name:
             self._auto_values = {}
@@ -664,6 +667,8 @@ class VbaSetupScreen(QWidget):
         self.error.setText("")
         self._pick_key = None
         self._pick_last_ref = ""
+        # Restored session values (or {} for the normal, default-filled form).
+        self._pending_values = dict(values or {})
         self.refresh_texts()
 
     def refresh_texts(self) -> None:
@@ -684,7 +689,8 @@ class VbaSetupScreen(QWidget):
         self._rebuild_form(lang)
 
     def _rebuild_form(self, lang: str) -> None:
-        previous = self.values() if self._fields else {}
+        previous = self._pending_values or (self.values() if self._fields else {})
+        self._pending_values = {}
         current_sheet, current_workbook = self._current_sheet_info()
         self._pick_key = None
         self._clear_form()

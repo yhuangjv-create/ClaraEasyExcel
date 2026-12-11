@@ -17,6 +17,45 @@ _APPNAME = "ClaraEasyExcel"
 # Default window colour — the “deep purple” preset.  "auto" = Windows accent.
 DEFAULT_THEME = "#5C2D91"
 
+# Feature kinds the home screen can remember.
+_FEATURE_KINDS = ("formula", "vba")
+_MAX_RECENT_FEATURES = 10
+
+
+def _clean_feature(raw) -> dict | None:
+    """Validate one stored feature entry; None when it is unusable."""
+    if not isinstance(raw, dict):
+        return None
+    kind = str(raw.get("kind") or "")
+    name = str(raw.get("name") or "").strip()
+    if kind not in _FEATURE_KINDS or not name:
+        return None
+    args_raw = raw.get("args")
+    args: dict[str, str] = {}
+    if isinstance(args_raw, dict):
+        args = {str(k): str(v) for k, v in args_raw.items() if v is not None}
+    try:
+        step = max(0, int(raw.get("step") or 0))
+    except (TypeError, ValueError):
+        step = 0
+    return {"kind": kind, "name": name, "args": args, "step": step}
+
+
+def _clean_feature_list(raw) -> list[dict]:
+    """Newest-first, de-duplicated [(kind, name)] entries."""
+    entries: list[dict] = []
+    if not isinstance(raw, list):
+        return entries
+    for item in raw:
+        entry = _clean_feature(item)
+        if entry is None:
+            continue
+        key = (entry["kind"], entry["name"])
+        if any((e["kind"], e["name"]) == key for e in entries):
+            continue
+        entries.append({"kind": entry["kind"], "name": entry["name"]})
+    return entries[:_MAX_RECENT_FEATURES]
+
 
 class Config:
     _instance: "Config | None" = None
@@ -25,6 +64,14 @@ class Config:
         self.lang: str = "zh"
         self.window_geom: tuple[int, int, int, int] | None = None  # x, y, w, h
         self.recent_formulas: list[str] = []  # formula names recently used
+        # Last used feature with the parameters that were filled in, so the
+        # next launch can reopen exactly where the user stopped:
+        # {"kind": "formula"|"vba", "name": ..., "args": {...}, "step": int}
+        self.last_feature: dict | None = None
+        # Recently used features, newest first: [{"kind", "name"}]
+        self.recent_features: list[dict] = []
+        # Which screen the app was on when it last closed: "home" | "feature"
+        self.open_page: str = "home"
         self.auto_connect: bool = True
         self.theme: str = DEFAULT_THEME  # "#RRGGBB", or "auto" = Windows accent
 
@@ -74,6 +121,9 @@ class Config:
         self.auto_connect = bool(data.get("auto_connect", True))
         self.theme = str(data.get("theme", DEFAULT_THEME))
         self.recent_formulas = list(data.get("recent_formulas", []))
+        self.last_feature = _clean_feature(data.get("last_feature"))
+        self.recent_features = _clean_feature_list(data.get("recent_features"))
+        self.open_page = "feature" if str(data.get("open_page", "home")) == "feature" else "home"
         geom = data.get("window_geom")
         if isinstance(geom, list) and len(geom) == 4:
             self.window_geom = tuple(geom)
@@ -84,6 +134,9 @@ class Config:
             "auto_connect": self.auto_connect,
             "theme": self.theme,
             "recent_formulas": self.recent_formulas[-10:],
+            "last_feature": self.last_feature,
+            "recent_features": self.recent_features[:_MAX_RECENT_FEATURES],
+            "open_page": self.open_page,
             "window_geom": list(self.window_geom) if self.window_geom else None,
         }
         try:
@@ -98,4 +151,29 @@ class Config:
             self.recent_formulas.remove(formula_name)
         self.recent_formulas.insert(0, formula_name)
         self.recent_formulas = self.recent_formulas[:10]
+        self.save()
+
+    def remember_feature(
+        self, kind: str, name: str, args: dict[str, str] | None = None, *, step: int = 0
+    ) -> None:
+        """Mark a feature as used: newest in the recent list, and the last state."""
+        if kind not in _FEATURE_KINDS or not name:
+            return
+        self.recent_features = [
+            e for e in self.recent_features if (e.get("kind"), e.get("name")) != (kind, name)
+        ]
+        self.recent_features.insert(0, {"kind": kind, "name": name})
+        self.recent_features = self.recent_features[:_MAX_RECENT_FEATURES]
+        self.last_feature = {
+            "kind": kind,
+            "name": name,
+            "args": dict(args or {}),
+            "step": max(0, int(step)),
+        }
+        self.open_page = "feature"
+        self.save()
+
+    def remember_home(self) -> None:
+        """The app was closed while the user was on the home screen."""
+        self.open_page = "home"
         self.save()
