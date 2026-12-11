@@ -446,6 +446,11 @@ def test_reconcile_opens_two_files_and_validates_pairing(tmp_path):
     assert "showAll = True" in code
     assert "outWb.SaveAs FileName:=outPath, FileFormat:=51" in code
     assert "StrComp(outWb.FullName, outPath, vbTextCompare) <> 0" in code
+    # Output cells keep the source look: font, fill, alignment, number format, borders.
+    assert "Private Sub Clara_ReconStyle" in code
+    assert "dst.NumberFormat = src.NumberFormat" in code
+    assert "Call Clara_ReconStyle(wsA.Cells(i, colKeyA), dst.Cells(outRow, 2))" in code
+    assert "Call Clara_ReconStyle(wsB.Cells(j, colValB), dst.Cells(outRow, 4))" in code
 
     # Paths dropped from Explorer carry forward slashes; the macro must still
     # work out A's folder and write the file there.

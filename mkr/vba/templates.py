@@ -3113,6 +3113,7 @@ class ReconcileSheets(VbaTemplate):
         "结果保存为 A 表所在文件夹里的「对账结果.xlsx」并保持打开；重名会自动加 _2、_3。",
         "关键字为空的行会被跳过；值列留空时只比较关键字是否存在。",
         "数值会按数值比较（100 与 100.00 视为相同），文本按原样比较。",
+        "结果里的关键字、A 表值、B 表值会沿用原表的字体、填充、数字格式和边框。",
     ]
     en_tips = [
         "Drag an Excel file from Explorer into the A or B file box and its path is filled in.",
@@ -3121,6 +3122,7 @@ class ReconcileSheets(VbaTemplate):
         "The result is saved beside the A file as 对账结果.xlsx and stays open; duplicates get _2, _3.",
         "Rows with an empty key are skipped; leave the value columns blank to compare presence only.",
         "Numbers compare numerically (100 equals 100.00); text compares as written.",
+        "Key, A-value and B-value cells keep the source font, fill, number format and borders.",
     ]
 
     def args(self) -> list[VbaArg]:
@@ -3420,6 +3422,7 @@ class ReconcileSheets(VbaTemplate):
         dst.Cells(1, 3).Value = "A表"
         dst.Cells(1, 4).Value = "B表"
     End If
+    dst.Rows(1).Font.Bold = True
 
     outRow = 2
     For i = headerRows + 1 To lastA
@@ -3427,10 +3430,11 @@ class ReconcileSheets(VbaTemplate):
         If Len(keyText) > 0 Then
             If dictB.Exists(keyText) Then
                 seenB(keyText) = True
+                j = CLng(dictB(keyText))
                 status = "相同"
                 If colValA > 0 Then
                     textA = Clara_ReconText(dataA(i, colValA))
-                    textB = Clara_ReconText(dataB(CLng(dictB(keyText)), colValB))
+                    textB = Clara_ReconText(dataB(j, colValB))
                     If StrComp(textA, textB, vbBinaryCompare) <> 0 Then
                         status = "值不同"
                     End If
@@ -3438,14 +3442,25 @@ class ReconcileSheets(VbaTemplate):
                 If showAll Or status <> "相同" Then
                     dst.Cells(outRow, 1).Value = status
                     dst.Cells(outRow, 2).Value = dataA(i, colKeyA)
-                    If colValA > 0 Then dst.Cells(outRow, 3).Value = dataA(i, colValA)
-                    If colValA > 0 Then dst.Cells(outRow, 4).Value = dataB(CLng(dictB(keyText)), colValB)
+                    Call Clara_ReconStyle(wsA.Cells(i, colKeyA), dst.Cells(outRow, 1))
+                    Call Clara_ReconStyle(wsA.Cells(i, colKeyA), dst.Cells(outRow, 2))
+                    If colValA > 0 Then
+                        dst.Cells(outRow, 3).Value = dataA(i, colValA)
+                        dst.Cells(outRow, 4).Value = dataB(j, colValB)
+                        Call Clara_ReconStyle(wsA.Cells(i, colValA), dst.Cells(outRow, 3))
+                        Call Clara_ReconStyle(wsB.Cells(j, colValB), dst.Cells(outRow, 4))
+                    End If
                     outRow = outRow + 1
                 End If
             Else
                 dst.Cells(outRow, 1).Value = "仅A表有"
                 dst.Cells(outRow, 2).Value = dataA(i, colKeyA)
-                If colValA > 0 Then dst.Cells(outRow, 3).Value = dataA(i, colValA)
+                Call Clara_ReconStyle(wsA.Cells(i, colKeyA), dst.Cells(outRow, 1))
+                Call Clara_ReconStyle(wsA.Cells(i, colKeyA), dst.Cells(outRow, 2))
+                If colValA > 0 Then
+                    dst.Cells(outRow, 3).Value = dataA(i, colValA)
+                    Call Clara_ReconStyle(wsA.Cells(i, colValA), dst.Cells(outRow, 3))
+                End If
                 outRow = outRow + 1
             End If
         End If
@@ -3458,7 +3473,12 @@ class ReconcileSheets(VbaTemplate):
                 seenB(keyText) = True
                 dst.Cells(outRow, 1).Value = "仅B表有"
                 dst.Cells(outRow, 2).Value = dataB(j, colKeyB)
-                If colValA > 0 Then dst.Cells(outRow, 4).Value = dataB(j, colValB)
+                Call Clara_ReconStyle(wsB.Cells(j, colKeyB), dst.Cells(outRow, 1))
+                Call Clara_ReconStyle(wsB.Cells(j, colKeyB), dst.Cells(outRow, 2))
+                If colValA > 0 Then
+                    dst.Cells(outRow, 4).Value = dataB(j, colValB)
+                    Call Clara_ReconStyle(wsB.Cells(j, colValB), dst.Cells(outRow, 4))
+                End If
                 outRow = outRow + 1
             End If
         End If
@@ -3553,6 +3573,29 @@ End Function
 Private Function Clara_ReconCol(ByVal ws As Worksheet, ByVal letter As String) As Long
     Clara_ReconCol = ws.Range(letter & "1").Column - ws.UsedRange.Column + 1
 End Function
+
+Private Sub Clara_ReconStyle(ByVal src As Range, ByVal dst As Range)
+    ' Copies the cell look (font, fill, alignment, number format, borders) from
+    ' a source cell to an output cell so the result reads like the original.
+    On Error Resume Next
+    dst.Font.Name = src.Font.Name
+    dst.Font.Size = src.Font.Size
+    dst.Font.Bold = src.Font.Bold
+    dst.Font.Italic = src.Font.Italic
+    dst.Font.Underline = src.Font.Underline
+    dst.Font.Strikethrough = src.Font.Strikethrough
+    dst.Font.Color = src.Font.Color
+    dst.Interior.Pattern = src.Interior.Pattern
+    dst.Interior.Color = src.Interior.Color
+    dst.HorizontalAlignment = src.HorizontalAlignment
+    dst.VerticalAlignment = src.VerticalAlignment
+    dst.WrapText = src.WrapText
+    dst.IndentLevel = src.IndentLevel
+    dst.NumberFormat = src.NumberFormat
+    dst.Borders.LineStyle = src.Borders.LineStyle
+    dst.Borders.Color = src.Borders.Color
+    On Error GoTo 0
+End Sub
 
 Private Function Clara_ReconText(ByVal value As Variant) As String
     If IsError(value) Then

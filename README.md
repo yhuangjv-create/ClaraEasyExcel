@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.3-blue)
+![Version](https://img.shields.io/badge/version-1.25.4-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,11 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.3 (2026-12-11)
+### Latest — v1.25.4 (2026-12-11)
+
+- **The reconciliation result keeps the source look.** Status, key, A-value and B-value cells no longer fall back to default formatting: each cell copies its source cell's font (name, size, bold, italic, underline, colour), fill, alignment, wrap, number format and borders, and the header row is bold. A-values take A's cell style, B-values take B's, and only-in-B rows take B's style for the key too.
+
+### v1.25.3 (2026-12-11)
 
 - **A blank "A/B worksheet" name now reads the sheet the file currently shows**, instead of the first worksheet: whichever sheet the A file was left on is the one used, and the same for B. Only when the file's current view is not a worksheet (a chart sheet, say) does it fall back to the first worksheet. Hints and docs updated to match.
 

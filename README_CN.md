@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.25.3-blue)
+![版本](https://img.shields.io/badge/version-1.25.4-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,11 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.25.3（2026-12-11）
+### 最新 — v1.25.4（2026-12-11）
+
+- **对账结果沿用原表样式**：「状态」「关键字」「A表值」「B表值」各列的内容不再套用默认字体，而是逐格复制来源单元格的字体（名称/字号/加粗/倾斜/下划线/颜色）、填充色、对齐方式、自动换行、数字格式与边框；表头一行加粗。A 表值取 A 表原格样式，B 表值取 B 表原格样式，仅 B 表有的行连关键字也用 B 表的样式。
+
+### v1.25.3（2026-12-11）
 
 - **「A/B 表工作表名」留空改为读取该文件当前显示的工作表**（原来是取第一张表）：A 表文件打开时停在哪张表就读哪张，B 表同理；只有当该文件当前显示的不是工作表（如图表页）时才退回第一张工作表。提示文字与说明同步更新。
 
