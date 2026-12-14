@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.24-blue)
+![Version](https://img.shields.io/badge/version-1.25.25-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -59,9 +59,9 @@ stable for a decade — we rely on that.
 
 ## Features
 
-### Formula engine (v1.14.0 — 42 guided formulas + complete official catalog)
+### Formula engine (v1.14.0 — 43 guided formulas + complete official catalog)
 
-The 42 bespoke guided cards remain the default home screen. Search by function name to reach every name in Microsoft's [official alphabetical catalog](https://support.microsoft.com/en-us/excel/excel-functions-alphabetical), archived offline in `mkr/formulas/catalog.py`. The source has 517 function rows; seven rows contain two names (such as `FIND, FINDB`), producing **524 distinct names** after expansion. Existing guided formulas and aliases are reused, and **477 additional generic entries** cover the rest without flooding the home screen with hundreds of cards.
+The 43 bespoke guided cards remain the default home screen. Search by function name to reach every name in Microsoft's [official alphabetical catalog](https://support.microsoft.com/en-us/excel/excel-functions-alphabetical), archived offline in `mkr/formulas/catalog.py`. The source has 517 function rows; seven rows contain two names (such as `FIND, FINDB`), producing **524 distinct names** after expansion. Existing guided formulas and aliases are reused, and **477 additional generic entries** cover the rest without flooding the home screen with hundreds of cards.
 
 Generic entries use the same output-cell → preview → write → diagnose flow, but truthfully accept raw arguments rather than pretending to be bespoke wizards. Argument signatures and version support are never guessed; the wizard directs users to their installed Excel's function prompt, preserves literal arguments, and allows empty arguments for zero-argument functions. Exact-name search results rank before intent and substring matches.
 
@@ -73,6 +73,7 @@ Each guided formula ships with a complete **guide → write → diagnose** pipel
 | **XLOOKUP** | xlookup / modern lookup / leftward lookup | 6 steps (Office 365 / 2021 only) | `#N/A` / `#NAME?` (unsupported version) |
 | **INDEX+MATCH** | index / match / flexible lookup | 5 steps | `#N/A` / `#VALUE!` — works on any Excel |
 | **Multi-condition / reverse lookup** | multi-condition / two conditions / reverse lookup | 8 steps (XLOOKUP or legacy LOOKUP) | `#N/A` (no match) / `#VALUE!` (uneven ranges) / `#NAME?` (no XLOOKUP) |
+| **Conditional / distinct counting** | distinct / unique / multi-condition / wildcard | 8 steps (UNIQUE/FILTER or SUMPRODUCT) | `#VALUE!` (uneven ranges) / `#NAME?` (no UNIQUE) / `#DIV/0!` (blank rows) |
 | **SUMIF** | sumif / conditional sum | 4 steps | `#VALUE!` / `#NAME?` |
 | **SUMIFS** | sumifs / multiple-condition sum | 6 steps | `#VALUE!` (range size mismatch) |
 | **COUNTIF** | countif / conditional count | 3 steps | `#VALUE!` |
@@ -278,7 +279,15 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.24 (2026-12-14)
+### Latest — v1.25.25 (2026-12-14)
+
+- **New guided formula "Conditional / distinct counting"**: ① conditional counting with `COUNTIF` / `COUNTIFS` and up to two conditions; ② distinct counting for "how many different values".
+- Criteria are typed as plain text (`华东`, `*苹果*`, `>100`) and quoted for you; wildcards `*apple*` (contains), `apple*` (starts), `*apple` (ends) and `?` all work, as do comparisons such as `>100` and `<=50`.
+- Two distinct engines: **modern** `IFERROR(COUNTA(UNIQUE(FILTER(...))), 0)` and **legacy** `ROUND(SUMPRODUCT((col<>"")*(COUNTIFS(col,col,cond…)>0)/COUNTIFS(col,col&"")), 0)`, which also supports wildcards and comparisons at the cost of speed.
+- The preview flags a condition column without a criterion, uneven range heights, and "no conditions counts non-empty cells"; diagnostics cover `#VALUE!`, `#NAME?` and `#DIV/0!`.
+- Verified in real Excel: `COUNTIF`/`COUNTIFS` return 3 and 3; both distinct engines return 2; `*华*` returns 3 distinct; `苹果*` returns 1; `>100` returns 2 and the legacy form rounds to a whole number instead of 1.9999. Ruff and 261 tests pass.
+
+### v1.25.24 (2026-12-14)
 
 - **New macro "Distance / freight matrix"**: an N×N matrix from a name / latitude / longitude table — names on the first row and column, a zero diagonal, and a symmetric grid.
 - Distances use the Haversine formula (mean radius 6371 km) in kilometres or miles; freight mode writes base fee + price per unit × distance into every cell.

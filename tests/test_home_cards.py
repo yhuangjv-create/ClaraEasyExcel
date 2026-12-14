@@ -88,7 +88,7 @@ def test_generic_catalog_is_searchable_without_flooding_the_default_home(app):
         win.home.list_widget.item(i).data(Qt.ItemDataRole.UserRole)
         for i in range(win.home.list_widget.count())
     ]
-    assert len(default_names) == 42
+    assert len(default_names) == 43
     assert "ABS" not in default_names
 
     win.home.search.setText("ABS")

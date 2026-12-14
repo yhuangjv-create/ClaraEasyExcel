@@ -27,7 +27,7 @@ def test_official_catalog_is_complete_and_keeps_guided_home_unchanged() -> None:
     assert all(get_formula(name) is not None for name in OFFICIAL_FUNCTION_NAMES)
 
     guided = all_formula_names()
-    assert len(guided) == 42
+    assert len(guided) == 43
     assert all(not get_formula(name).is_generic for name in guided)
     assert "ABS" not in guided
     assert get_formula("ABS").is_generic
@@ -169,6 +169,67 @@ def test_multilookup_builds_two_conditions_reverse_and_old_excel() -> None:
         not_found="",
     )
     assert reverse == "XLOOKUP(A2, $D:$D, $B:$B)"
+
+
+def test_count_unique_builds_conditional_distinct_and_wildcard_forms() -> None:
+    f = get_formula("COUNTUNIQUE")
+    assert f is not None
+    single = f.build(
+        mode="条件计数（数行数）", value_range="$C$2:$C$100", range1="$A$2:$A$100",
+        criteria1="华东", range2="", criteria2="", engine="新版（UNIQUE / FILTER，365 或 2021）",
+    )
+    assert single == 'COUNTIF($A$2:$A$100, "华东")'
+
+    two = f.build(
+        mode="条件计数（数行数）", value_range="$C$2:$C$100", range1="A:A",
+        criteria1="*苹果*", range2="B:B", criteria2=">100",
+        engine="新版（UNIQUE / FILTER，365 或 2021）",
+    )
+    assert two == 'COUNTIFS($A:$A, "*苹果*", $B:$B, ">100")'
+
+    none = f.build(
+        mode="条件计数（数行数）", value_range="C:C", range1="", criteria1="",
+        range2="", criteria2="", engine="",
+    )
+    assert none == "COUNTA($C:$C)"
+
+    distinct = f.build(
+        mode="去重计数（不重复个数）", value_range="$C$2:$C$100", range1="$A$2:$A$100",
+        criteria1="华东", range2="", criteria2="",
+        engine="新版（UNIQUE / FILTER，365 或 2021）",
+    )
+    assert distinct == 'IFERROR(COUNTA(UNIQUE(FILTER($C$2:$C$100, ($A$2:$A$100="华东")))), 0)'
+
+    wildcard_distinct = f.build(
+        mode="去重计数（不重复个数）", value_range="$C$2:$C$100", range1="$A$2:$A$100",
+        criteria1="苹果*", range2="", criteria2="",
+        engine="兼容旧版（SUMPRODUCT + COUNTIFS）",
+    )
+    # COUNTIFS criteria keep wildcards, so the legacy form stays exact too.
+    assert '"苹果*"' in wildcard_distinct
+    assert "COUNTIFS($C$2:$C$100, $C$2:$C$100, $A$2:$A$100" in wildcard_distinct
+    assert wildcard_distinct.startswith("ROUND(SUMPRODUCT(")
+
+    legacy = f.build(
+        mode="去重计数（不重复个数）", value_range="$C$2:$C$100", range1="$A$2:$A$100",
+        criteria1="华东", range2="", criteria2="",
+        engine="兼容旧版（SUMPRODUCT + COUNTIFS）",
+    )
+    assert legacy == (
+        'ROUND(SUMPRODUCT(($C$2:$C$100<>"")*(COUNTIFS($C$2:$C$100, $C$2:$C$100, '
+        '$A$2:$A$100, "华东")>0)/COUNTIFS($C$2:$C$100, $C$2:$C$100&"")), 0)'
+    )
+
+    titles = [card.zh_title for card in f.suggest(
+        legacy, value_range="$C$2:$C$100", range1="$A$2:$A$100", criteria1="苹果*",
+        range2="", criteria2="", engine="兼容旧版（SUMPRODUCT + COUNTIFS）",
+    )]
+    assert any("兼容旧版" in title for title in titles)
+    height = f.suggest(
+        single, value_range="$C$2:$C$90", range1="$A$2:$A$100", criteria1="华东",
+        range2="", criteria2="", engine="",
+    )
+    assert any("高度不一致" in card.zh_title for card in height)
 
 
 def test_multilookup_warns_about_half_filled_condition_and_heights() -> None:

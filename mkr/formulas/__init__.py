@@ -15,6 +15,9 @@ from . import (
     countifs as countifs,
 )
 from . import (
+    countunique as countunique,
+)
+from . import (
     find as find,
 )
 from . import (

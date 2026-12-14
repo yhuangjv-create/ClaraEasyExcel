@@ -23,8 +23,9 @@ class NumericTextBridge:
 
 def test_frequency_order_is_not_import_order():
     names = all_formula_names()
-    assert names[:9] == [
-        "SUM", "AVERAGE", "COUNT", "IF", "VLOOKUP", "XLOOKUP", "MULTILOOKUP", "SUMIF", "COUNTIF",
+    assert names[:10] == [
+        "SUM", "AVERAGE", "COUNT", "IF", "VLOOKUP", "XLOOKUP", "MULTILOOKUP", "SUMIF",
+        "COUNTIF", "COUNTUNIQUE",
     ]
     assert names.index("TEXT") < names.index("ROUND") < names.index("IFERROR")
 

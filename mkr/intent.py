@@ -78,6 +78,10 @@ INTENT_MAP: dict[str, list[tuple[str, ...]]] = {
         ("countifs", "多条件计数", "多条件统计", "多条件个数"),
         ("计数", "个数", "次数", "统计数量"),
     ],
+    "COUNTUNIQUE": [
+        ("去重计数", "不重复个数", "去重统计", "有多少个不重复", "有几个不重复"),
+        ("unique", "distinct", "countunique", "不重复数量"),
+    ],
     "AVERAGEIF": [
         ("averageif", "条件平均", "条件求平均", "满足条件平均"),
         ("平均", "均值", "求平均"),

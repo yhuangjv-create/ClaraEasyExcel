@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.25.24-blue)
+![版本](https://img.shields.io/badge/version-1.25.25-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -58,9 +58,9 @@ Excel 新手快速编写常用内部公式和常用 VBA 宏：
 
 ## 功能特性
 
-### 公式引擎（v1.14.0 — 42 个专用引导公式 + 官方完整目录）
+### 公式引擎（v1.14.0 — 43 个专用引导公式 + 官方完整目录）
 
-首页默认仍只显示 42 张专用引导卡。按函数名搜索可访问 Microsoft [官方字母目录](https://support.microsoft.com/en-us/excel/excel-functions-alphabetical)中的全部名称，离线清单位于 `mkr/formulas/catalog.py`。官方表有 517 行函数条目，其中 7 行同时包含两个名称（如 `FIND, FINDB`），展开后共 **524 个不同函数名**。现有专用公式和别名全部优先复用，其余由 **477 个通用目录项**覆盖，不会在首页一次渲染数百张卡片。
+首页默认仍只显示 43 张专用引导卡。按函数名搜索可访问 Microsoft [官方字母目录](https://support.microsoft.com/en-us/excel/excel-functions-alphabetical)中的全部名称，离线清单位于 `mkr/formulas/catalog.py`。官方表有 517 行函数条目，其中 7 行同时包含两个名称（如 `FIND, FINDB`），展开后共 **524 个不同函数名**。现有专用公式和别名全部优先复用，其余由 **477 个通用目录项**覆盖，不会在首页一次渲染数百张卡片。
 
 通用目录项同样经过“输出单元格 → 预览 → 写入 → 诊断”流程，但如实提供原始参数录入，不冒充逐参数专用向导。工具不猜测参数签名和版本支持，而是提示以当前 Excel 的函数参数提示为准，原样保留参数内容，并允许零参数函数留空。搜索时完整函数名优先于意图和子串匹配。
 
@@ -72,6 +72,7 @@ Excel 新手快速编写常用内部公式和常用 VBA 宏：
 | **XLOOKUP** | xlookup / 新式查找 / 从左查找 | 6 步（Office 365 / 2021） | `#N/A` / `#NAME?`（不支持版本） |
 | **INDEX+MATCH** | index / match / 两维查找 | 5 步 | `#N/A` / `#VALUE!` — 所有 Excel 版本通用 |
 | **多条件查找 / 反向查找** | 多条件查找 / 两个条件 / 反向查找 | 8 步（XLOOKUP 或旧版 LOOKUP） | `#N/A`（条件不匹配）/ `#VALUE!`（区域高度不一致）/ `#NAME?`（旧版无 XLOOKUP） |
+| **条件计数 / 去重计数** | 去重计数 / 不重复个数 / 多条件计数 / 通配符 | 8 步（UNIQUE/FILTER 或 SUMPRODUCT） | `#VALUE!`（区域高度不一致）/ `#NAME?`（旧版无 UNIQUE）/ `#DIV/0!`（空行） |
 | **SUMIF** | sumif / 条件求和 | 4 步 | `#VALUE!` / `#NAME?` |
 | **SUMIFS** | sumifs / 多条件求和 | 6 步 | `#VALUE!`（区域大小不一致） |
 | **COUNTIF** | countif / 条件计数 | 3 步 | `#VALUE!` |
@@ -272,7 +273,15 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.25.24（2026-12-14）
+### 最新 — v1.25.25（2026-12-14）
+
+- **新增引导公式「条件计数 / 去重计数」**：① 条件计数（数行数）用 `COUNTIF` / `COUNTIFS`，最多两个条件；② 去重计数（不重复个数）数「有多少个不同的值」。
+- 条件直接写文字（`华东`、`*苹果*`、`>100`），引号由向导自动补；通配符 `*苹果*`（包含）、`苹果*`（开头）、`*苹果`（结尾）、`?`（单个字符）都能用，比较条件 `>100`、`<=50` 也支持。
+- 去重计数两种写法：「新版」`IFERROR(COUNTA(UNIQUE(FILTER(...))), 0)`；「兼容旧版」`ROUND(SUMPRODUCT((列<>"")*(COUNTIFS(列,列,条件…)>0)/COUNTIFS(列,列&"")), 0)`，旧版写法同样支持通配符与比较，只是慢一点。
+- 预览会提示：条件列填了却没写条件、条件列与统计列高度不一致、以及「没有任何条件时这只是数非空」；诊断覆盖 `#VALUE!`、`#NAME?`、`#DIV/0!`。
+- 真实 Excel 验证通过：`COUNTIF`/`COUNTIFS` 得到 3、3；去重计数新版与旧版都得 2；`*华*` 去重得 3；`苹果*` 前缀去重得 1；`>100` 条件下旧版去重得 2（旧版写法精确到整数，不再有 1.9999 的浮点尾巴）。Ruff 与 261 项测试通过。
+
+### v1.25.24（2026-12-14）
 
 - **新增宏模板「坐标距离 / 运费矩阵」**：给一张「名称 / 纬度 / 经度」点位表，生成 N×N 矩阵——第一行与第一列都是点位名称，对角线为 0，矩阵左右对称。
 - 距离用 Haversine 大圆公式（地球平均半径 6371 km）计算，可选公里或英里；也可选「运费矩阵」，每个格子 = 起步价 + 每单位距离单价 × 距离。
