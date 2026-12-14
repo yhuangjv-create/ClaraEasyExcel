@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.25-blue)
+![Version](https://img.shields.io/badge/version-1.25.26-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.24 — twenty-four macros)
+### VBA automation (v1.25.26 — twenty-five macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -129,6 +129,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Split one column into several | Worksheet, column, header rows, split style (delimiter/fixed width/key=value), delimiter, widths, output, result sheet | Splits one column into new columns on the right, one row per part on a new sheet, or one column per key; leading-zero codes stay text |
 | Tiered calculation | Worksheet, value column, header rows, tier range, result column, method (progressive/flat), decimals | Runs a 下限/上限/费率 tier table over a column for commission, progressive tax or freight; unsorted tiers are reported instead of mis-calculated |
 | Distance / freight matrix | Worksheet, point range, output (distance/freight), unit (km/mile), base fee, price per unit, decimals, matrix sheet | Builds an N×N Haversine distance matrix from name/latitude/longitude, or a freight matrix with base fee + unit price; symmetric with a zero diagonal |
+| Monte Carlo simulation | Worksheet, item range, trials, distribution (triangular/uniform), seed, decimals, result sheet | Samples each item between minimum/most-likely/maximum thousands of times and reports P10/P50/P90, mean, standard deviation and a 10-bin histogram; the same seed reproduces the run |
 | Reconcile two sheets | A/B Excel files (drag them into the boxes), optional worksheet names, key columns, value columns, header rows, scope | Runs without an open workbook; opens both files and lists only-A, only-B, and value differences, optionally including matches; the result is saved beside the A file as 对账结果.xlsx and left open |
 | Subtotal by group | Source file, group columns, value column, function, header rows, result file name | Sum/average/count/min/max, one row per group, saved beside the source in the source's style |
 | Move columns into another table | A/B Excel files (drag them into the boxes), optional worksheet names, columns to move from A, target columns in B, header rows, format option, write target (a new 移动结果 file by default, or into B directly) | Runs without an open workbook; copies A's chosen columns row by row into B's target columns and leaves A read-only; keeps A's formatting or B's own; by default B is copied first and the data goes into a 移动结果 file beside it, leaving B untouched, or B itself is written (saved when it was closed); the result (B or the new file) opens, saved, and is brought to the front for a preview; settings can be imported and exported |
@@ -279,7 +280,16 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.25 (2026-12-14)
+### Latest — v1.25.26 (2026-12-14)
+
+- **New macro "Monte Carlo simulation"**: fill name / minimum / most likely / maximum per item, sample thousands of times, and read the P10 (pessimistic), P50 (median), P90 (optimistic), mean, standard deviation and minimum of the total.
+- Two distributions: triangular (a clear most-likely value, good for duration and cost) and uniform (range only); three identical numbers mean a fixed item; swapped minimum/maximum are corrected automatically.
+- Results land on a new sheet: metrics on the left, a 10-bin histogram (lower, upper, count, share) and the source items on the right; the bin counts always add up to the trial count.
+- Trials: 100–200,000 (10,000 by default, about 0.1 s in testing); seed 0 varies each run, a positive seed reproduces the exact numbers.
+- A temporary sheet is used for the percentiles and deleted immediately; the failure path also removes the temp sheet and any half-written result sheet.
+- Verified in real Excel: the three-item estimate (10/12/20, 30/40/70, 5/6/9) over 10,000 trials gives P10 56.50, P50 66.11, P90 80.08, mean 67.25, sd 8.87, histogram 10,000; the same seed reproduces it exactly; uniform mode gives mean 71.87 and sd 12.00 (analytic 11.96). Ruff and 262 tests pass.
+
+### v1.25.25 (2026-12-14)
 
 - **New guided formula "Conditional / distinct counting"**: ① conditional counting with `COUNTIF` / `COUNTIFS` and up to two conditions; ② distinct counting for "how many different values".
 - Criteria are typed as plain text (`华东`, `*苹果*`, `>100`) and quoted for you; wildcards `*apple*` (contains), `apple*` (starts), `*apple` (ends) and `?` all work, as do comparisons such as `>100` and `<=50`.

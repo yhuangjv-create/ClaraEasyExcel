@@ -22,6 +22,7 @@ EXPECTED_ORDER = [
     "SUBTOTALBYGROUP",
     "BATCHCONVERTFORMAT",
     "DISTANCEMATRIX",
+    "MONTECARLO",
     "FOLDERPIPELINE",
     "SHEETMANAGER",
     "FIXTEXTNUMBERS",
@@ -947,5 +948,44 @@ def test_distance_matrix_builds_distance_and_freight_modes():
     assert template.validate({**ok, "base_fee": "-1"})
     assert template.validate({**ok, "unit_fee": "abc"})
     assert template.validate({**ok, "decimals": "4"})
+    assert template.validate({**ok, "target": "坏/名字"})
+    assert template.validate({**ok, "sheet": "坏/名字"})
+
+
+def test_monte_carlo_samples_both_distributions_and_reports_percentiles():
+    template = get_template("MonteCarlo")
+    triangular = template.build(
+        sheet="估算", item_range="A2:D6", trials="20000", distribution="triangular",
+        seed="7", decimals="1", target="模拟结果",
+    )
+    assert 'sheetKey = "估算"' in triangular
+    assert 'itemAddress = "A2:D6"' in triangular
+    assert "trials = 20000" in triangular
+    assert 'distName = "triangular"' in triangular
+    assert "seedValue = 7" in triangular
+    assert "decimals = 1" in triangular
+    assert 'targetName = "模拟结果"' in triangular
+    assert "Randomize seedValue" in triangular
+    assert "Application.WorksheetFunction.Percentile(" in triangular
+    assert "ClaraMC临时" in triangular
+    assert "tmpWs.Delete" in triangular
+    assert "P10（悲观）" in triangular and "P90（乐观）" in triangular
+    assert "bins(j) / trials" in triangular
+
+    uniform = template.build(distribution="uniform", trials="500", seed="0", decimals="0")
+    assert 'distName = "uniform"' in uniform
+    assert "total = total + lo + (hi - lo) * u" in uniform
+    assert "seedValue = 0" in uniform
+
+    ok = {"sheet": "", "item_range": "A2:D6", "trials": "10000", "distribution": "triangular",
+          "seed": "0", "decimals": "2", "target": "模拟结果"}
+    assert template.validate(ok) == []
+    assert template.validate({**ok, "item_range": "A2"})
+    assert template.validate({**ok, "trials": "99"})
+    assert template.validate({**ok, "trials": "200001"})
+    assert template.validate({**ok, "trials": "abc"})
+    assert template.validate({**ok, "distribution": "gaussian"})
+    assert template.validate({**ok, "seed": "-3"})
+    assert template.validate({**ok, "decimals": "5"})
     assert template.validate({**ok, "target": "坏/名字"})
     assert template.validate({**ok, "sheet": "坏/名字"})

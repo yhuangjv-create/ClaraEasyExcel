@@ -7698,3 +7698,487 @@ End Function'''
             procedure="Clara_DistanceMatrix",
             body=body,
         )
+
+
+@register("MonteCarlo")
+class MonteCarlo(VbaTemplate):
+    name = "MonteCarlo"
+    level = "intermediate"
+    popularity = 650
+    zh_title = "蒙特卡洛模拟（风险区间）"
+    en_title = "Monte Carlo simulation (risk range)"
+    zh_desc = (
+        "给每个事项填「最小 / 最可能 / 最大」，随机抽样几千次，算出总和的 P10 / P50 / P90、"
+        "平均值与标准差，并给出分布直方图——回答「最坏大概多少、最可能多少」。"
+    )
+    en_desc = (
+        "Give each item a minimum / most-likely / maximum, sample thousands of times and get "
+        "the P10 / P50 / P90 of the total plus mean, standard deviation and a histogram."
+    )
+    zh_tips = [
+        "事项表四列：名称、最小值、最可能、最大值；想加固定项就把三列填成同一个数。",
+        "三角分布适合「最可能」很明确的事项（工期、成本）；拿不准就选均匀分布。",
+        "模拟次数 100–200000：10000 次通常够用，次数越多 P10/P90 越稳。",
+        "随机种子填 0 表示每次都不一样；填一个正整数可以复现同一批结果，方便核对。",
+        "结果写在新工作表：左上角是指标（最小值、P10、P50、P90、平均值、标准差），右侧是直方图。",
+        "模拟只回答「分布长什么样」，不会替你改任何原始数据。",
+    ]
+    en_tips = [
+        "The item table has four columns: name, minimum, most likely, maximum. Use the same "
+        "number three times for a fixed item.",
+        "Triangular suits items with a clear most-likely value (duration, cost); pick uniform "
+        "when you have no idea.",
+        "Trials: 100–200,000. 10,000 is usually enough; more trials steady the P10/P90.",
+        "Seed 0 means a fresh run each time; a positive seed reproduces the same numbers.",
+        "Results go to a new sheet: metrics on the left, histogram on the right.",
+        "The simulation only describes the distribution; it never edits the source data.",
+    ]
+
+    form_columns = [
+        ["sheet", "item_range"],
+        ["trials", "distribution"],
+        ["seed", "decimals"],
+        ["target"],
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "sheet",
+                "工作表",
+                "Worksheet",
+                zh_hint="事项表所在工作表，留空表示当前表",
+                en_hint="Sheet holding the items; blank means the active sheet",
+            ),
+            VbaArg(
+                "item_range",
+                "事项表区域",
+                "Item table range",
+                default="A2:D6",
+                required=True,
+                zh_hint="四列：名称、最小值、最可能、最大值",
+                en_hint="Four columns: name, minimum, most likely, maximum",
+            ),
+            VbaArg(
+                "trials",
+                "模拟次数",
+                "Trials",
+                default="10000",
+                zh_hint="100–200000，常用 10000",
+                en_hint="100–200,000; 10,000 is typical",
+            ),
+            VbaArg(
+                "distribution",
+                "分布类型",
+                "Distribution",
+                kind="choice",
+                default="triangular",
+                choices=[
+                    ("triangular", "三角分布（有最可能值）", "Triangular (has a mode)"),
+                    ("uniform", "均匀分布（只给区间）", "Uniform (range only)"),
+                ],
+                zh_hint="三角分布更适合工期、成本这类估算",
+                en_hint="Triangular suits duration and cost estimates",
+            ),
+            VbaArg(
+                "seed",
+                "随机种子",
+                "Random seed",
+                default="0",
+                zh_hint="0 表示每次不同；填正整数可复现同一批结果",
+                en_hint="0 means random each run; a positive number reproduces the run",
+            ),
+            VbaArg(
+                "decimals",
+                "保留小数位",
+                "Decimals",
+                default="2",
+                zh_hint="0–4，结果按四舍五入显示",
+                en_hint="0–4; results are rounded",
+            ),
+            VbaArg(
+                "target",
+                "结果工作表名",
+                "Result sheet",
+                default="模拟结果",
+                zh_hint="不存在会新建，已存在会先清空",
+                en_hint="Created when missing, cleared when it exists",
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        sheet = str(values.get("sheet", "")).strip()
+        if sheet and _bad_sheet_name(sheet):
+            errors.append("工作表名称不合法 / Invalid worksheet name")
+        address = str(values.get("item_range", "")).strip()
+        if not re.fullmatch(
+            r"(?:[^!]+!)?\$?[A-Za-z]{1,3}\$?\d+:\$?[A-Za-z]{1,3}\$?\d+", address
+        ):
+            errors.append("事项表请写成 A2:D6 这样的区域 / Item table must be a range such as A2:D6")
+        raw_trials = str(values.get("trials", "10000")).strip() or "10000"
+        if not raw_trials.isdigit() or not 100 <= int(raw_trials) <= 200000:
+            errors.append("模拟次数请填 100–200000 / Trials must be 100-200000")
+        if str(values.get("distribution", "triangular")).strip().lower() not in (
+            "triangular",
+            "uniform",
+        ):
+            errors.append("分布类型不认识 / Unknown distribution")
+        raw_seed = str(values.get("seed", "0")).strip() or "0"
+        if not raw_seed.isdigit():
+            errors.append("随机种子请填 0 或正整数 / Seed must be 0 or a positive number")
+        raw_decimals = str(values.get("decimals", "2")).strip() or "2"
+        if not raw_decimals.isdigit() or not 0 <= int(raw_decimals) <= 4:
+            errors.append("保留小数位请填 0–4 / Decimals must be 0-4")
+        if _bad_sheet_name(str(values.get("target", "")).strip()):
+            errors.append("结果工作表名不合法 / Invalid result sheet name")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        sheet = str(kwargs.get("sheet", "")).strip()
+        address = str(kwargs.get("item_range", "A2:D6")).strip() or "A2:D6"
+        raw_trials = str(kwargs.get("trials", "10000")).strip() or "10000"
+        trials = int(raw_trials) if raw_trials.isdigit() else 10000
+        trials = max(100, min(200000, trials))
+        distribution = str(kwargs.get("distribution", "triangular")).strip().lower()
+        if distribution not in ("triangular", "uniform"):
+            distribution = "triangular"
+        raw_seed = str(kwargs.get("seed", "0")).strip() or "0"
+        seed = int(raw_seed) if raw_seed.isdigit() else 0
+        raw_decimals = str(kwargs.get("decimals", "2")).strip() or "2"
+        decimals = int(raw_decimals) if raw_decimals.isdigit() and 0 <= int(raw_decimals) <= 4 else 2
+        target = str(kwargs.get("target", "模拟结果")).strip() or "模拟结果"
+
+        body = f'''Public Sub Clara_MonteCarlo()
+    Dim wb As Workbook
+    Dim ws As Worksheet
+    Dim outWs As Worksheet
+    Dim tmpWs As Worksheet
+    Dim items As Variant
+    Dim sheetKey As String
+    Dim itemAddress As String
+    Dim targetName As String
+    Dim distName As String
+    Dim trials As Long
+    Dim seedValue As Long
+    Dim decimals As Long
+    Dim rowsTotal As Long
+    Dim itemCount As Long
+    Dim itemNames() As String
+    Dim lows() As Double
+    Dim modes() As Double
+    Dim highs() As Double
+    Dim samples() As Double
+    Dim pack() As Double
+    Dim bins() As Long
+    Dim binWidth As Double
+    Dim binCount As Long
+    Dim i As Long
+    Dim j As Long
+    Dim t As Long
+    Dim total As Double
+    Dim u As Double
+    Dim lo As Double
+    Dim md As Double
+    Dim hi As Double
+    Dim minTotal As Double
+    Dim maxTotal As Double
+    Dim sumTotal As Double
+    Dim sqTotal As Double
+    Dim meanVal As Double
+    Dim sdVal As Double
+    Dim p10 As Double
+    Dim p50 As Double
+    Dim p90 As Double
+    Dim idx As Long
+    Dim created As Boolean
+    Dim tmpCreated As Boolean
+    Dim message As String
+
+    sheetKey = {vba_literal(sheet)}
+    itemAddress = {vba_literal(address)}
+    targetName = {vba_literal(target)}
+    distName = {vba_literal(distribution)}
+    trials = {trials}
+    seedValue = {seed}
+    decimals = {decimals}
+
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+    Application.StatusBar = "ClaraEasyExcel: running " & CStr(trials) & " trials..."
+
+    Set wb = ThisWorkbook
+    If Len(sheetKey) = 0 Then
+        Set ws = wb.ActiveSheet
+    Else
+        Set ws = wb.Worksheets(sheetKey)
+    End If
+
+    items = ws.Range(itemAddress).Value
+    If IsArray(items) Then
+        rowsTotal = UBound(items, 1)
+        If UBound(items, 2) < 4 Then
+            Err.Raise vbObjectError + 770, "Clara_MonteCarlo", _
+                "The item table needs four columns: name, minimum, most likely, maximum"
+        End If
+    Else
+        rowsTotal = 0
+    End If
+    If rowsTotal < 1 Then
+        Err.Raise vbObjectError + 771, "Clara_MonteCarlo", "The item table is empty"
+    End If
+
+    ReDim itemNames(1 To rowsTotal)
+    ReDim lows(1 To rowsTotal)
+    ReDim modes(1 To rowsTotal)
+    ReDim highs(1 To rowsTotal)
+    itemCount = 0
+    For i = 1 To rowsTotal
+        If IsNumeric(items(i, 2)) And IsNumeric(items(i, 4)) Then
+            If Len(Trim$(CStr(items(i, 2)))) > 0 And Len(Trim$(CStr(items(i, 4)))) > 0 Then
+                itemCount = itemCount + 1
+                itemNames(itemCount) = Trim$(CStr(items(i, 1)))
+                If Len(itemNames(itemCount)) = 0 Then itemNames(itemCount) = "事项" & CStr(itemCount)
+                lows(itemCount) = CDbl(items(i, 2))
+                highs(itemCount) = CDbl(items(i, 4))
+                If IsNumeric(items(i, 3)) And Len(Trim$(CStr(items(i, 3)))) > 0 Then
+                    modes(itemCount) = CDbl(items(i, 3))
+                Else
+                    modes(itemCount) = (lows(itemCount) + highs(itemCount)) / 2
+                End If
+                If highs(itemCount) < lows(itemCount) Then
+                    u = highs(itemCount)
+                    highs(itemCount) = lows(itemCount)
+                    lows(itemCount) = u
+                End If
+                If modes(itemCount) < lows(itemCount) Then modes(itemCount) = lows(itemCount)
+                If modes(itemCount) > highs(itemCount) Then modes(itemCount) = highs(itemCount)
+            End If
+        End If
+    Next i
+    If itemCount < 1 Then
+        Err.Raise vbObjectError + 772, "Clara_MonteCarlo", _
+            "No usable item: the minimum and maximum must be numbers"
+    End If
+
+    If seedValue > 0 Then
+        Randomize seedValue
+    Else
+        Randomize
+    End If
+
+    ReDim samples(1 To trials)
+    For t = 1 To trials
+        total = 0
+        For i = 1 To itemCount
+            lo = lows(i)
+            md = modes(i)
+            hi = highs(i)
+            u = Rnd()
+            If hi <= lo Then
+                total = total + lo
+            ElseIf distName = "uniform" Then
+                total = total + lo + (hi - lo) * u
+            ElseIf u < (md - lo) / (hi - lo) Then
+                total = total + lo + Sqr(u * (hi - lo) * (md - lo))
+            Else
+                total = total + hi - Sqr((1 - u) * (hi - lo) * (hi - md))
+            End If
+        Next i
+        samples(t) = total
+        sumTotal = sumTotal + total
+        sqTotal = sqTotal + total * total
+        If t = 1 Then
+            minTotal = total
+            maxTotal = total
+        ElseIf total < minTotal Then
+            minTotal = total
+        ElseIf total > maxTotal Then
+            maxTotal = total
+        End If
+    Next t
+
+    meanVal = sumTotal / trials
+    If trials > 1 Then
+        sdVal = Sqr((sqTotal - trials * meanVal * meanVal) / (trials - 1))
+    Else
+        sdVal = 0
+    End If
+
+    ' Percentiles need sorted data; one temporary sheet is cheaper than a sort
+    ' routine and it is deleted again before the macro returns.
+    Set tmpWs = Clara_MonteTempSheet(wb, "ClaraMC临时")
+    tmpCreated = True
+    ReDim pack(1 To trials, 1 To 1)
+    For t = 1 To trials
+        pack(t, 1) = samples(t)
+    Next t
+    tmpWs.Range(tmpWs.Cells(1, 1), tmpWs.Cells(trials, 1)).Value = pack
+    p10 = Application.WorksheetFunction.Percentile(tmpWs.Range(tmpWs.Cells(1, 1), _
+        tmpWs.Cells(trials, 1)), 0.1)
+    p50 = Application.WorksheetFunction.Percentile(tmpWs.Range(tmpWs.Cells(1, 1), _
+        tmpWs.Cells(trials, 1)), 0.5)
+    p90 = Application.WorksheetFunction.Percentile(tmpWs.Range(tmpWs.Cells(1, 1), _
+        tmpWs.Cells(trials, 1)), 0.9)
+    tmpWs.Delete
+    tmpCreated = False
+
+    binCount = 10
+    binWidth = (maxTotal - minTotal) / binCount
+    ReDim bins(1 To binCount)
+    If binWidth > 0 Then
+        For t = 1 To trials
+            idx = Int((samples(t) - minTotal) / binWidth) + 1
+            If idx < 1 Then idx = 1
+            If idx > binCount Then idx = binCount
+            bins(idx) = bins(idx) + 1
+        Next t
+    Else
+        bins(1) = trials
+    End If
+
+    Set outWs = Clara_MonteSheet(wb, targetName, created)
+    outWs.Cells(1, 1).Value = "蒙特卡洛模拟"
+    outWs.Cells(2, 1).Value = "模拟次数"
+    outWs.Cells(2, 2).Value = trials
+    outWs.Cells(3, 1).Value = "分布"
+    If distName = "uniform" Then
+        outWs.Cells(3, 2).Value = "均匀分布"
+    Else
+        outWs.Cells(3, 2).Value = "三角分布"
+    End If
+    outWs.Cells(4, 1).Value = "事项数"
+    outWs.Cells(4, 2).Value = itemCount
+    outWs.Cells(5, 1).Value = "最小值"
+    outWs.Cells(6, 1).Value = "P10（悲观）"
+    outWs.Cells(7, 1).Value = "P50（中位数）"
+    outWs.Cells(8, 1).Value = "P90（乐观）"
+    outWs.Cells(9, 1).Value = "平均值"
+    outWs.Cells(10, 1).Value = "标准差"
+    outWs.Cells(5, 2).Value = Application.WorksheetFunction.Round(minTotal, decimals)
+    outWs.Cells(6, 2).Value = Application.WorksheetFunction.Round(p10, decimals)
+    outWs.Cells(7, 2).Value = Application.WorksheetFunction.Round(p50, decimals)
+    outWs.Cells(8, 2).Value = Application.WorksheetFunction.Round(p90, decimals)
+    outWs.Cells(9, 2).Value = Application.WorksheetFunction.Round(meanVal, decimals)
+    outWs.Cells(10, 2).Value = Application.WorksheetFunction.Round(sdVal, decimals)
+
+    outWs.Cells(12, 1).Value = "区间下限"
+    outWs.Cells(12, 2).Value = "区间上限"
+    outWs.Cells(12, 3).Value = "次数"
+    outWs.Cells(12, 4).Value = "占比"
+    For j = 1 To binCount
+        outWs.Cells(12 + j, 1).Value = Application.WorksheetFunction.Round( _
+            minTotal + binWidth * (j - 1), decimals)
+        outWs.Cells(12 + j, 2).Value = Application.WorksheetFunction.Round( _
+            minTotal + binWidth * j, decimals)
+        outWs.Cells(12 + j, 3).Value = bins(j)
+        outWs.Cells(12 + j, 4).Value = bins(j) / trials
+        outWs.Cells(12 + j, 4).NumberFormat = "0.0%"
+    Next j
+
+    outWs.Cells(1, 6).Value = "事项"
+    outWs.Cells(1, 7).Value = "最小值"
+    outWs.Cells(1, 8).Value = "最可能"
+    outWs.Cells(1, 9).Value = "最大值"
+    For i = 1 To itemCount
+        outWs.Cells(i + 1, 6).Value = itemNames(i)
+        outWs.Cells(i + 1, 7).Value = lows(i)
+        outWs.Cells(i + 1, 8).Value = modes(i)
+        outWs.Cells(i + 1, 9).Value = highs(i)
+    Next i
+
+    outWs.Rows(1).Font.Bold = True
+    outWs.Rows(12).Font.Bold = True
+    outWs.Columns(1).ColumnWidth = 16
+    outWs.Columns(2).ColumnWidth = 14
+    outWs.Columns(6).ColumnWidth = 16
+
+    message = CStr(trials) & " trials: P10 " & Format$(p10, "0.0") & _
+        ", P50 " & Format$(p50, "0.0") & ", P90 " & Format$(p90, "0.0")
+    outWs.Activate
+    Application.StatusBar = "ClaraEasyExcel: " & message
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    On Error Resume Next
+    If tmpCreated And Not tmpWs Is Nothing Then tmpWs.Delete
+    If created And Not outWs Is Nothing Then outWs.Delete
+    On Error GoTo 0
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Err.Raise vbObjectError + 779, "Clara_MonteCarlo", message
+End Sub
+
+Private Function Clara_MonteTempSheet(ByVal book As Workbook, ByVal wanted As String) As Worksheet
+    Dim existing As Worksheet
+    Dim counter As Long
+    Dim sheetName As String
+    On Error Resume Next
+    Set existing = book.Worksheets(wanted)
+    On Error GoTo 0
+    If Not existing Is Nothing Then existing.Delete
+    Set existing = book.Worksheets.Add(After:=book.Worksheets(book.Worksheets.Count))
+    sheetName = wanted
+    Do While Clara_MonteNameTaken(book, sheetName)
+        counter = counter + 1
+        sheetName = Left$(wanted, 20) & CStr(counter)
+    Loop
+    existing.Name = sheetName
+    Set Clara_MonteTempSheet = existing
+End Function
+
+Private Function Clara_MonteNameTaken(ByVal book As Workbook, ByVal wanted As String) As Boolean
+    Dim sheet As Worksheet
+    On Error Resume Next
+    Set sheet = book.Worksheets(wanted)
+    On Error GoTo 0
+    Clara_MonteNameTaken = Not sheet Is Nothing
+End Function
+
+Private Function Clara_MonteSheet(ByVal book As Workbook, ByVal wanted As String, _
+    ByRef created As Boolean) As Worksheet
+    Dim existing As Worksheet
+    On Error Resume Next
+    Set existing = book.Worksheets(wanted)
+    On Error GoTo 0
+    If existing Is Nothing Then
+        Set existing = book.Worksheets.Add(After:=book.Worksheets(book.Worksheets.Count))
+        existing.Name = Clara_MonteSafeName(wanted)
+        created = True
+    Else
+        If existing.Type <> xlWorksheet Then
+            Err.Raise vbObjectError + 773, "Clara_MonteCarlo", "Not a worksheet: " & wanted
+        End If
+        existing.Cells.Clear
+        created = False
+    End If
+    Set Clara_MonteSheet = existing
+End Function
+
+Private Function Clara_MonteSafeName(ByVal wanted As String) As String
+    Dim clean As String
+    Dim bad As Variant
+    Dim i As Long
+    clean = Trim$(wanted)
+    bad = Array(Chr$(92), "/", "?", "*", "[", "]", ":")
+    For i = LBound(bad) To UBound(bad)
+        clean = Replace(clean, CStr(bad(i)), "_")
+    Next i
+    If Len(clean) = 0 Then clean = "模拟结果"
+    If Len(clean) > 28 Then clean = Left$(clean, 28)
+    Clara_MonteSafeName = clean
+End Function'''
+
+        return module_code(
+            subtitle_zh="随机抽样几千次，给出风险区间与直方图",
+            subtitle_en="Sample thousands of trials for a risk range and histogram",
+            procedure="Clara_MonteCarlo",
+            body=body,
+        )
