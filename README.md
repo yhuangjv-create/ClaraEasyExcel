@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.20-blue)
+![Version](https://img.shields.io/badge/version-1.25.21-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -102,7 +102,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.17.14 — twenty-one macros)
+### VBA automation (v1.25.21 — twenty-two macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -124,6 +124,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Unmerge and fill down | Worksheet, range | Each former merged area is filled with its top-left value |
 | Fill blank cells | Worksheet, range, method, constant | Fill down, fill up, or one constant; whole-column picks are clipped to the used range |
 | Clean text | Worksheet, range, space/break/invisible toggles | Text cells only; handles full-width and non-breaking spaces |
+| Split one column into several | Worksheet, column, header rows, split style (delimiter/fixed width/key=value), delimiter, widths, output, result sheet | Splits one column into new columns on the right, one row per part on a new sheet, or one column per key; leading-zero codes stay text |
 | Reconcile two sheets | A/B Excel files (drag them into the boxes), optional worksheet names, key columns, value columns, header rows, scope | Runs without an open workbook; opens both files and lists only-A, only-B, and value differences, optionally including matches; the result is saved beside the A file as 对账结果.xlsx and left open |
 | Subtotal by group | Source file, group columns, value column, function, header rows, result file name | Sum/average/count/min/max, one row per group, saved beside the source in the source's style |
 | Move columns into another table | A/B Excel files (drag them into the boxes), optional worksheet names, columns to move from A, target columns in B, header rows, format option, write target (a new 移动结果 file by default, or into B directly) | Runs without an open workbook; copies A's chosen columns row by row into B's target columns and leaves A read-only; keeps A's formatting or B's own; by default B is copied first and the data goes into a 移动结果 file beside it, leaving B untouched, or B itself is written (saved when it was closed); the result (B or the new file) opens, saved, and is brought to the front for a preview; settings can be imported and exported |
@@ -274,7 +275,15 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.20 (2026-12-14)
+### Latest — v1.25.21 (2026-12-14)
+
+- **New macro "Split one column into several columns or rows"**: splits one column by a delimiter (`/`, `;`…), by fixed widths (`3,4,2`), or by key=value pairs (`颜色:红;尺寸:L`).
+- Three outputs: **new columns on the right** (headers become `列名_1`, `_2`…), **one row per part on a new sheet** (other columns follow the row), or **one column per key** (every key seen becomes a column).
+- Only the chosen column is read; rows may produce different numbers of parts and extra cells stay empty; leading-zero codes such as `01` stay text instead of turning into numbers.
+- The target sheet is created when missing and cleared when it exists; the result sheet is brought to the front when the run finishes.
+- Verified in real Excel: delimiter, fixed width, one-row-per-part and key=value all produce the expected headers and values, and `BJ01SH` split 2/2/3 keeps `01` as text. Ruff and 256 tests pass.
+
+### v1.25.20 (2026-12-14)
 
 - **"Write to" now defaults to creating a new file**: the field opens on "Create a new file 移动结果", so Run now copies B and writes into that copy without touching B, then previews it in front. Pick "Write into the B file directly" only when B itself should change.
 - The list order follows: the new file is first and direct writing second, and the hint now leads with the new-file behaviour. Settings import/export still carry the choice; an older file that says `direct_b` restores correctly.

@@ -6466,3 +6466,559 @@ End Sub'''
             procedure="Clara_MoveColumnsToSheet",
             body=body,
         )
+
+
+@register("SplitCellText")
+class SplitCellText(VbaTemplate):
+    name = "SplitCellText"
+    level = "simple"
+    popularity = 110
+    zh_title = "一列拆成多列或多行（分列）"
+    en_title = "Split one column into several columns or rows"
+    zh_desc = (
+        "把一列里的文字按分隔符、固定宽度或「键=值」拆开：可以拆成右侧的多列，"
+        "也可以拆成新表里一段一行的多行，或者把「颜色:红;尺寸:L」这类内容摊成多列。"
+    )
+    en_desc = (
+        "Splits the text in one column by a delimiter, by fixed widths, or by key=value "
+        "pairs. The parts can go into new columns on the right, into rows on a new sheet, "
+        "or into one column per key."
+    )
+    zh_tips = [
+        "只处理选中的那一列，其他列保持原样；拆分出的新列都插在它的右边。",
+        "「按分隔符」：分隔符填一个字符或一小段文字，如 , 或 ； 或 / 。",
+        "「按固定宽度」：宽度从左到右累加，如 3,4,2 表示第 1–3 位、第 4–7 位、第 8–9 位。",
+        "「键=值」：每段写成 颜色:红 这样的形式，冒号、等号都能识别。",
+        "拆成多行或多列时，目标工作表不存在会新建；已存在则先清空再写入。",
+        "同一列里每行拆出的段数可以不同，多出的列会留空。",
+    ]
+    en_tips = [
+        "Only the chosen column is read; every other column stays untouched.",
+        "Delimiter mode: one character or a short text such as , ; or /.",
+        "Fixed width: widths add up from the left, e.g. 3,4,2 means 1-3, 4-7, 8-9.",
+        "Key=value: each part looks like 颜色:红; both : and = are recognised.",
+        "Rows/keys modes create the target sheet, or clear it when it already exists.",
+        "Rows may produce different numbers of parts; extra cells stay empty.",
+    ]
+
+    form_columns = [
+        ["sheet", "column", "header_rows"],
+        ["mode", "separator", "widths"],
+        ["output", "target"],
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "sheet",
+                "工作表",
+                "Worksheet",
+                zh_hint="留空表示当前工作表",
+                en_hint="Leave blank to use the active sheet",
+            ),
+            VbaArg(
+                "column",
+                "要拆分的列",
+                "Column to split",
+                default="B",
+                required=True,
+                zh_hint="填列字母，如 B",
+                en_hint="A column letter such as B",
+            ),
+            VbaArg(
+                "header_rows",
+                "表头行数",
+                "Header rows",
+                default="1",
+                zh_hint="表头占几行，填 0 表示没有表头（拆成新表时至少要 1 行）",
+                en_hint="How many header rows; 0 means none (new sheets need at least 1)",
+            ),
+            VbaArg(
+                "mode",
+                "拆分方式",
+                "Split by",
+                kind="choice",
+                default="sep",
+                choices=[
+                    ("sep", "按分隔符", "A delimiter"),
+                    ("fixed", "按固定宽度", "Fixed widths"),
+                    ("kv", "键=值（属性摊成列）", "Key=value pairs"),
+                ],
+                zh_hint="分隔符适合「北京/上海」，固定宽度适合拼接的编码",
+                en_hint="A delimiter suits 北京/上海; fixed widths suit packed codes",
+            ),
+            VbaArg(
+                "separator",
+                "分隔符",
+                "Delimiter",
+                default=",",
+                zh_hint="按分隔符拆分时使用，如 , 或 ； 或 /",
+                en_hint="Used by delimiter mode, e.g. , ; or /",
+            ),
+            VbaArg(
+                "widths",
+                "固定宽度",
+                "Fixed widths",
+                default="3,4",
+                zh_hint="按固定宽度拆分时使用，如 3,4,2",
+                en_hint="Used by fixed-width mode, e.g. 3,4,2",
+            ),
+            VbaArg(
+                "output",
+                "输出位置",
+                "Output",
+                kind="choice",
+                default="columns",
+                choices=[
+                    ("columns", "在原列右侧插入新列", "New columns on the right"),
+                    ("rows", "新表：每段一行", "New sheet: one row per part"),
+                    ("keys", "新表：每个键一列（键=值）", "New sheet: one column per key"),
+                ],
+                zh_hint="选「键=值」时固定写到新表，每个键一列",
+                en_hint="Key=value mode always writes a new sheet with one column per key",
+            ),
+            VbaArg(
+                "target",
+                "结果工作表名",
+                "Result sheet",
+                default="拆分结果",
+                zh_hint="拆成新表时使用；已存在会先清空",
+                en_hint="Used when writing a new sheet; an existing one is cleared first",
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        column = str(values.get("column", "B")).strip()
+        if _column_error(column):
+            errors.append("要拆分的列请填列字母，如 B / Use a column letter such as B")
+        raw_header = str(values.get("header_rows", "1")).strip() or "1"
+        if not raw_header.isdigit() or not 0 <= int(raw_header) <= 10:
+            errors.append("表头行数请填 0–10 / Header rows must be 0-10")
+        mode = str(values.get("mode", "sep")).strip().lower() or "sep"
+        if mode not in ("sep", "fixed", "kv"):
+            errors.append("拆分方式不认识 / Unknown split mode")
+        if mode == "sep" and not str(values.get("separator", "")).strip():
+            errors.append("按分隔符拆分时请填写分隔符 / Provide the delimiter")
+        widths = str(values.get("widths", "")).strip()
+        if mode == "fixed":
+            parts = [part.strip() for part in re.split(r"[,，;；\s]+", widths) if part]
+            if not parts or not all(part.isdigit() and int(part) > 0 for part in parts):
+                errors.append("固定宽度请填正整数，如 3,4,2 / Fixed widths must be positive numbers")
+        output = str(values.get("output", "columns")).strip().lower() or "columns"
+        if output not in ("columns", "rows", "keys"):
+            errors.append("输出位置不认识 / Unknown output option")
+        if mode == "kv" and output != "keys":
+            errors.append(
+                "「键=值」只能输出成「新表：每个键一列」/"
+                "Key=value mode only supports the one-column-per-key output"
+            )
+        if mode != "kv" and output == "keys":
+            errors.append(
+                "「每个键一列」只用于「键=值」拆分方式 / "
+                "The key output needs the key=value split mode"
+            )
+        if output != "columns":
+            if raw_header.isdigit() and int(raw_header) == 0:
+                errors.append(
+                    "写新表时表头行数至少填 1 / Use at least one header row for a new sheet"
+                )
+            if _bad_sheet_name(str(values.get("target", "")).strip()):
+                errors.append("结果工作表名不合法 / Invalid result worksheet name")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        sheet = str(kwargs.get("sheet", "")).strip()
+        column = str(kwargs.get("column", "B")).strip().upper() or "B"
+        header = _header_rows(kwargs.get("header_rows", "1"))
+        mode = str(kwargs.get("mode", "sep")).strip().lower() or "sep"
+        if mode not in ("sep", "fixed", "kv"):
+            mode = "sep"
+        separator = str(kwargs.get("separator", ","))
+        if not separator:
+            separator = ","
+        widths = str(kwargs.get("widths", "3,4")).strip() or "3,4"
+        output = str(kwargs.get("output", "columns")).strip().lower() or "columns"
+        if output not in ("columns", "rows", "keys"):
+            output = "columns"
+        if mode == "kv":
+            output = "keys"
+        target = str(kwargs.get("target", "拆分结果")).strip() or "拆分结果"
+
+        body = f'''Public Sub Clara_SplitCellText()
+    Dim wb As Workbook
+    Dim ws As Worksheet
+    Dim resultWs As Worksheet
+    Dim sheetKey As String
+    Dim colLetter As String
+    Dim splitMode As String
+    Dim outMode As String
+    Dim sepText As String
+    Dim widthsText As String
+    Dim widths As Variant
+    Dim targetName As String
+    Dim headerRows As Long
+    Dim colIndex As Long
+    Dim firstRow As Long
+    Dim lastRow As Long
+    Dim lastCol As Long
+    Dim maxParts As Long
+    Dim parts As Variant
+    Dim pairs As Variant
+    Dim keyMap As Object
+    Dim keyList As Collection
+    Dim keyName As String
+    Dim pairText As String
+    Dim cut As Long
+    Dim i As Long
+    Dim j As Long
+    Dim c As Long
+    Dim outRow As Long
+    Dim text As String
+    Dim headText As String
+    Dim created As Boolean
+    Dim message As String
+
+    sheetKey = {vba_literal(sheet)}
+    colLetter = {vba_literal(column)}
+    headerRows = {header}
+    splitMode = {vba_literal(mode)}
+    outMode = {vba_literal(output)}
+    sepText = {vba_literal(separator)}
+    widthsText = {vba_literal(widths)}
+    targetName = {vba_literal(target)}
+
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+    Application.StatusBar = "ClaraEasyExcel: splitting one column..."
+
+    Set wb = ThisWorkbook
+    If Len(sheetKey) = 0 Then
+        Set ws = wb.ActiveSheet
+    Else
+        Set ws = wb.Worksheets(sheetKey)
+    End If
+    colIndex = ws.Range(colLetter & "1").Column
+    lastRow = ws.UsedRange.Row + ws.UsedRange.Rows.Count - 1
+    lastCol = ws.UsedRange.Column + ws.UsedRange.Columns.Count - 1
+    If lastCol < colIndex Then lastCol = colIndex
+    firstRow = headerRows + 1
+    If lastRow < firstRow Then
+        Err.Raise vbObjectError + 740, "Clara_SplitCellText", "No data rows below the header"
+    End If
+
+    If splitMode = "fixed" Then
+        widths = Clara_SplitTextWidths(widthsText)
+        If Not IsArray(widths) Then
+            Err.Raise vbObjectError + 741, "Clara_SplitCellText", "Check the fixed-width list"
+        End If
+    End If
+
+    If outMode = "columns" Then
+        maxParts = 0
+        For i = firstRow To lastRow
+            text = Clara_SplitTextValue(ws.Cells(i, colIndex))
+            parts = Clara_SplitTextParts(text, splitMode, sepText, widths)
+            If IsArray(parts) Then
+                If UBound(parts) + 1 > maxParts Then maxParts = UBound(parts) + 1
+            End If
+        Next i
+        If maxParts < 2 Then
+            Err.Raise vbObjectError + 742, "Clara_SplitCellText", _
+                "Nothing to split: check the delimiter or the width list"
+        End If
+        ws.Columns(colIndex + 1).Resize(, maxParts).Insert Shift:=xlToRight
+        If headerRows >= 1 Then
+            headText = CStr(ws.Cells(headerRows, colIndex).Value)
+            For j = 1 To maxParts
+                If Len(headText) > 0 Then
+                    ws.Cells(headerRows, colIndex + j).Value = headText & "_" & CStr(j)
+                End If
+            Next j
+        End If
+        For i = firstRow To lastRow
+            text = Clara_SplitTextValue(ws.Cells(i, colIndex))
+            parts = Clara_SplitTextParts(text, splitMode, sepText, widths)
+            If IsArray(parts) Then
+                For j = 0 To UBound(parts)
+                    Clara_SplitTextWrite ws.Cells(i, colIndex + 1 + j), CStr(parts(j))
+                Next j
+            End If
+        Next i
+        message = CStr(maxParts) & " new column(s) at the right of column " & colLetter
+
+    ElseIf outMode = "rows" Then
+        Set resultWs = Clara_SplitTextResult(wb, targetName, created)
+        For j = 1 To headerRows
+            For c = 1 To lastCol
+                resultWs.Cells(j, c).Value = ws.Cells(j, c).Value
+            Next c
+        Next j
+        outRow = headerRows
+        For i = firstRow To lastRow
+            text = Clara_SplitTextValue(ws.Cells(i, colIndex))
+            parts = Clara_SplitTextParts(text, splitMode, sepText, widths)
+            If Not IsArray(parts) Then
+                outRow = outRow + 1
+                For c = 1 To lastCol
+                    resultWs.Cells(outRow, c).Value = ws.Cells(i, c).Value
+                Next c
+            Else
+                For j = 0 To UBound(parts)
+                    outRow = outRow + 1
+                    For c = 1 To lastCol
+                        If c = colIndex Then
+                            Clara_SplitTextWrite resultWs.Cells(outRow, c), CStr(parts(j))
+                        Else
+                            resultWs.Cells(outRow, c).Value = ws.Cells(i, c).Value
+                        End If
+                    Next c
+                Next j
+            End If
+        Next i
+        message = CStr(outRow - headerRows) & " row(s) written to " & targetName
+
+    Else
+        Set keyMap = CreateObject("Scripting.Dictionary")
+        Set keyList = New Collection
+        For i = firstRow To lastRow
+            text = Clara_SplitTextValue(ws.Cells(i, colIndex))
+            pairs = Clara_SplitTextPairs(text, sepText)
+            If IsArray(pairs) Then
+                For j = 0 To UBound(pairs)
+                    pairText = CStr(pairs(j))
+                    cut = InStr(pairText, Chr$(1))
+                    If cut > 1 Then
+                        keyName = Left$(pairText, cut - 1)
+                        If Not keyMap.Exists(keyName) Then
+                            keyMap.Add keyName, keyList.Count + 1
+                            keyList.Add keyName
+                        End If
+                    End If
+                Next j
+            End If
+        Next i
+        If keyList.Count = 0 Then
+            Err.Raise vbObjectError + 743, "Clara_SplitCellText", _
+                "No key=value pairs found: check the delimiter and the colon/equals sign"
+        End If
+        Set resultWs = Clara_SplitTextResult(wb, targetName, created)
+        For c = 1 To lastCol
+            For j = 1 To headerRows
+                resultWs.Cells(j, c).Value = ws.Cells(j, c).Value
+            Next j
+        Next c
+        For j = 1 To keyList.Count
+            resultWs.Cells(headerRows, lastCol + j).Value = keyList(j)
+        Next j
+        outRow = headerRows
+        For i = firstRow To lastRow
+            outRow = outRow + 1
+            For c = 1 To lastCol
+                If c <> colIndex Then
+                    resultWs.Cells(outRow, c).Value = ws.Cells(i, c).Value
+                End If
+            Next c
+            text = Clara_SplitTextValue(ws.Cells(i, colIndex))
+            pairs = Clara_SplitTextPairs(text, sepText)
+            If IsArray(pairs) Then
+                For j = 0 To UBound(pairs)
+                    pairText = CStr(pairs(j))
+                    cut = InStr(pairText, Chr$(1))
+                    If cut > 1 Then
+                        keyName = Left$(pairText, cut - 1)
+                        Clara_SplitTextWrite resultWs.Cells(outRow, lastCol + CLng(keyMap(keyName))), _
+                            Mid$(pairText, cut + 1)
+                    End If
+                Next j
+            End If
+        Next i
+        message = CStr(keyList.Count) & " key column(s) written to " & targetName
+    End If
+
+    If outMode = "columns" Then
+        ws.Activate
+    Else
+        resultWs.Activate
+    End If
+    Application.StatusBar = "ClaraEasyExcel: " & message
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+
+    On Error Resume Next
+    Application.Visible = True
+    If Application.WindowState = xlMinimized Then Application.WindowState = xlNormal
+    AppActivate Application.Caption
+    On Error GoTo 0
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    On Error Resume Next
+    If created And Not resultWs Is Nothing Then resultWs.Delete
+    On Error GoTo 0
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Err.Raise vbObjectError + 749, "Clara_SplitCellText", message
+End Sub
+
+Private Sub Clara_SplitTextWrite(ByVal cell As Range, ByVal text As String)
+    ' 01, 002 ... must stay text instead of turning into 1 / 2.
+    If Len(text) > 1 Then
+        If Left$(text, 1) = "0" Then cell.NumberFormat = "@"
+    End If
+    cell.Value = text
+End Sub
+
+Private Function Clara_SplitTextValue(ByVal cell As Range) As String
+    ' Cell text as a plain string; errors and blanks become an empty string.
+    If IsError(cell.Value) Then
+        Clara_SplitTextValue = ""
+    ElseIf IsEmpty(cell.Value) Then
+        Clara_SplitTextValue = ""
+    Else
+        Clara_SplitTextValue = Trim$(CStr(cell.Value))
+    End If
+End Function
+
+Private Function Clara_SplitTextParts(ByVal text As String, ByVal modeName As String, _
+    ByVal sepText As String, ByVal widths As Variant) As Variant
+    If Len(Trim$(text)) = 0 Then Exit Function
+    If modeName = "fixed" Then
+        If IsArray(widths) Then Clara_SplitTextParts = Clara_SplitTextByWidth(text, widths)
+        Exit Function
+    End If
+    Clara_SplitTextParts = Clara_SplitTextBySep(text, sepText)
+End Function
+
+Private Function Clara_SplitTextBySep(ByVal text As String, ByVal sepText As String) As Variant
+    Dim work As String
+    Dim items() As String
+    Dim result() As String
+    Dim i As Long
+    If Len(sepText) = 0 Then Exit Function
+    work = Replace(text, sepText, vbTab)
+    items = Split(work, vbTab)
+    ReDim result(0 To UBound(items)) As String
+    For i = 0 To UBound(items)
+        result(i) = Trim$(items(i))
+    Next i
+    Clara_SplitTextBySep = result
+End Function
+
+Private Function Clara_SplitTextByWidth(ByVal text As String, ByVal widths As Variant) As Variant
+    Dim result() As String
+    Dim pos As Long
+    Dim size As Long
+    Dim i As Long
+    pos = 1
+    ReDim result(LBound(widths) To UBound(widths)) As String
+    For i = LBound(widths) To UBound(widths)
+        size = CLng(widths(i))
+        If size < 1 Then size = 1
+        result(i) = Trim$(Mid$(text, pos, size))
+        pos = pos + size
+    Next i
+    Clara_SplitTextByWidth = result
+End Function
+
+Private Function Clara_SplitTextWidths(ByVal text As String) As Variant
+    Dim chunks As Variant
+    Dim sizes() As Long
+    Dim found As Boolean
+    Dim i As Long
+    If Len(Trim$(text)) = 0 Then Exit Function
+    chunks = Split(Replace(Trim$(text), "，", ","), ",")
+    ReDim sizes(LBound(chunks) To UBound(chunks)) As Long
+    found = False
+    For i = LBound(chunks) To UBound(chunks)
+        If Len(Trim$(chunks(i))) > 0 Then
+            If Not IsNumeric(Trim$(chunks(i))) Then Exit Function
+            sizes(i) = CLng(Trim$(chunks(i)))
+            If sizes(i) > 0 Then found = True
+        End If
+    Next i
+    If Not found Then Exit Function
+    Clara_SplitTextWidths = sizes
+End Function
+
+Private Function Clara_SplitTextPairs(ByVal text As String, ByVal sepText As String) As Variant
+    ' Returns "key" & Chr$(1) & "value" per pair; 键:值 / 键=值 both work.
+    Dim chunks As Variant
+    Dim result() As String
+    Dim pair As String
+    Dim keyText As String
+    Dim valText As String
+    Dim cut As Long
+    Dim i As Long
+    Dim used As Long
+    If Len(Trim$(text)) = 0 Then Exit Function
+    chunks = Clara_SplitTextBySep(text, sepText)
+    If Not IsArray(chunks) Then Exit Function
+    ReDim result(LBound(chunks) To UBound(chunks)) As String
+    used = 0
+    For i = LBound(chunks) To UBound(chunks)
+        pair = Trim$(CStr(chunks(i)))
+        If Len(pair) > 0 Then
+            cut = InStr(pair, "=")
+            If cut = 0 Then cut = InStr(pair, "：")
+            If cut = 0 Then cut = InStr(pair, ":")
+            If cut > 1 Then
+                keyText = Trim$(Left$(pair, cut - 1))
+                valText = Trim$(Mid$(pair, cut + 1))
+                If Len(keyText) > 0 Then
+                    result(used) = keyText & Chr$(1) & valText
+                    used = used + 1
+                End If
+            End If
+        End If
+    Next i
+    If used = 0 Then Exit Function
+    ReDim Preserve result(LBound(chunks) To LBound(chunks) + used - 1) As String
+    Clara_SplitTextPairs = result
+End Function
+
+Private Function Clara_SplitTextResult(ByVal book As Workbook, ByVal wanted As String, _
+    ByRef created As Boolean) As Worksheet
+    Dim existing As Worksheet
+    On Error Resume Next
+    Set existing = book.Worksheets(wanted)
+    On Error GoTo 0
+    If existing Is Nothing Then
+        Set existing = book.Worksheets.Add(After:=book.Worksheets(book.Worksheets.Count))
+        existing.Name = Clara_SplitTextSafeName(wanted)
+        created = True
+    Else
+        If existing.Type <> xlWorksheet Then
+            Err.Raise vbObjectError + 744, "Clara_SplitCellText", "Not a worksheet: " & wanted
+        End If
+        existing.Cells.Clear
+        created = False
+    End If
+    Set Clara_SplitTextResult = existing
+End Function
+
+Private Function Clara_SplitTextSafeName(ByVal wanted As String) As String
+    Dim clean As String
+    Dim bad As Variant
+    Dim i As Long
+    clean = Trim$(wanted)
+    bad = Array(Chr$(92), "/", "?", "*", "[", "]", ":")
+    For i = LBound(bad) To UBound(bad)
+        clean = Replace(clean, CStr(bad(i)), "_")
+    Next i
+    If Len(clean) = 0 Then clean = "拆分结果"
+    If Len(clean) > 28 Then clean = Left$(clean, 28)
+    Clara_SplitTextSafeName = clean
+End Function'''
+
+        return module_code(
+            subtitle_zh="把一列文字拆成多列、多行，或把键=值摊成多列",
+            subtitle_en="Split one column into columns, rows, or one column per key",
+            procedure="Clara_SplitCellText",
+            body=body,
+        )

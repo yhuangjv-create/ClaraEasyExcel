@@ -13,6 +13,7 @@ EXPECTED_ORDER = [
     "UNMERGEANDFILL",
     "FILLBLANKS",
     "CLEANTEXT",
+    "SPLITCELLTEXT",
     "MERGEFOLDERWORKBOOKS",
     "SPLITTOWORKBOOKS",
     "MOVECOLUMNSTOSHEET",
@@ -818,3 +819,52 @@ def test_move_columns_lists_columns_and_keeps_the_chosen_format(tmp_path):
     assert template.validate({**good, "header_rows_a": "11"})
     assert template.validate({**good, "file_b": str(file_a)})
     assert template.validate({**good, "write_mode": "somewhere"})
+
+
+def test_split_cell_text_supports_delimiter_width_and_key_value():
+    template = get_template("SplitCellText")
+    sep = template.build(
+        sheet="数据", column="B", header_rows="2", mode="sep", separator="/",
+        widths="3,4", output="columns", target="拆分结果",
+    )
+    assert 'sheetKey = "数据"' in sep
+    assert 'colLetter = "B"' in sep
+    assert "headerRows = 2" in sep
+    assert 'splitMode = "sep"' in sep
+    assert 'sepText = "/"' in sep
+    assert 'outMode = "columns"' in sep
+    assert "Resize(, maxParts).Insert Shift:=xlToRight" in sep
+    assert "Clara_SplitTextParts" in sep
+    assert "Clara_SplitTextBySep" in sep
+    assert "vbTab" in sep
+
+    fixed = template.build(column="C", mode="fixed", widths="3,4,2", output="rows", target="明细")
+    assert 'splitMode = "fixed"' in fixed
+    assert 'widthsText = "3,4,2"' in fixed
+    assert 'outMode = "rows"' in fixed
+    assert "Clara_SplitTextByWidth" in fixed
+    assert "Clara_SplitTextWidths" in fixed
+    assert 'targetName = "明细"' in fixed
+    assert "Clara_SplitTextResult" in fixed
+
+    kv = template.build(column="D", mode="kv", separator=";", output="rows", target="属性")
+    assert 'splitMode = "kv"' in kv
+    assert 'outMode = "keys"' in kv  # key=value always lands in its own sheet
+    assert "Clara_SplitTextPairs" in kv
+    assert "keyMap.Exists(keyName)" in kv
+
+    assert template.needs_workbook is True
+    ok = {"sheet": "数据", "column": "B", "header_rows": "1", "mode": "sep",
+          "separator": ";", "widths": "3,4", "output": "columns", "target": "拆分结果"}
+    assert template.validate(ok) == []
+    assert template.validate({**ok, "column": "1"})
+    assert template.validate({**ok, "header_rows": "11"})
+    assert template.validate({**ok, "separator": ""})
+    assert template.validate({**ok, "mode": "explode"})
+    assert template.validate({**ok, "mode": "fixed", "widths": "3,x"})
+    assert template.validate({**ok, "output": "keys"})
+    assert template.validate({**ok, "mode": "kv", "output": "rows"})
+    assert template.validate({**ok, "mode": "kv", "output": "keys"}) == []
+    assert template.validate({**ok, "output": "rows", "header_rows": "0"})
+    assert template.validate({**ok, "output": "rows", "header_rows": "1", "target": "坏/名字"})
+    assert template.validate({**ok, "output": "rows", "header_rows": "1"}) == []
