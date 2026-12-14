@@ -72,7 +72,7 @@ def test_home_lists_recent_features_newest_first(app):
     assert heading == tr("home_all", lang=Config.get().lang)
     rest = [name for name, _ in rows[3:]]
     # the full catalogue stays complete: the shortcut does not take entries away
-    assert len(rest) == 41
+    assert len(rest) == 42
     assert "VLOOKUP" in rest
     assert "SUM" in rest
     assert win.home.recom_head.text() == tr("home_recent", lang=Config.get().lang)
@@ -242,10 +242,10 @@ def test_full_catalogue_keeps_the_features_shown_as_recent(app):
     ]
     win = SidecarWindow(FakeBridge())
 
-    # formula mode: the VLOOKUP shortcut plus the untouched 41-formula catalogue
+    # formula mode: the VLOOKUP shortcut plus the untouched 42-formula catalogue
     formula_names = [name for name, kind in _rows(win) if kind == "formula"]
     assert formula_names.count("VLOOKUP") == 2
-    assert len(formula_names) == 42
+    assert len(formula_names) == 43
 
     win.home._set_mode(True)
     vba_names = [name for name, kind in _rows(win) if kind == "vba"]
@@ -262,7 +262,7 @@ def test_home_without_recents_keeps_the_plain_catalogue(app):
     rows = _rows(win)
     assert win.home.list_widget.item(0).text() == ""  # no heading row
     assert win.home.recom_head.text() == tr("home_all", lang=Config.get().lang)
-    assert len(rows) == 41
+    assert len(rows) == 42
     win.close()
 
 

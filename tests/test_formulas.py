@@ -27,7 +27,7 @@ def test_official_catalog_is_complete_and_keeps_guided_home_unchanged() -> None:
     assert all(get_formula(name) is not None for name in OFFICIAL_FUNCTION_NAMES)
 
     guided = all_formula_names()
-    assert len(guided) == 41
+    assert len(guided) == 42
     assert all(not get_formula(name).is_generic for name in guided)
     assert "ABS" not in guided
     assert get_formula("ABS").is_generic
@@ -118,3 +118,74 @@ def test_concat_build() -> None:
     f = get_formula("CONCAT")
     body = f.build(items='A2, "-", B2')
     assert body == 'CONCAT(A2, "-", B2)'
+
+
+def test_multilookup_builds_two_conditions_reverse_and_old_excel() -> None:
+    f = get_formula("MULTILOOKUP")
+    assert f is not None
+    body = f.build(
+        key1="A2",
+        range1="$D:$D",
+        key2="B2",
+        range2="$E:$E",
+        result="$F:$F",
+        engine="XLOOKUP（Office 365 / 2021）",
+        not_found='"未找到"',
+    )
+    assert body == 'XLOOKUP(A2&B2, $D:$D&$E:$E, $F:$F, "未找到")'
+
+    single = f.build(
+        key1="A2",
+        range1="D:D",
+        key2="",
+        range2="",
+        result="F:F",
+        engine="INDEX+MATCH / LOOKUP（所有版本通用）",
+        not_found='""',
+    )
+    assert single == 'IFERROR(INDEX($F:$F, MATCH(A2, $D:$D, 0)), "")'
+
+    legacy_multi = f.build(
+        key1="A2",
+        range1="D:D",
+        key2="B2",
+        range2="E:E",
+        result="F:F",
+        engine="INDEX+MATCH / LOOKUP（所有版本通用）",
+        not_found='"未找到"',
+    )
+    # LOOKUP(2, 1/(...)) needs no Ctrl+Shift+Enter in Excel 2019 and earlier.
+    assert legacy_multi == (
+        'IFERROR(LOOKUP(2, 1/(($D:$D=A2)*($E:$E=B2)), $F:$F), "未找到")'
+    )
+
+    reverse = f.build(
+        key1="A2",
+        range1="$D:$D",
+        key2="",
+        range2="",
+        result="$B:$B",
+        engine="XLOOKUP",
+        not_found="",
+    )
+    assert reverse == "XLOOKUP(A2, $D:$D, $B:$B)"
+
+
+def test_multilookup_warns_about_half_filled_condition_and_heights() -> None:
+    f = get_formula("MULTILOOKUP")
+    body = f.build(
+        key1="A2",
+        range1="$D$2:$D$9",
+        key2="B2",
+        range2="$E$2:$E$12",
+        result="$F$2:$F$9",
+        engine="XLOOKUP",
+        not_found='"未找到"',
+    )
+    titles = [card.zh_title for card in f.suggest(body, key1="A2", range1="$D$2:$D$9",
+                                                  key2="B2", range2="$E$2:$E$12",
+                                                  result="$F$2:$F$9")]
+    assert any("高度不一致" in title for title in titles)
+    half = f.suggest("XLOOKUP(A2, $D:$D, $F:$F)", key1="A2", range1="$D:$D",
+                     key2="B2", range2="", result="$F:$F")
+    assert any("条件 2" in card.zh_title for card in half)

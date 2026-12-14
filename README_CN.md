@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.25.22-blue)
+![版本](https://img.shields.io/badge/version-1.25.23-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -58,9 +58,9 @@ Excel 新手快速编写常用内部公式和常用 VBA 宏：
 
 ## 功能特性
 
-### 公式引擎（v1.14.0 — 41 个专用引导公式 + 官方完整目录）
+### 公式引擎（v1.14.0 — 42 个专用引导公式 + 官方完整目录）
 
-首页默认仍只显示原有 41 张专用引导卡。按函数名搜索可访问 Microsoft [官方字母目录](https://support.microsoft.com/en-us/excel/excel-functions-alphabetical)中的全部名称，离线清单位于 `mkr/formulas/catalog.py`。官方表有 517 行函数条目，其中 7 行同时包含两个名称（如 `FIND, FINDB`），展开后共 **524 个不同函数名**。现有专用公式和别名全部优先复用，其余由 **477 个通用目录项**覆盖，不会在首页一次渲染数百张卡片。
+首页默认仍只显示 42 张专用引导卡。按函数名搜索可访问 Microsoft [官方字母目录](https://support.microsoft.com/en-us/excel/excel-functions-alphabetical)中的全部名称，离线清单位于 `mkr/formulas/catalog.py`。官方表有 517 行函数条目，其中 7 行同时包含两个名称（如 `FIND, FINDB`），展开后共 **524 个不同函数名**。现有专用公式和别名全部优先复用，其余由 **477 个通用目录项**覆盖，不会在首页一次渲染数百张卡片。
 
 通用目录项同样经过“输出单元格 → 预览 → 写入 → 诊断”流程，但如实提供原始参数录入，不冒充逐参数专用向导。工具不猜测参数签名和版本支持，而是提示以当前 Excel 的函数参数提示为准，原样保留参数内容，并允许零参数函数留空。搜索时完整函数名优先于意图和子串匹配。
 
@@ -71,6 +71,7 @@ Excel 新手快速编写常用内部公式和常用 VBA 宏：
 | **VLOOKUP** | 匹配 / 查找 / vlookup | 5 步 | `#N/A` / `#REF!` / `#VALUE!` |
 | **XLOOKUP** | xlookup / 新式查找 / 从左查找 | 6 步（Office 365 / 2021） | `#N/A` / `#NAME?`（不支持版本） |
 | **INDEX+MATCH** | index / match / 两维查找 | 5 步 | `#N/A` / `#VALUE!` — 所有 Excel 版本通用 |
+| **多条件查找 / 反向查找** | 多条件查找 / 两个条件 / 反向查找 | 8 步（XLOOKUP 或旧版 LOOKUP） | `#N/A`（条件不匹配）/ `#VALUE!`（区域高度不一致）/ `#NAME?`（旧版无 XLOOKUP） |
 | **SUMIF** | sumif / 条件求和 | 4 步 | `#VALUE!` / `#NAME?` |
 | **SUMIFS** | sumifs / 多条件求和 | 6 步 | `#VALUE!`（区域大小不一致） |
 | **COUNTIF** | countif / 条件计数 | 3 步 | `#VALUE!` |
@@ -270,7 +271,15 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.25.22（2026-12-14）
+### 最新 — v1.25.23（2026-12-14）
+
+- **新增引导公式「多条件查找 / 反向查找向导」**：两个条件同时相等才算命中，返回列放在查找列左边也能查（VLOOKUP 做不到）。第二个条件留空就是普通单条件查找。
+- 两种引擎：「XLOOKUP（365/2021）」用 `XLOOKUP(A2&B2, $D:$D&$E:$E, $F:$F, "未找到")`；「INDEX+MATCH / LOOKUP（所有版本通用）」单条件用 `IFERROR(INDEX(...MATCH...))`，双条件自动改写成 `IFERROR(LOOKUP(2,1/(($D:$D=A2)*($E:$E=B2)), $F:$F), "未找到")`，Excel 2019 及更早版本无需 Ctrl+Shift+Enter。
+- 预览页会主动提示：条件 2 只填一半（值或列缺失）、三个区域高度不一致（会错位）、以及「反向查找写法正确」的确认卡。
+- 诊断覆盖 `#N/A`（逐条件排查 / 文本与数字混用 / 隐形空格）、`#VALUE!`（两个条件区域高度不同）、`#NAME?`（旧版 Excel 没有 XLOOKUP，换引擎即可）。
+- 真实 Excel 验证通过：双条件命中返回「李四」、未命中返回「未找到」，XLOOKUP 与旧版 LOOKUP 两种引擎结果一致；反向查找从 D 列编号取 B 列名称返回「甲部」。Ruff 与 259 项测试通过。
+
+### v1.25.22（2026-12-14）
 
 - **新增宏模板「阶梯计算（佣金 / 累进税率 / 运费）」**：在一张「下限 / 上限 / 费率」档位表上，给整列数值算阶梯结果。上限留空表示没有上限。
 - 两种算法：「分段累进」每段只对落在本段的金额乘本档费率再累加（累进税率、阶梯电费）；「整笔按档」金额落在哪一档就用该档费率乘全部金额（阶梯佣金）。

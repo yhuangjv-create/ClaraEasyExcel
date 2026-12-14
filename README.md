@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.22-blue)
+![Version](https://img.shields.io/badge/version-1.25.23-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -59,9 +59,9 @@ stable for a decade — we rely on that.
 
 ## Features
 
-### Formula engine (v1.14.0 — 41 guided formulas + complete official catalog)
+### Formula engine (v1.14.0 — 42 guided formulas + complete official catalog)
 
-The original 41 bespoke guided cards remain the default home screen. Search by function name to reach every name in Microsoft's [official alphabetical catalog](https://support.microsoft.com/en-us/excel/excel-functions-alphabetical), archived offline in `mkr/formulas/catalog.py`. The source has 517 function rows; seven rows contain two names (such as `FIND, FINDB`), producing **524 distinct names** after expansion. Existing guided formulas and aliases are reused, and **477 additional generic entries** cover the rest without flooding the home screen with hundreds of cards.
+The 42 bespoke guided cards remain the default home screen. Search by function name to reach every name in Microsoft's [official alphabetical catalog](https://support.microsoft.com/en-us/excel/excel-functions-alphabetical), archived offline in `mkr/formulas/catalog.py`. The source has 517 function rows; seven rows contain two names (such as `FIND, FINDB`), producing **524 distinct names** after expansion. Existing guided formulas and aliases are reused, and **477 additional generic entries** cover the rest without flooding the home screen with hundreds of cards.
 
 Generic entries use the same output-cell → preview → write → diagnose flow, but truthfully accept raw arguments rather than pretending to be bespoke wizards. Argument signatures and version support are never guessed; the wizard directs users to their installed Excel's function prompt, preserves literal arguments, and allows empty arguments for zero-argument functions. Exact-name search results rank before intent and substring matches.
 
@@ -72,6 +72,7 @@ Each guided formula ships with a complete **guide → write → diagnose** pipel
 | **VLOOKUP** | match / lookup / vlookup | 5 steps | `#N/A` / `#REF!` / `#VALUE!` |
 | **XLOOKUP** | xlookup / modern lookup / leftward lookup | 6 steps (Office 365 / 2021 only) | `#N/A` / `#NAME?` (unsupported version) |
 | **INDEX+MATCH** | index / match / flexible lookup | 5 steps | `#N/A` / `#VALUE!` — works on any Excel |
+| **Multi-condition / reverse lookup** | multi-condition / two conditions / reverse lookup | 8 steps (XLOOKUP or legacy LOOKUP) | `#N/A` (no match) / `#VALUE!` (uneven ranges) / `#NAME?` (no XLOOKUP) |
 | **SUMIF** | sumif / conditional sum | 4 steps | `#VALUE!` / `#NAME?` |
 | **SUMIFS** | sumifs / multiple-condition sum | 6 steps | `#VALUE!` (range size mismatch) |
 | **COUNTIF** | countif / conditional count | 3 steps | `#VALUE!` |
@@ -276,7 +277,15 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.22 (2026-12-14)
+### Latest — v1.25.23 (2026-12-14)
+
+- **New guided formula "Multi-condition / reverse lookup wizard"**: both conditions must match, and the return column may sit to the left of the key column (impossible with VLOOKUP). Leave the second condition empty for a classic single-condition lookup.
+- Two engines: **XLOOKUP (365/2021)** builds `XLOOKUP(A2&B2, $D:$D&$E:$E, $F:$F, "未找到")`; **INDEX+MATCH / LOOKUP (any version)** uses `IFERROR(INDEX(...MATCH...))` for one condition and automatically switches two conditions to `IFERROR(LOOKUP(2,1/(($D:$D=A2)*($E:$E=B2)), $F:$F), "未找到")`, which needs no Ctrl+Shift+Enter in Excel 2019 and earlier.
+- The preview page flags a half-filled second condition (value without column or the reverse), unequal range heights, and confirms when a reverse lookup is written correctly.
+- Diagnostics cover `#N/A` (check each condition, text vs number, invisible spaces), `#VALUE!` (uneven condition ranges) and `#NAME?` (no XLOOKUP — switch engine).
+- Verified in real Excel: the two-condition lookup returns 李四, a miss returns 未找到, XLOOKUP and the legacy LOOKUP engine agree, and the reverse lookup returns 甲部 from column B while keying on column D. Ruff and 259 tests pass.
+
+### v1.25.22 (2026-12-14)
 
 - **New macro "Tiered calculation"**: applies a 下限 / 上限 / 费率 tier table to a whole column; a blank upper bound means no limit.
 - Two methods: **progressive** (each band's rate applies only to the amount inside that band — progressive tax, tiered power bills) and **flat** (the whole amount takes the rate of the band it falls into — tiered commission).
