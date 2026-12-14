@@ -6130,26 +6130,26 @@ class MoveColumnsToSheet(VbaTemplate):
                 "写入文件",
                 "Write to",
                 kind="choice",
-                default="direct_b",
+                default="new_file",
                 choices=[
-                    (
-                        "direct_b",
-                        "直接写入B文件",
-                        "Write into the B file directly",
-                    ),
                     (
                         "new_file",
                         "创造新文件「移动结果」",
                         "Create a new file “move result”",
                     ),
+                    (
+                        "direct_b",
+                        "直接写入B文件",
+                        "Write into the B file directly",
+                    ),
                 ],
                 zh_hint=(
-                    "直接写入会修改 B 文件；新建文件会先复制一份 B 表，把数据写进副本，"
-                    "B 文件保持原样"
+                    "默认先复制一份 B 表，把数据写进「移动结果」，B 文件保持原样；"
+                    "选“直接写入”则改 B 文件本身"
                 ),
                 en_hint=(
-                    "Writing directly changes the B file; a new file copies B first and "
-                    "writes into that copy, leaving B untouched"
+                    "By default B is copied first and the data goes into 移动结果, "
+                    "leaving B untouched; write directly to change B itself"
                 ),
             ),
         ]
@@ -6204,7 +6204,7 @@ class MoveColumnsToSheet(VbaTemplate):
             "keep_b",
         ):
             errors.append("格式选项不认识 / Unknown formatting option")
-        if str(values.get("write_mode", "direct_b")).strip().lower() not in (
+        if str(values.get("write_mode", "new_file")).strip().lower() not in (
             "direct_b",
             "new_file",
         ):
@@ -6225,7 +6225,7 @@ class MoveColumnsToSheet(VbaTemplate):
         array_b = "Array(" + ", ".join(str(number) for number in cols_b[:count]) + ")"
         keep_a = str(kwargs.get("keep_format", "keep_a")).strip().lower() != "keep_b"
         keep_a_code = "True" if keep_a else "False"
-        write_new = str(kwargs.get("write_mode", "direct_b")).strip().lower() == "new_file"
+        write_new = str(kwargs.get("write_mode", "new_file")).strip().lower() == "new_file"
         write_new_code = "True" if write_new else "False"
 
         body = f'''Public Sub Clara_MoveColumnsToSheet()

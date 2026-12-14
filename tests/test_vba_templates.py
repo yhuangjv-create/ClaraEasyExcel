@@ -776,6 +776,11 @@ def test_move_columns_lists_columns_and_keeps_the_chosen_format(tmp_path):
     assert template.needs_workbook is False
     assert template.preview_after_run is True
     assert template.supports_config is True
+    # A new file is the default write target.
+    write_arg = next(arg for arg in template.args() if arg.key == "write_mode")
+    assert write_arg.default == "new_file"
+    plain = template.build(file_a=str(file_a), columns_a="B", file_b=str(file_b), columns_b="F")
+    assert "writeNew = True" in plain
 
     keep_b = template.build(
         file_a=str(file_a),
