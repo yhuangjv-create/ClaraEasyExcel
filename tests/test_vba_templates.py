@@ -16,6 +16,7 @@ EXPECTED_ORDER = [
     "SPLITCELLTEXT",
     "MERGEFOLDERWORKBOOKS",
     "SPLITTOWORKBOOKS",
+    "TIEREDCALC",
     "MOVECOLUMNSTOSHEET",
     "RECONCILESHEETS",
     "SUBTOTALBYGROUP",
@@ -868,3 +869,41 @@ def test_split_cell_text_supports_delimiter_width_and_key_value():
     assert template.validate({**ok, "output": "rows", "header_rows": "0"})
     assert template.validate({**ok, "output": "rows", "header_rows": "1", "target": "坏/名字"})
     assert template.validate({**ok, "output": "rows", "header_rows": "1"}) == []
+
+
+def test_tiered_calc_runs_the_tier_table_either_way():
+    template = get_template("TieredCalc")
+    progressive = template.build(
+        sheet="数据", value_column="B", header_rows="1", tier_range="F2:H6",
+        result_column="C", method="progressive", decimals="2",
+    )
+    assert 'sheetKey = "数据"' in progressive
+    assert "valueCol = 2" in progressive
+    assert "resultCol = 3" in progressive
+    assert 'tierAddress = "F2:H6"' in progressive
+    assert 'methodName = "progressive"' in progressive
+    assert "decimals = 2" in progressive
+    assert "tiers = ws.Range(tierAddress).Value" in progressive
+    assert "Application.WorksheetFunction.Round(total, decimals)" in progressive
+    assert "Sort the tier table by the lower bound" in progressive
+    assert "upper(tierCount) = 1E+300" in progressive
+
+    flat = template.build(
+        value_column="C", result_column="D", method="flat", decimals="0", tier_range="'档位'!$A$2:$C$9"
+    )
+    assert 'methodName = "flat"' in flat
+    assert "valueCol = 3" in flat and "resultCol = 4" in flat
+    assert "'档位'!$A$2:$C$9" in flat
+    assert "matched = False" in flat
+
+    ok = {"sheet": "", "value_column": "B", "header_rows": "1", "tier_range": "F2:H6",
+          "result_column": "C", "method": "progressive", "decimals": "2"}
+    assert template.validate(ok) == []
+    assert template.validate({**ok, "value_column": "1"})
+    assert template.validate({**ok, "result_column": "B"})
+    assert template.validate({**ok, "header_rows": "x"})
+    assert template.validate({**ok, "tier_range": "F2"})
+    assert template.validate({**ok, "tier_range": "F2:J9"}) == []
+    assert template.validate({**ok, "method": "magic"})
+    assert template.validate({**ok, "decimals": "9"})
+    assert template.validate({**ok, "sheet": "坏/名字"})

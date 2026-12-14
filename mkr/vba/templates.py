@@ -7022,3 +7022,304 @@ End Function'''
             procedure="Clara_SplitCellText",
             body=body,
         )
+
+
+@register("TieredCalc")
+class TieredCalc(VbaTemplate):
+    name = "TieredCalc"
+    level = "intermediate"
+    popularity = 605
+    zh_title = "阶梯计算（佣金 / 累进税率 / 运费）"
+    en_title = "Tiered calculation (commission, progressive tax, freight)"
+    zh_desc = (
+        "按一张「下限 / 上限 / 费率」的档位表，给整列数值算阶梯结果："
+        "累进模式每段只按落在本段的金额乘费率（累进税率、阶梯电费），"
+        "整笔模式按所在档的费率乘全部金额（达到某档全额按该费率）。"
+    )
+    en_desc = (
+        "Calculates a whole column against a 下限/上限/费率 tier table. Progressive mode "
+        "charges each band's rate only on the amount inside that band (progressive tax, "
+        "tiered power bills); flat mode applies the hit band's rate to the whole amount."
+    )
+    zh_tips = [
+        "档位表放在任意工作表都行，三列依次是下限、上限、费率，上限留空表示没有上限。",
+        "档位表请按下限从小到大排列；有表头也没关系，下限不是数字的行会自动跳过。",
+        "累进模式：只有落在本档区间里的金额才乘本档费率，再加总（累进税率就是这样算的）。",
+        "整笔模式：金额落在哪一档，就用该档费率乘全部金额（常见于阶梯佣金）。",
+        "结果写在「结果列」的同一行上，原数据列不动；空单元格和非数字会被跳过。",
+        "结果按「保留小数位」四舍五入，0 表示取整。",
+    ]
+    en_tips = [
+        "The tier table can live on any sheet: lower bound, upper bound, rate; a blank "
+        "upper bound means no limit.",
+        "Keep the table sorted by the lower bound; a header row is skipped automatically.",
+        "Progressive: only the amount inside each band is multiplied by that band's rate.",
+        "Flat: the whole amount is multiplied by the rate of the band it falls into.",
+        "Results go to the result column on the same row; the data column is untouched.",
+        "Results are rounded to the chosen number of decimals; 0 rounds to a whole number.",
+    ]
+
+    form_columns = [
+        ["sheet", "value_column", "header_rows"],
+        ["tier_range", "result_column", "decimals"],
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "sheet",
+                "工作表",
+                "Worksheet",
+                zh_hint="留空表示当前工作表",
+                en_hint="Leave blank to use the active sheet",
+            ),
+            VbaArg(
+                "value_column",
+                "要计算的数值列",
+                "Value column",
+                default="B",
+                required=True,
+                zh_hint="填列字母，如 B",
+                en_hint="A column letter such as B",
+            ),
+            VbaArg(
+                "header_rows",
+                "表头行数",
+                "Header rows",
+                default="1",
+                zh_hint="表头占几行，填 0 表示没有表头",
+                en_hint="How many header rows; 0 means no header",
+            ),
+            VbaArg(
+                "tier_range",
+                "档位表区域",
+                "Tier table range",
+                default="F2:H6",
+                required=True,
+                zh_hint="三列：下限、上限、费率；可带工作表名，如 档位!A2:C6",
+                en_hint="Three columns: lower, upper, rate; may be sheet-qualified",
+            ),
+            VbaArg(
+                "result_column",
+                "结果列",
+                "Result column",
+                default="C",
+                required=True,
+                zh_hint="填列字母，如 C；不能和数据列相同",
+                en_hint="A column letter such as C; it must differ from the value column",
+            ),
+            VbaArg(
+                "method",
+                "计算方式",
+                "Method",
+                kind="choice",
+                default="progressive",
+                choices=[
+                    ("progressive", "分段累进（每段各按本段费率）", "Progressive per band"),
+                    ("flat", "整笔按所在档费率", "Flat at the hit band's rate"),
+                ],
+                zh_hint="累进税率选第一项；达到某档全额按该费率选第二项",
+                en_hint="Progressive tax uses the first; full-amount commission uses the second",
+            ),
+            VbaArg(
+                "decimals",
+                "保留小数位",
+                "Decimals",
+                default="2",
+                zh_hint="0–6，0 表示取整",
+                en_hint="0–6; 0 rounds to a whole number",
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        sheet = str(values.get("sheet", "")).strip()
+        if sheet and _bad_sheet_name(sheet):
+            errors.append("工作表名称不合法 / Invalid worksheet name")
+        value_column = str(values.get("value_column", "")).strip()
+        result_column = str(values.get("result_column", "")).strip()
+        if _column_error(value_column):
+            errors.append("数值列请填列字母，如 B / Use a column letter such as B")
+        if _column_error(result_column):
+            errors.append("结果列请填列字母，如 C / Use a column letter such as C")
+        if (
+            not _column_error(value_column)
+            and not _column_error(result_column)
+            and value_column.strip().upper() == result_column.strip().upper()
+        ):
+            errors.append(
+                "结果列不能和数值列相同 / The result column must differ from the value column"
+            )
+        raw_header = str(values.get("header_rows", "1")).strip() or "1"
+        if not raw_header.isdigit() or not 0 <= int(raw_header) <= 10:
+            errors.append("表头行数请填 0–10 / Header rows must be 0-10")
+        address = str(values.get("tier_range", "")).strip()
+        if ":" not in address or not re.fullmatch(
+            r"(?:[^!]+!)?\$?[A-Za-z]{1,3}\$?\d+:\$?[A-Za-z]{1,3}\$?\d+", address
+        ):
+            errors.append(
+                "档位表请写成 A1:C6 这样的区域（三列）/ Tier table must be a range such as A1:C6"
+            )
+        if str(values.get("method", "progressive")).strip().lower() not in (
+            "progressive",
+            "flat",
+        ):
+            errors.append("计算方式不认识 / Unknown calculation method")
+        raw_decimals = str(values.get("decimals", "2")).strip() or "2"
+        if not raw_decimals.isdigit() or not 0 <= int(raw_decimals) <= 6:
+            errors.append("保留小数位请填 0–6 / Decimals must be 0-6")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        sheet = str(kwargs.get("sheet", "")).strip()
+        value_column = str(kwargs.get("value_column", "B")).strip().upper() or "B"
+        result_column = str(kwargs.get("result_column", "C")).strip().upper() or "C"
+        header = _header_rows(kwargs.get("header_rows", "1"))
+        address = str(kwargs.get("tier_range", "F2:H6")).strip() or "F2:H6"
+        method = str(kwargs.get("method", "progressive")).strip().lower()
+        if method not in ("progressive", "flat"):
+            method = "progressive"
+        raw_decimals = str(kwargs.get("decimals", "2")).strip() or "2"
+        decimals = int(raw_decimals) if raw_decimals.isdigit() and 0 <= int(raw_decimals) <= 6 else 2
+
+        body = f'''Public Sub Clara_TieredCalc()
+    Dim wb As Workbook
+    Dim ws As Worksheet
+    Dim tiers As Variant
+    Dim sheetKey As String
+    Dim valueCol As Long
+    Dim resultCol As Long
+    Dim headerRows As Long
+    Dim tierAddress As String
+    Dim methodName As String
+    Dim decimals As Long
+    Dim lastRow As Long
+    Dim tierRows As Long
+    Dim tierCount As Long
+    Dim lower() As Double
+    Dim upper() As Double
+    Dim rate() As Double
+    Dim i As Long
+    Dim j As Long
+    Dim value As Double
+    Dim total As Double
+    Dim part As Double
+    Dim bandTop As Double
+    Dim matched As Boolean
+    Dim rowsDone As Long
+    Dim message As String
+
+    sheetKey = {vba_literal(sheet)}
+    valueCol = {_column_number(value_column)}
+    resultCol = {_column_number(result_column)}
+    headerRows = {header}
+    tierAddress = {vba_literal(address)}
+    methodName = {vba_literal(method)}
+    decimals = {decimals}
+
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+    Application.StatusBar = "ClaraEasyExcel: tiered calculation..."
+
+    Set wb = ThisWorkbook
+    If Len(sheetKey) = 0 Then
+        Set ws = wb.ActiveSheet
+    Else
+        Set ws = wb.Worksheets(sheetKey)
+    End If
+
+    tiers = ws.Range(tierAddress).Value
+    If IsArray(tiers) Then
+        tierRows = UBound(tiers, 1)
+    Else
+        tierRows = 0
+    End If
+    If tierRows < 1 Then
+        Err.Raise vbObjectError + 750, "Clara_TieredCalc", "The tier table is empty"
+    End If
+    ReDim lower(1 To tierRows)
+    ReDim upper(1 To tierRows)
+    ReDim rate(1 To tierRows)
+    tierCount = 0
+    For i = 1 To tierRows
+        If IsNumeric(tiers(i, 1)) And IsNumeric(tiers(i, 3)) Then
+            If Len(Trim$(CStr(tiers(i, 1)))) > 0 Then
+                tierCount = tierCount + 1
+                lower(tierCount) = CDbl(tiers(i, 1))
+                If IsNumeric(tiers(i, 2)) And Len(Trim$(CStr(tiers(i, 2)))) > 0 Then
+                    upper(tierCount) = CDbl(tiers(i, 2))
+                Else
+                    upper(tierCount) = 1E+300
+                End If
+                rate(tierCount) = CDbl(tiers(i, 3))
+            End If
+        End If
+    Next i
+    If tierCount < 1 Then
+        Err.Raise vbObjectError + 751, "Clara_TieredCalc", _
+            "No usable tier row: the lower bound and the rate must be numbers"
+    End If
+    For j = 2 To tierCount
+        If lower(j) < lower(j - 1) Then
+            Err.Raise vbObjectError + 752, "Clara_TieredCalc", _
+                "Sort the tier table by the lower bound (small to large)"
+        End If
+    Next j
+
+    lastRow = ws.UsedRange.Row + ws.UsedRange.Rows.Count - 1
+    rowsDone = 0
+    For i = headerRows + 1 To lastRow
+        If IsNumeric(ws.Cells(i, valueCol).Value) And Not IsEmpty(ws.Cells(i, valueCol).Value) Then
+            value = CDbl(ws.Cells(i, valueCol).Value)
+            total = 0
+            matched = True
+            If methodName = "progressive" Then
+                For j = 1 To tierCount
+                    If value > lower(j) Then
+                        bandTop = upper(j)
+                        If value < bandTop Then bandTop = value
+                        part = bandTop - lower(j)
+                        If part > 0 Then total = total + part * rate(j)
+                    End If
+                Next j
+            Else
+                matched = False
+                For j = 1 To tierCount
+                    If value >= lower(j) And value <= upper(j) Then
+                        total = value * rate(j)
+                        matched = True
+                        Exit For
+                    End If
+                Next j
+            End If
+            If matched Then
+                ws.Cells(i, resultCol).Value = Application.WorksheetFunction.Round(total, decimals)
+                rowsDone = rowsDone + 1
+            End If
+        End If
+    Next i
+
+    message = CStr(rowsDone) & " row(s) calculated with " & CStr(tierCount) & " tier(s)"
+    Application.StatusBar = "ClaraEasyExcel: " & message
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    ws.Activate
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Err.Raise vbObjectError + 759, "Clara_TieredCalc", message
+End Sub'''
+
+        return module_code(
+            subtitle_zh="按档位表计算阶梯佣金、累进税率或运费",
+            subtitle_en="Run a tier table over a whole column",
+            procedure="Clara_TieredCalc",
+            body=body,
+        )

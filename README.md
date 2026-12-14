@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.21-blue)
+![Version](https://img.shields.io/badge/version-1.25.22-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -102,7 +102,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.21 — twenty-two macros)
+### VBA automation (v1.25.22 — twenty-three macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -125,6 +125,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Fill blank cells | Worksheet, range, method, constant | Fill down, fill up, or one constant; whole-column picks are clipped to the used range |
 | Clean text | Worksheet, range, space/break/invisible toggles | Text cells only; handles full-width and non-breaking spaces |
 | Split one column into several | Worksheet, column, header rows, split style (delimiter/fixed width/key=value), delimiter, widths, output, result sheet | Splits one column into new columns on the right, one row per part on a new sheet, or one column per key; leading-zero codes stay text |
+| Tiered calculation | Worksheet, value column, header rows, tier range, result column, method (progressive/flat), decimals | Runs a 下限/上限/费率 tier table over a column for commission, progressive tax or freight; unsorted tiers are reported instead of mis-calculated |
 | Reconcile two sheets | A/B Excel files (drag them into the boxes), optional worksheet names, key columns, value columns, header rows, scope | Runs without an open workbook; opens both files and lists only-A, only-B, and value differences, optionally including matches; the result is saved beside the A file as 对账结果.xlsx and left open |
 | Subtotal by group | Source file, group columns, value column, function, header rows, result file name | Sum/average/count/min/max, one row per group, saved beside the source in the source's style |
 | Move columns into another table | A/B Excel files (drag them into the boxes), optional worksheet names, columns to move from A, target columns in B, header rows, format option, write target (a new 移动结果 file by default, or into B directly) | Runs without an open workbook; copies A's chosen columns row by row into B's target columns and leaves A read-only; keeps A's formatting or B's own; by default B is copied first and the data goes into a 移动结果 file beside it, leaving B untouched, or B itself is written (saved when it was closed); the result (B or the new file) opens, saved, and is brought to the front for a preview; settings can be imported and exported |
@@ -275,7 +276,15 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.21 (2026-12-14)
+### Latest — v1.25.22 (2026-12-14)
+
+- **New macro "Tiered calculation"**: applies a 下限 / 上限 / 费率 tier table to a whole column; a blank upper bound means no limit.
+- Two methods: **progressive** (each band's rate applies only to the amount inside that band — progressive tax, tiered power bills) and **flat** (the whole amount takes the rate of the band it falls into — tiered commission).
+- The tier table may live on any sheet (sheet-qualified ranges such as `档位!A2:C6` work); header rows are skipped automatically; tiers that are out of order raise a clear message instead of a wrong result.
+- Results go to the chosen result column, leaving the data column untouched; blanks and non-numbers are skipped; flat mode leaves the cell blank when no band matches; rounding uses 0–6 decimals.
+- Verified in real Excel: progressive 50000→11000, 5000→500, 20000→3000; flat 50000→15000, 20000→4000, non-numeric rows stay empty. Ruff and 257 tests pass.
+
+### v1.25.21 (2026-12-14)
 
 - **New macro "Split one column into several columns or rows"**: splits one column by a delimiter (`/`, `;`…), by fixed widths (`3,4,2`), or by key=value pairs (`颜色:红;尺寸:L`).
 - Three outputs: **new columns on the right** (headers become `列名_1`, `_2`…), **one row per part on a new sheet** (other columns follow the row), or **one column per key** (every key seen becomes a column).
