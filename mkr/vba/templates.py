@@ -6017,6 +6017,7 @@ class MoveColumnsToSheet(VbaTemplate):
         "列可以写多个，如 B,D 或 B:D；A 表列数和 B 表列数要一样多。",
         "B 表没在 Excel 中打开时会自动保存；已打开时只改当前内容，是否保存由你决定。",
         "「写入文件」选「创造新文件」时，会先复制一份 B 表再写入 B 表所在文件夹的「移动结果」，B 文件保持原样。",
+        "运行结束后结果会留在 Excel 里供你查看：直接写入时是 B 表，新建文件时是「移动结果」。",
         "调好一次后点「导出配置文件」，下次点「导入配置文件」就把路径和列号填回来。",
     ]
     en_tips = [
@@ -6027,11 +6028,13 @@ class MoveColumnsToSheet(VbaTemplate):
         "B is saved automatically when it was closed; an open B only changes in memory.",
         "With “create a new file”, B is copied first and the data goes into a 移动结果 file "
         "beside B, so B itself stays as it was.",
+        "The result stays open in Excel after the run: B when writing directly, the new "
+        "移动结果 file when creating one.",
         "Export the settings once, then import the file next time to restore every field.",
     ]
 
     needs_workbook = False
-    preview_after_run = False
+    preview_after_run = True  # the result workbook is left open to be checked
     supports_config = True
     form_columns = [
         ["file_a", "sheet_a", "columns_a", "header_rows_a"],
@@ -6337,9 +6340,18 @@ class MoveColumnsToSheet(VbaTemplate):
 
     If openedB Then
         dstWb.Save
-        dstWb.Close SaveChanges:=False
+        ' The result stays open in Excel so the user can check it right away.
     End If
     If openedA Then srcWb.Close SaveChanges:=False
+
+    ' Bring the result to the front: table B when writing directly, the new
+    ' 移动结果 file when one was created. It is left open for previewing.
+    On Error Resume Next
+    dstWb.Activate
+    If dstWb.Windows.Count > 0 Then
+        dstWb.Windows(1).Visible = True
+    End If
+    On Error GoTo Failed
 
     message = CStr(moved) & " row(s) x " & CStr(UBound(srcCols) - LBound(srcCols) + 1) & " column(s) moved"
     If writeNew Then

@@ -767,8 +767,9 @@ def test_move_columns_lists_columns_and_keeps_the_chosen_format(tmp_path):
     assert "ThisWorkbook" not in code
     assert "ReadOnly:=True" in code
     assert "dstWb.Save" in code
+    assert "dstWb.Activate" in code
     assert template.needs_workbook is False
-    assert template.preview_after_run is False
+    assert template.preview_after_run is True
     assert template.supports_config is True
 
     keep_b = template.build(
