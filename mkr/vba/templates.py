@@ -4853,6 +4853,8 @@ class SheetManager(VbaTemplate):
     popularity = 720
     zh_title = "工作表整理：排序、隐藏与删除"
     en_title = "Tidy worksheets: sort, hide, or delete"
+    needs_workbook = False  # works on the file picked in the form
+    preview_after_run = False  # the tidied file is saved; no Excel preview
     zh_desc = (
         "按名称把所有工作表升序或降序排序；也可以按名字前缀批量隐藏、恢复显示或删除工作表，"
         "并始终保留至少一个可见工作表。"
@@ -4862,11 +4864,16 @@ class SheetManager(VbaTemplate):
         "and deletes sheets by a name prefix while always keeping one visible worksheet."
     )
     zh_tips = [
+        "文件框默认填入正在打开的工作簿，也支持把 Excel 文件拖进框里。",
+        "文件没在 Excel 中打开时，整理完会自动保存；已在 Excel 中打开时只改动当前内容，是否保存由你决定。",
         "排序会移动工作表位置，依赖表顺序的公式或外部引用请先备份。",
         "隐藏和删除按名称前缀匹配；删除动作无法撤销，建议先另存副本。",
         "为免 Excel 报错，始终至少保留一个可见工作表。",
     ]
     en_tips = [
+        "The file box defaults to the open workbook; dragging a file in works too.",
+        "If the file was not open, it is saved automatically; if it was open, only the "
+        "in-memory copy changes and you decide whether to save.",
         "Sorting moves sheets; back up first if formulas depend on sheet order.",
         "Hide and delete match by name prefix; deletion cannot be undone.",
         "At least one visible worksheet is always kept so Excel stays valid.",
@@ -4880,6 +4887,16 @@ class SheetManager(VbaTemplate):
 
     def args(self) -> list[VbaArg]:
         return [
+            VbaArg(
+                "source",
+                "Excel 文件",
+                "Excel file",
+                zh_hint="默认填入最前端打开的工作簿；也可以把文件拖到这个框里",
+                en_hint="Defaults to the frontmost open workbook; drag a file in too",
+                required=True,
+                role="excel_file",
+                autofill_source=True,
+            ),
             VbaArg(
                 "action",
                 "操作",
@@ -4905,6 +4922,18 @@ class SheetManager(VbaTemplate):
 
     def validate(self, values: dict[str, str]) -> list[str]:
         errors: list[str] = []
+        source = str(values.get("source", "")).strip()
+        if not source:
+            errors.append(
+                "请选择要整理的 Excel 文件（可直接拖入）/ Choose the Excel file to tidy"
+            )
+        elif not Path(source).is_file():
+            errors.append("找不到这个 Excel 文件 / This Excel file does not exist")
+        elif Path(source).suffix.lower() not in (".xlsx", ".xlsm", ".xlsb", ".xls"):
+            errors.append(
+                "文件必须是 .xlsx / .xlsm / .xlsb / .xls / "
+                "The file must be an .xlsx, .xlsm, .xlsb or .xls workbook"
+            )
         action = str(values.get("action", "sort_asc")).strip().lower()
         if action not in (
             "sort_asc",
@@ -4923,6 +4952,7 @@ class SheetManager(VbaTemplate):
         return errors
 
     def build(self, **kwargs) -> str:
+        source = str(kwargs.get("source", "")).strip()
         action = str(kwargs.get("action", "sort_asc")).strip().lower()
         if action not in (
             "sort_asc",
@@ -4943,11 +4973,14 @@ class SheetManager(VbaTemplate):
             zh_action, en_action = self._ACTION_LABELS[action]
         body = rf'''Public Sub Clara_SheetManager()
     Dim wb As Workbook
+    Dim srcWb As Workbook
     Dim ws As Worksheet
     Dim firstWs As Worksheet
     Dim secondWs As Worksheet
     Dim actionName As String
     Dim prefixText As String
+    Dim sourcePath As String
+    Dim openedHere As Boolean
     Dim i As Long
     Dim j As Long
     Dim total As Long
@@ -4957,17 +4990,32 @@ class SheetManager(VbaTemplate):
 
     actionName = {vba_literal(action)}
     prefixText = {vba_literal(prefix)}
+    sourcePath = {vba_literal(source)}
 
     On Error GoTo Failed
-    Set wb = ThisWorkbook
     Application.ScreenUpdating = False
     Application.DisplayAlerts = False
     Application.EnableEvents = False
     Application.StatusBar = "ClaraEasyExcel: tidying worksheets..."
 
+    If Len(sourcePath) = 0 Then
+        Err.Raise vbObjectError + 670, "Clara_SheetManager", "Please choose the Excel file to tidy"
+    End If
+    Set srcWb = Clara_SheetFindOpen(sourcePath)
+    openedHere = srcWb Is Nothing
+    If openedHere Then
+        On Error Resume Next
+        Set srcWb = Workbooks.Open(FileName:=sourcePath, UpdateLinks:=0)
+        On Error GoTo Failed
+    End If
+    If srcWb Is Nothing Then
+        Err.Raise vbObjectError + 671, "Clara_SheetManager", "Cannot open " & sourcePath
+    End If
+    Set wb = srcWb
+
     total = wb.Worksheets.Count
     If total = 0 Then
-        Err.Raise vbObjectError + 670, "Clara_SheetManager", "The workbook has no worksheets"
+        Err.Raise vbObjectError + 672, "Clara_SheetManager", "The workbook has no worksheets"
     End If
     visibleCount = Clara_SheetVisibleCount(wb)
 
@@ -4986,7 +5034,7 @@ class SheetManager(VbaTemplate):
         End If
     ElseIf actionName = "hide_prefix" Then
         If Len(prefixText) = 0 Then
-            Err.Raise vbObjectError + 671, "Clara_SheetManager", "Please provide a sheet name prefix"
+            Err.Raise vbObjectError + 673, "Clara_SheetManager", "Please provide a sheet name prefix"
         End If
         For i = total To 1 Step -1
             Set ws = wb.Worksheets(i)
@@ -5010,7 +5058,7 @@ class SheetManager(VbaTemplate):
         Next i
     ElseIf actionName = "delete_prefix" Then
         If Len(prefixText) = 0 Then
-            Err.Raise vbObjectError + 672, "Clara_SheetManager", "Please provide a sheet name prefix"
+            Err.Raise vbObjectError + 674, "Clara_SheetManager", "Please provide a sheet name prefix"
         End If
         For i = total To 1 Step -1
             Set ws = wb.Worksheets(i)
@@ -5030,11 +5078,17 @@ class SheetManager(VbaTemplate):
             End If
         Next i
     Else
-        Err.Raise vbObjectError + 673, "Clara_SheetManager", "Unknown action: " & actionName
+        Err.Raise vbObjectError + 675, "Clara_SheetManager", "Unknown action: " & actionName
     End If
 
     message = "ClaraEasyExcel: " & CStr(changed) & " worksheet change(s)"
     Application.StatusBar = message
+    ' A workbook opened just for this run is saved and closed so the tidy-up
+    ' sticks; a workbook that was already open keeps its unsaved state.
+    If openedHere Then
+        srcWb.Save
+        srcWb.Close SaveChanges:=False
+    End If
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
@@ -5042,12 +5096,27 @@ class SheetManager(VbaTemplate):
 
 Failed:
     message = Err.Description
+    On Error Resume Next
+    If openedHere And Not srcWb Is Nothing Then srcWb.Close SaveChanges:=False
+    On Error GoTo 0
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
-    On Error GoTo 0
     Err.Raise vbObjectError + 679, "Clara_SheetManager", message
 End Sub
+
+Private Function Clara_SheetFindOpen(ByVal fullName As String) As Workbook
+    ' A file already open in Excel is used as-is and left open afterwards.
+    Dim openWb As Workbook
+    On Error Resume Next
+    For Each openWb In Application.Workbooks
+        If StrComp(openWb.FullName, fullName, vbTextCompare) = 0 Then
+            Set Clara_SheetFindOpen = openWb
+            Exit For
+        End If
+    Next openWb
+    On Error GoTo 0
+End Function
 
 Private Function Clara_SheetOutOfOrder(ByVal aName As String, ByVal bName As String, ByVal mode As String) As Boolean
     Dim diff As Long

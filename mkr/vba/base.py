@@ -27,7 +27,11 @@ class VbaArg:
     required: bool = False
     # Optional semantic role so the GUI can prefill a field from the live
     # Excel state.  "source_file" → the frontmost open workbook's full path.
+    # "excel_file" → the path box accepts a file dragged from Explorer.
     role: str = ""
+    # For role="excel_file": also prefill from the frontmost open workbook,
+    # like role="source_file" does.
+    autofill_source: bool = False
 
 
 @dataclass

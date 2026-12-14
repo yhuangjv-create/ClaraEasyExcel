@@ -356,6 +356,8 @@ def _dropped_excel_path(mime: QMimeData) -> str:
 class _ExcelFileLineEdit(QLineEdit):
     """Path box that accepts an Excel file dragged in from Explorer."""
 
+    fileDropped = Signal()
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setAcceptDrops(True)
@@ -383,6 +385,7 @@ class _ExcelFileLineEdit(QLineEdit):
         self.setText(text)
         self.setCursorPosition(len(text))
         self.setFocus()
+        self.fileDropped.emit()
         event.acceptProposedAction()
 
 
@@ -780,11 +783,16 @@ class VbaSetupScreen(QWidget):
                     # A pristine default (e.g. column "A") may still be replaced
                     # by a live Excel selection; user-typed text may not.
                     self._auto_values[arg.key] = widget.text()
-                if arg.role == "source_file":
+                if arg.role == "source_file" or arg.autofill_source:
                     # Track manual edits so the live frontmost workbook never
                     # clobbers a path the user typed (or cleared).
                     widget.textEdited.connect(
                         lambda _t, k=arg.key: self._source_user_edited.add(k)
+                    )
+                if arg.autofill_source and isinstance(widget, _ExcelFileLineEdit):
+                    # A dropped path is a user choice as well: keep it.
+                    widget.fileDropped.connect(
+                        lambda k=arg.key: self._source_user_edited.add(k)
                     )
             layout.addWidget(widget)
             self._fields[arg.key] = widget
@@ -1080,7 +1088,11 @@ class VbaSetupScreen(QWidget):
     def _source_file_keys(self) -> list[str]:
         if self.template is None:
             return []
-        return [arg.key for arg in self.template.args() if arg.role == "source_file"]
+        return [
+            arg.key
+            for arg in self.template.args()
+            if arg.role == "source_file" or arg.autofill_source
+        ]
 
     def _frontmost_workbook_full_name(self) -> str:
         bridge = self._bridge()

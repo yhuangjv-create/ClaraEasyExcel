@@ -312,6 +312,26 @@ def test_split_runs_without_any_open_workbook(app, monkeypatch):
     win.close()
 
 
+def test_sheet_manager_file_box_prefills_and_accepts_drops(app):
+    """工作表整理 has a file box: prefilled from Excel, and droppable."""
+    win = _new_window(app)
+    win.bridge.workbook_full_name = lambda: r"C:\data\待整理.xlsx"
+    win._open_vba("SheetManager")
+    app.processEvents()
+
+    field = win.vba_setup._fields["source"]
+    assert field.acceptDrops()
+    assert field.text() == r"C:\data\待整理.xlsx"
+
+    # A dropped path wins over the frontmost workbook from then on.
+    field.setText(r"C:\data\拖入的.xlsx")
+    field.fileDropped.emit()
+    win.bridge.workbook_full_name = lambda: r"C:\data\另一个.xlsx"
+    win.vba_setup._refresh_source_file_defaults()
+    assert field.text() == r"C:\data\拖入的.xlsx"
+    win.close()
+
+
 def test_source_file_field_prefills_the_frontmost_workbook(app):
     """When Excel is open, the 源 Excel 文件 box auto-fills its frontmost file."""
     win = _new_window(app)

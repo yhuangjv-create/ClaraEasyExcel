@@ -605,13 +605,16 @@ def test_folder_pipeline_combines_steps_and_saves_copies(tmp_path):
     assert template.validate({"folder": str(tmp_path), "report_sheet": "报告[1]"})
 
 
-def test_sheet_manager_sorts_and_keeps_a_visible_sheet():
+def test_sheet_manager_sorts_and_keeps_a_visible_sheet(tmp_path):
     template = get_template("SheetManager")
-    asc = template.build(action="sort_asc", prefix="")
-    desc = template.build(action="sort_desc", prefix="")
-    hide = template.build(action="hide_prefix", prefix="临时")
-    delete = template.build(action="delete_prefix", prefix="临时")
-    show = template.build(action="show_all", prefix="")
+    source = tmp_path / "整理.xlsx"
+    source.write_bytes(b"stub")
+    src = str(source)
+    asc = template.build(source=src, action="sort_asc", prefix="")
+    desc = template.build(source=src, action="sort_desc", prefix="")
+    hide = template.build(source=src, action="hide_prefix", prefix="临时")
+    delete = template.build(source=src, action="delete_prefix", prefix="临时")
+    show = template.build(source=src, action="show_all", prefix="")
     assert 'actionName = "sort_asc"' in asc
     assert "Clara_SheetOutOfOrder" in asc
     assert "secondWs.Move Before:=firstWs" in asc
@@ -621,11 +624,23 @@ def test_sheet_manager_sorts_and_keeps_a_visible_sheet():
     assert "ws.Visible = xlSheetHidden" in hide
     assert "ws.Delete" in delete
     assert "ws.Visible = xlSheetVisible" in show
-    assert template.validate({"action": "sort_asc", "prefix": ""}) == []
-    assert template.validate({"action": "hide_prefix", "prefix": "临时"}) == []
-    assert template.validate({"action": "hide_prefix", "prefix": ""})
-    assert template.validate({"action": "delete_prefix", "prefix": ""})
-    assert template.validate({"action": "explode", "prefix": ""})
+    # Works on the file chosen in the form instead of the open workbook.
+    assert template.needs_workbook is False
+    assert template.preview_after_run is False
+    assert "ThisWorkbook" not in asc
+    assert "Workbooks.Open" in asc
+    assert "Clara_SheetFindOpen" in asc
+    assert "srcWb.Save" in asc
+    assert f'sourcePath = "{src}"' in asc
+    assert template.validate({"source": src, "action": "sort_asc", "prefix": ""}) == []
+    assert template.validate({"source": src, "action": "hide_prefix", "prefix": "临时"}) == []
+    assert template.validate({"source": "", "action": "sort_asc", "prefix": ""})
+    assert template.validate(
+        {"source": str(tmp_path / "missing.xlsx"), "action": "sort_asc", "prefix": ""}
+    )
+    assert template.validate({"source": src, "action": "hide_prefix", "prefix": ""})
+    assert template.validate({"source": src, "action": "delete_prefix", "prefix": ""})
+    assert template.validate({"source": src, "action": "explode", "prefix": ""})
 
 
 def test_fix_text_numbers_skips_leading_zero_codes():

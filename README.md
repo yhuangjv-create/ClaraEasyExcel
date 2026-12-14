@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.14-blue)
+![Version](https://img.shields.io/badge/version-1.25.15-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -128,7 +128,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Subtotal by group | Source file, group columns, value column, function, header rows, result file name | Sum/average/count/min/max, one row per group, saved beside the source in the source's style |
 | Batch-convert file formats | Source folder, source type, target format, output folder | Runs without an open workbook; saves xls/xlsx/xlsm as xlsx, xlsm, xls, or csv into a separate folder; duplicates get `_2`, `_3`; no Excel preview afterwards |
 | Folder pipeline | Folder, output folder, four step toggles, report name | Runs without an open workbook; deletes blank rows, cleans text, drops blank sheets, recalculates, saves copies, and writes the report as its own `.xlsx` file |
-| Tidy worksheets | Action (sort/hide/show/delete), name prefix | Sorts sheets by name or hides/deletes them by prefix; always keeps one visible sheet |
+| Tidy worksheets | Excel file (defaults to the open workbook, drop-friendly), action (sort/hide/show/delete), name prefix | Sorts sheets by name or hides/deletes them by prefix; always keeps one visible sheet; saves automatically when the file was closed |
 | Fix text numbers & dates | Worksheet, range | Converts numeric/date text to real values; leading-zero codes are skipped |
 | Delete/insert rows by condition | Worksheet, column, comparison, value, header rows, action, count | Deletes matching rows or inserts blank rows above them |
 | Worksheet index | Index sheet name | One clickable hyperlink per visible sheet; rebuilds without duplicates |
@@ -273,7 +273,14 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.14 (2026-12-14)
+### Latest — v1.25.15 (2026-12-14)
+
+- **"Tidy worksheets" now has a file box**: it defaults to the frontmost open workbook, accepts a file dragged in (a dropped path sticks even as the frontmost workbook changes), and still takes a typed path.
+- The run no longer depends on the open workbook: a closed file is opened, tidied, saved, and closed (no Excel window left behind); a file already open is only changed in memory and you decide whether to save.
+- A missing, non-Excel, or empty path is reported before any code is generated.
+- Verified against real Excel: closed file sorted to A/B/C on disk, prefix hide/delete work, Excel closes automatically; an open file changes only in memory and the file on disk is untouched. Ruff and 253 tests pass.
+
+### v1.25.14 (2026-12-14)
 
 - **"Subtotal by one or more columns" now keeps the source styling.** Font, size, bold/italic, font color, fill, alignment, wrap, number format, and borders are copied from the corresponding source cells; column widths and the header row height match the source too.
 - Header cells take the look of the source header row; each group row takes the look of the row where that group first appeared, and the total cell keeps the value column's format (`#,##0.00`, right alignment, font color).
