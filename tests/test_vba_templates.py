@@ -526,6 +526,15 @@ def test_batch_convert_builds_pattern_and_file_format(tmp_path):
     # There is nothing to preview afterwards: do not leave Excel open.
     assert template.preview_after_run is False
     assert "ThisWorkbook" not in code
+    # .xlsm is available as a target: format 52 keeps macros enabled.
+    xlsm = template.build(
+        folder=str(tmp_path), source_type="all", target_format="xlsm", output_folder=""
+    )
+    assert 'targetFormat = "xlsm"' in xlsm
+    assert "fileFormat = 52" in xlsm
+    assert template.validate(
+        {"folder": str(tmp_path), "source_type": "all", "target_format": "xlsm", "output_folder": ""}
+    ) == []
     assert template.validate(
         {"folder": str(tmp_path), "source_type": "all", "target_format": "xlsx", "output_folder": ""}
     ) == []

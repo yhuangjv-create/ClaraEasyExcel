@@ -4165,6 +4165,7 @@ class BatchConvertFormat(VbaTemplate):
                 default="xlsx",
                 choices=[
                     ("xlsx", ".xlsx", ".xlsx"),
+                    ("xlsm", ".xlsm（启用宏）", ".xlsm (macro-enabled)"),
                     ("xls", ".xls", ".xls"),
                     ("csv", ".csv（仅活动表）", ".csv (active sheet only)"),
                 ],
@@ -4190,7 +4191,7 @@ class BatchConvertFormat(VbaTemplate):
             errors.append("输出路径含非法字符 / The output path contains invalid characters")
         if str(values.get("source_type", "all")).strip().lower() not in ("all", "xlsx", "xls", "xlsm"):
             errors.append("源文件类型不合法 / Invalid source type")
-        if str(values.get("target_format", "xlsx")).strip().lower() not in ("xlsx", "xls", "csv"):
+        if str(values.get("target_format", "xlsx")).strip().lower() not in ("xlsx", "xlsm", "xls", "csv"):
             errors.append("目标格式不合法 / Invalid target format")
         return errors
 
@@ -4200,7 +4201,7 @@ class BatchConvertFormat(VbaTemplate):
         if source_type not in ("all", "xlsx", "xls", "xlsm"):
             source_type = "all"
         target_format = str(kwargs.get("target_format", "xlsx")).strip().lower()
-        if target_format not in ("xlsx", "xls", "csv"):
+        if target_format not in ("xlsx", "xlsm", "xls", "csv"):
             target_format = "xlsx"
         output_folder = str(kwargs.get("output_folder", "")).strip()
         body = rf'''Public Sub Clara_BatchConvertFormat()
@@ -4256,6 +4257,9 @@ class BatchConvertFormat(VbaTemplate):
     If targetFormat = "xls" Then
         targetExt = "xls"
         fileFormat = 56
+    ElseIf targetFormat = "xlsm" Then
+        targetExt = "xlsm"
+        fileFormat = 52
     ElseIf targetFormat = "csv" Then
         targetExt = "csv"
         fileFormat = 6
