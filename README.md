@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.15-blue)
+![Version](https://img.shields.io/badge/version-1.25.16-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -126,6 +126,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Clean text | Worksheet, range, space/break/invisible toggles | Text cells only; handles full-width and non-breaking spaces |
 | Reconcile two sheets | A/B Excel files (drag them into the boxes), optional worksheet names, key columns, value columns, header rows, scope | Runs without an open workbook; opens both files and lists only-A, only-B, and value differences, optionally including matches; the result is saved beside the A file as 对账结果.xlsx and left open |
 | Subtotal by group | Source file, group columns, value column, function, header rows, result file name | Sum/average/count/min/max, one row per group, saved beside the source in the source's style |
+| Move columns into another table | A/B Excel files (drag them into the boxes), optional worksheet names, columns to move from A, target columns in B, header rows, format option | Runs without an open workbook; copies A's chosen columns row by row into B's target columns, leaves A read-only, and saves B when it was closed; keeps A's formatting or B's own; settings can be imported and exported |
 | Batch-convert file formats | Source folder, source type, target format, output folder | Runs without an open workbook; saves xls/xlsx/xlsm as xlsx, xlsm, xls, or csv into a separate folder; duplicates get `_2`, `_3`; no Excel preview afterwards |
 | Folder pipeline | Folder, output folder, four step toggles, report name | Runs without an open workbook; deletes blank rows, cleans text, drops blank sheets, recalculates, saves copies, and writes the report as its own `.xlsx` file |
 | Tidy worksheets | Excel file (defaults to the open workbook, drop-friendly), action (sort/hide/show/delete), name prefix | Sorts sheets by name or hides/deletes them by prefix; always keeps one visible sheet; saves automatically when the file was closed |
@@ -273,7 +274,16 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.15 (2026-12-14)
+### Latest — v1.25.16 (2026-12-14)
+
+- **New macro template "Move one or more columns into another table"**: table A is the source and table B the destination, laid out like "Reconcile two sheets" — A file, worksheet, columns to move, and header rows on the left; B file, worksheet, target columns, and header rows on the right.
+- Columns can be a single column (`A`), a list (`A,C`), or a range (`B:D`), with commas, semicolons, or spaces in either width. A and B must name the same number of columns; values are copied row by row and headers stay untouched.
+- "Move" is a copy: A is opened read-only and never changed; B is saved and closed when it was closed, and only changed in memory when you already have it open.
+- Formatting is either **Keep table A's formatting** (font, fill, alignment, number format, and borders are copied to B) or **Keep table B's formatting** (values only, B's own style stays).
+- The form now has **Import settings / Export settings**: the export is a small JSON file with the template name, version, and every field; importing refills paths, worksheets, columns, header rows, and the format option, and a damaged file warns instead of clearing the form.
+- Verified against real Excel: keeping A's formatting also copies its font, yellow fill, and `#,##0.00`; keeping B's formatting leaves B untouched; a B file already open in Excel changes only in memory with nothing written to disk and no stray Excel window. Ruff and 255 tests pass.
+
+### v1.25.15 (2026-12-14)
 
 - **"Tidy worksheets" now has a file box**: it defaults to the frontmost open workbook, accepts a file dragged in (a dropped path sticks even as the frontmost workbook changes), and still takes a typed path.
 - The run no longer depends on the open workbook: a closed file is opened, tidied, saved, and closed (no Excel window left behind); a file already open is only changed in memory and you decide whether to save.

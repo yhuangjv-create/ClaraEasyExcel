@@ -24,6 +24,22 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "zh": "Excel 已打开但暂时连不上，请先点一下 Excel 的单元格再重试",
         "en": "Excel is open but unreachable — click a cell in Excel and retry",
     },
+    "vba_config_import": {"zh": "导入配置文件", "en": "Import settings"},
+    "vba_config_export": {"zh": "导出配置文件", "en": "Export settings"},
+    "vba_config_import_title": {
+        "zh": "选择要导入的配置文件",
+        "en": "Choose a settings file",
+    },
+    "vba_config_export_title": {"zh": "保存配置文件", "en": "Save settings file"},
+    "vba_config_bad_file": {
+        "zh": "这个文件读不出来，或者不是本功能导出的配置，请换一个",
+        "en": "This file cannot be read or was not exported by this feature",
+    },
+    "vba_config_loaded": {
+        "zh": "已按配置文件填好各项",
+        "en": "Settings loaded from the file",
+    },
+    "vba_config_saved": {"zh": "配置文件已保存", "en": "Settings saved"},
 
     # ---------- Home screen ----------
     "home_prompt": {

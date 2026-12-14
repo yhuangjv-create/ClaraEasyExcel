@@ -66,6 +66,9 @@ class VbaTemplate:
     # Optional side-by-side form layout: each inner list is one column of arg
     # keys, top to bottom.  Args not listed are shown below at full width.
     form_columns: list[list[str]] = []
+    # True when the form shows "Import settings" / "Export settings" buttons
+    # that save and restore the field values as a small JSON file.
+    supports_config: bool = False
 
     @property
     def module_name(self) -> str:

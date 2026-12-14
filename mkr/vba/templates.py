@@ -37,6 +37,40 @@ def _column_error(value: str) -> str | None:
     return None
 
 
+def _column_number(letters: str) -> int:
+    value = 0
+    for char in letters.upper():
+        value = value * 26 + (ord(char) - 64)
+    return value
+
+
+def _column_numbers(text: str) -> list[int] | None:
+    """'B,D' or 'B:D' → [2, 4] / [2, 3, 4]; None when the text is invalid."""
+    parts = [part for part in re.split(r"[,，;；\s]+", text.strip()) if part]
+    if not parts:
+        return None
+    numbers: list[int] = []
+    for part in parts:
+        match = re.fullmatch(r"([A-Za-z]{1,3})(?:[-:]([A-Za-z]{1,3}))?", part)
+        if match is None:
+            return None
+        start = _column_number(match.group(1))
+        end = _column_number(match.group(2)) if match.group(2) else start
+        if start > end:
+            return None
+        numbers.extend(range(start, end + 1))
+    return numbers
+
+
+def _header_rows(value) -> int:
+    """Header row count as an int in 0..10; anything odd falls back to 1."""
+    try:
+        number = int(str(value).strip() or "1")
+    except ValueError:
+        return 1
+    return number if 0 <= number <= 10 else 1
+
+
 def _yes(values: dict[str, str], key: str, default: str = "yes") -> bool:
     return str(values.get(key, default)).strip().lower() == "yes"
 
@@ -5956,5 +5990,364 @@ End Sub'''
             subtitle_zh=zh_subtitle,
             subtitle_en=en_subtitle,
             procedure="Clara_PaySlips",
+            body=body,
+        )
+
+
+@register("MoveColumnsToSheet")
+class MoveColumnsToSheet(VbaTemplate):
+    name = "MoveColumnsToSheet"
+    level = "intermediate"
+    popularity = 610
+    zh_title = "一列或多列数据移动到新表"
+    en_title = "Move one or more columns into another table"
+    zh_desc = (
+        "把 A 表（源表）的一列或多列数据，按行顺序写入 B 表（新表）指定的列。"
+        "可沿用 A 表的格式，也可保留 B 表自己的格式；设置能导出成配置文件，下次导入即可复用。"
+    )
+    en_desc = (
+        "Copies one or more columns from table A row by row into the columns you pick in "
+        "table B. Keep A's formatting or B's own; settings can be exported to a file and "
+        "imported again later."
+    )
+    zh_tips = [
+        "把 Excel 文件从资源管理器拖到文件框里即可填入路径。",
+        "只搬运数据，不复制 A 表表头，也不改动 A 表本身。",
+        "A 表表头下面的第 1 行数据写到 B 表表头下面的第 1 行，依次对齐。",
+        "列可以写多个，如 B,D 或 B:D；A 表列数和 B 表列数要一样多。",
+        "B 表没在 Excel 中打开时会自动保存；已打开时只改当前内容，是否保存由你决定。",
+        "调好一次后点「导出配置文件」，下次点「导入配置文件」就把路径和列号填回来。",
+    ]
+    en_tips = [
+        "Drag a file from Explorer into a file box to fill in its path.",
+        "Only data is copied: A's header row is not repeated and A itself is untouched.",
+        "Row 1 below A's header goes to row 1 below B's header, and so on.",
+        "Multiple columns are fine, e.g. B,D or B:D; A and B must list the same count.",
+        "B is saved automatically when it was closed; an open B only changes in memory.",
+        "Export the settings once, then import the file next time to restore every field.",
+    ]
+
+    needs_workbook = False
+    preview_after_run = False
+    supports_config = True
+    form_columns = [
+        ["file_a", "sheet_a", "columns_a", "header_rows_a"],
+        ["file_b", "sheet_b", "columns_b", "header_rows_b"],
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "file_a",
+                "A 表文件",
+                "A file",
+                required=True,
+                zh_hint="把 Excel 文件拖到这个框里，会自动填入路径",
+                en_hint="Drag an Excel file into this box to fill in its path",
+                role="excel_file",
+            ),
+            VbaArg(
+                "sheet_a",
+                "A 表工作表名",
+                "A worksheet",
+                zh_hint="留空表示用该文件当前显示的工作表",
+                en_hint="Leave blank to use the sheet the file currently shows",
+            ),
+            VbaArg(
+                "columns_a",
+                "A 表需要移动的列",
+                "A columns to move",
+                default="A",
+                required=True,
+                zh_hint="填列字母，如 B 或 B,D 或 B:D",
+                en_hint="Column letters such as B, B,D or B:D",
+            ),
+            VbaArg(
+                "header_rows_a",
+                "A 表表头行数",
+                "A header rows",
+                default="1",
+                zh_hint="表头占几行，填 0 表示没有表头",
+                en_hint="How many header rows; 0 means no header",
+            ),
+            VbaArg(
+                "file_b",
+                "B 表文件",
+                "B file",
+                required=True,
+                zh_hint="把 Excel 文件拖到这个框里，会自动填入路径",
+                en_hint="Drag an Excel file into this box to fill in its path",
+                role="excel_file",
+            ),
+            VbaArg(
+                "sheet_b",
+                "B 表工作表名",
+                "B worksheet",
+                zh_hint="留空表示用该文件当前显示的工作表",
+                en_hint="Leave blank to use the sheet the file currently shows",
+            ),
+            VbaArg(
+                "columns_b",
+                "移动到B表哪些列",
+                "B target columns",
+                default="A",
+                required=True,
+                zh_hint="填列字母，如 F 或 F,G；数量要和 A 表一致",
+                en_hint="Column letters such as F or F,G; same count as A",
+            ),
+            VbaArg(
+                "header_rows_b",
+                "B 表表头行数",
+                "B header rows",
+                default="1",
+                zh_hint="表头占几行，填 0 表示没有表头",
+                en_hint="How many header rows; 0 means no header",
+            ),
+            VbaArg(
+                "keep_format",
+                "格式选项",
+                "Formatting",
+                kind="choice",
+                default="keep_a",
+                choices=[
+                    ("keep_a", "保留源表A表格式", "Keep table A's formatting"),
+                    ("keep_b", "使用新表B表格式", "Keep table B's formatting"),
+                ],
+                zh_hint="保留 A 表格式会同时复制字体、填充、数字格式和边框",
+                en_hint="Keeping A's formatting copies font, fill, number format and borders",
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        paths = {
+            "file_a": str(values.get("file_a", "")).strip(),
+            "file_b": str(values.get("file_b", "")).strip(),
+        }
+        for key, label in (("file_a", "A"), ("file_b", "B")):
+            path = paths[key]
+            if not path:
+                errors.append(
+                    f"请选择 {label} 表文件（可直接拖入）/ "
+                    f"Choose the {label} table file (drag it in)"
+                )
+            elif not Path(path).is_file():
+                errors.append(
+                    f"找不到 {label} 表文件 / The {label} table file does not exist"
+                )
+            elif Path(path).suffix.lower() not in (".xlsx", ".xlsm", ".xlsb", ".xls"):
+                errors.append(
+                    f"{label} 表必须是 .xlsx / .xlsm / .xlsb / .xls / "
+                    f"The {label} file must be an .xlsx, .xlsm, .xlsb or .xls workbook"
+                )
+        if paths["file_a"] and paths["file_a"].lower() == paths["file_b"].lower():
+            errors.append("A 表和 B 表不能是同一个文件 / A and B must be different files")
+        cols_a = _column_numbers(str(values.get("columns_a", "")))
+        cols_b = _column_numbers(str(values.get("columns_b", "")))
+        if cols_a is None:
+            errors.append(
+                "A 表需要移动的列请填列字母，如 B,D 或 B:D / "
+                "A columns: use letters such as B,D or B:D"
+            )
+        if cols_b is None:
+            errors.append(
+                "移动到B表哪些列请填列字母，如 F,G / B target columns: use letters such as F,G"
+            )
+        if cols_a is not None and cols_b is not None and len(cols_a) != len(cols_b):
+            errors.append(
+                "A 表列数与 B 表列数必须一致 / A and B must list the same number of columns"
+            )
+        for key, label in (("header_rows_a", "A"), ("header_rows_b", "B")):
+            raw = str(values.get(key, "1")).strip() or "1"
+            if not raw.isdigit() or not 0 <= int(raw) <= 10:
+                errors.append(
+                    f"{label} 表表头行数请填 0–10 / {label} header rows must be 0-10"
+                )
+        if str(values.get("keep_format", "keep_a")).strip().lower() not in (
+            "keep_a",
+            "keep_b",
+        ):
+            errors.append("格式选项不认识 / Unknown formatting option")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        file_a = str(kwargs.get("file_a", "")).strip()
+        file_b = str(kwargs.get("file_b", "")).strip()
+        sheet_a = str(kwargs.get("sheet_a", "")).strip()
+        sheet_b = str(kwargs.get("sheet_b", "")).strip()
+        header_a = _header_rows(kwargs.get("header_rows_a", "1"))
+        header_b = _header_rows(kwargs.get("header_rows_b", "1"))
+        cols_a = _column_numbers(str(kwargs.get("columns_a", ""))) or [1]
+        cols_b = _column_numbers(str(kwargs.get("columns_b", ""))) or [1]
+        count = min(len(cols_a), len(cols_b))
+        array_a = "Array(" + ", ".join(str(number) for number in cols_a[:count]) + ")"
+        array_b = "Array(" + ", ".join(str(number) for number in cols_b[:count]) + ")"
+        keep_a = str(kwargs.get("keep_format", "keep_a")).strip().lower() != "keep_b"
+        keep_a_code = "True" if keep_a else "False"
+
+        body = f'''Public Sub Clara_MoveColumnsToSheet()
+    Dim srcWb As Workbook
+    Dim dstWb As Workbook
+    Dim src As Worksheet
+    Dim dst As Worksheet
+    Dim pathA As String
+    Dim pathB As String
+    Dim nameA As String
+    Dim nameB As String
+    Dim srcCols As Variant
+    Dim dstCols As Variant
+    Dim headerA As Long
+    Dim headerB As Long
+    Dim keepA As Boolean
+    Dim openedA As Boolean
+    Dim openedB As Boolean
+    Dim lastA As Long
+    Dim dstRow As Long
+    Dim moved As Long
+    Dim i As Long
+    Dim j As Long
+    Dim message As String
+
+    pathA = Replace({vba_literal(file_a)}, "/", Chr$(92))
+    pathB = Replace({vba_literal(file_b)}, "/", Chr$(92))
+    nameA = {vba_literal(sheet_a)}
+    nameB = {vba_literal(sheet_b)}
+    headerA = {header_a}
+    headerB = {header_b}
+    srcCols = {array_a}
+    dstCols = {array_b}
+    keepA = {keep_a_code}
+
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+    Application.StatusBar = "ClaraEasyExcel: moving columns..."
+
+    If Len(pathA) = 0 Or Len(pathB) = 0 Then
+        Err.Raise vbObjectError + 730, "Clara_MoveColumnsToSheet", "Please provide both Excel files"
+    End If
+    If StrComp(pathA, pathB, vbTextCompare) = 0 Then
+        Err.Raise vbObjectError + 731, "Clara_MoveColumnsToSheet", "A and B must be different files"
+    End If
+
+    ' A is only read; B is written and saved when this run had to open it.
+    Set srcWb = Clara_MoveFindOpen(pathA)
+    openedA = srcWb Is Nothing
+    If openedA Then
+        Set srcWb = Workbooks.Open(FileName:=pathA, ReadOnly:=True, UpdateLinks:=0)
+    End If
+    If srcWb Is Nothing Then
+        Err.Raise vbObjectError + 732, "Clara_MoveColumnsToSheet", "Cannot open " & pathA
+    End If
+    Set dstWb = Clara_MoveFindOpen(pathB)
+    openedB = dstWb Is Nothing
+    If openedB Then
+        Set dstWb = Workbooks.Open(FileName:=pathB, UpdateLinks:=0)
+    End If
+    If dstWb Is Nothing Then
+        Err.Raise vbObjectError + 733, "Clara_MoveColumnsToSheet", "Cannot open " & pathB
+    End If
+    Set src = Clara_MoveSheet(srcWb, nameA)
+    Set dst = Clara_MoveSheet(dstWb, nameB)
+    If src Is Nothing Then
+        Err.Raise vbObjectError + 734, "Clara_MoveColumnsToSheet", "Worksheet not found in " & pathA
+    End If
+    If dst Is Nothing Then
+        Err.Raise vbObjectError + 735, "Clara_MoveColumnsToSheet", "Worksheet not found in " & pathB
+    End If
+
+    lastA = src.UsedRange.Row + src.UsedRange.Rows.Count - 1
+    If lastA <= headerA Then
+        Err.Raise vbObjectError + 736, "Clara_MoveColumnsToSheet", _
+            "The A sheet has no data rows below its header"
+    End If
+
+    moved = 0
+    For i = headerA + 1 To lastA
+        dstRow = headerB + (i - headerA)
+        For j = LBound(srcCols) To UBound(srcCols)
+            dst.Cells(dstRow, dstCols(j)).Value = src.Cells(i, srcCols(j)).Value
+            If keepA Then
+                Call Clara_MoveStyle(src.Cells(i, srcCols(j)), dst.Cells(dstRow, dstCols(j)))
+            End If
+        Next j
+        moved = moved + 1
+    Next i
+
+    If openedB Then
+        dstWb.Save
+        dstWb.Close SaveChanges:=False
+    End If
+    If openedA Then srcWb.Close SaveChanges:=False
+
+    message = CStr(moved) & " row(s) x " & CStr(UBound(srcCols) - LBound(srcCols) + 1) & " column(s) moved"
+    Application.StatusBar = "ClaraEasyExcel: " & message
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    On Error Resume Next
+    If openedB And Not dstWb Is Nothing Then dstWb.Close SaveChanges:=False
+    If openedA And Not srcWb Is Nothing Then srcWb.Close SaveChanges:=False
+    On Error GoTo 0
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Err.Raise vbObjectError + 739, "Clara_MoveColumnsToSheet", message
+End Sub
+
+Private Function Clara_MoveFindOpen(ByVal fullName As String) As Workbook
+    ' A file already open in Excel is used as-is and left open afterwards.
+    Dim openWb As Workbook
+    On Error Resume Next
+    For Each openWb In Application.Workbooks
+        If StrComp(openWb.FullName, fullName, vbTextCompare) = 0 Then
+            Set Clara_MoveFindOpen = openWb
+            Exit For
+        End If
+    Next openWb
+    On Error GoTo 0
+End Function
+
+Private Function Clara_MoveSheet(ByVal book As Workbook, ByVal wanted As String) As Worksheet
+    On Error Resume Next
+    If Len(wanted) = 0 Then
+        Set Clara_MoveSheet = book.ActiveSheet
+    Else
+        Set Clara_MoveSheet = book.Worksheets(wanted)
+    End If
+    On Error GoTo 0
+End Function
+
+Private Sub Clara_MoveStyle(ByVal src As Range, ByVal dst As Range)
+    ' Copies the cell look from table A so the moved values keep their style.
+    On Error Resume Next
+    dst.Font.Name = src.Font.Name
+    dst.Font.Size = src.Font.Size
+    dst.Font.Bold = src.Font.Bold
+    dst.Font.Italic = src.Font.Italic
+    dst.Font.Underline = src.Font.Underline
+    dst.Font.Strikethrough = src.Font.Strikethrough
+    dst.Font.Color = src.Font.Color
+    dst.Interior.Pattern = src.Interior.Pattern
+    dst.Interior.Color = src.Interior.Color
+    dst.HorizontalAlignment = src.HorizontalAlignment
+    dst.VerticalAlignment = src.VerticalAlignment
+    dst.WrapText = src.WrapText
+    dst.IndentLevel = src.IndentLevel
+    dst.NumberFormat = src.NumberFormat
+    dst.Borders.LineStyle = src.Borders.LineStyle
+    dst.Borders.Color = src.Borders.Color
+    On Error GoTo 0
+End Sub'''
+
+        return module_code(
+            subtitle_zh="把 A 表选中的列按行写入 B 表",
+            subtitle_en="Copy the chosen A columns into the chosen B columns",
+            procedure="Clara_MoveColumnsToSheet",
             body=body,
         )

@@ -5,6 +5,7 @@ palette lives in mkr.gui, imported lazily to avoid a circular import.
 """
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -21,11 +22,13 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
+    QFileDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
     QLayout,
     QLineEdit,
+    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
@@ -36,6 +39,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from mkr import __version__
 from mkr.config import Config
 from mkr.i18n import tr
 from mkr.vba import get_template
@@ -631,6 +635,23 @@ class VbaSetupScreen(QWidget):
         self.hint.setWordWrap(True)
         v.addWidget(self.hint)
 
+        # Settings files: only shown for templates that support them.
+        self.config_row = QWidget()
+        config_layout = QHBoxLayout(self.config_row)
+        config_layout.setContentsMargins(0, 0, 0, 0)
+        config_layout.setSpacing(6)
+        self.btn_config_import = QPushButton()
+        self.btn_config_import.setStyleSheet(style.BTN_GHOST)
+        self.btn_config_import.clicked.connect(self._import_config)
+        self.btn_config_export = QPushButton()
+        self.btn_config_export.setStyleSheet(style.BTN_GHOST)
+        self.btn_config_export.clicked.connect(self._export_config)
+        config_layout.addWidget(self.btn_config_import)
+        config_layout.addWidget(self.btn_config_export)
+        config_layout.addStretch(1)
+        self.config_row.setVisible(False)
+        v.addWidget(self.config_row)
+
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -679,6 +700,9 @@ class VbaSetupScreen(QWidget):
         self.hint.setText(tr("vba_setup_hint", lang=lang))
         self.btn_cancel.setText(tr("vba_cancel", lang=lang))
         self.btn_generate.setText(tr("vba_generate", lang=lang))
+        self.btn_config_import.setText(tr("vba_config_import", lang=lang))
+        self.btn_config_export.setText(tr("vba_config_export", lang=lang))
+        self.config_row.setVisible(bool(self.template and self.template.supports_config))
         if self.template is None:
             self.title.setText("")
             self.desc.setText("")
@@ -876,6 +900,80 @@ class VbaSetupScreen(QWidget):
             else:
                 result[key] = widget.text()
         return result
+
+    # ---------- settings files ----------
+    def _import_config(self) -> None:
+        lang = Config.get().lang
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            tr("vba_config_import_title", lang=lang),
+            "",
+            "JSON (*.json)",
+        )
+        if not path:
+            return
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+            values = data.get("values", data) if isinstance(data, dict) else None
+            if not isinstance(values, dict):
+                raise ValueError(path)
+        except Exception:
+            QMessageBox.warning(
+                self,
+                tr("vba_config_import_title", lang=lang),
+                tr("vba_config_bad_file", lang=lang),
+            )
+            return
+        self._apply_config(values)
+        QMessageBox.information(
+            self,
+            tr("vba_config_import_title", lang=lang),
+            tr("vba_config_loaded", lang=lang),
+        )
+
+    def _apply_config(self, values: dict) -> None:
+        """Fill the form from a settings file; unknown keys are ignored."""
+        for arg in self.template.args():
+            if arg.key not in values or arg.key not in self._fields:
+                continue
+            widget = self._fields[arg.key]
+            raw = str(values[arg.key])
+            if isinstance(widget, _MultiCheckComboBox):
+                widget.set_checked([part for part in raw.split(",") if part])
+            elif isinstance(widget, QComboBox):
+                index = widget.findData(raw)
+                if index >= 0:
+                    widget.setCurrentIndex(index)
+            else:
+                widget.setText(raw)
+                if arg.role == "source_file" or arg.autofill_source:
+                    self._source_user_edited.add(arg.key)
+        self.error.setText("")
+
+    def _export_config(self) -> None:
+        lang = Config.get().lang
+        default = f"{self.template.name}.json"
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            tr("vba_config_export_title", lang=lang),
+            default,
+            "JSON (*.json)",
+        )
+        if not path:
+            return
+        payload = {
+            "template": self.template.name,
+            "version": __version__,
+            "values": self.values(),
+        }
+        Path(path).write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        QMessageBox.information(
+            self,
+            tr("vba_config_export_title", lang=lang),
+            tr("vba_config_saved", lang=lang),
+        )
 
     # ---------- Excel cell picker ----------
     def _bridge(self):

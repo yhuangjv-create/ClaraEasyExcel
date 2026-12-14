@@ -1,5 +1,6 @@
 """GUI flow for VBA mode: home cards → setup → preview → insert / run / undo."""
 
+import json
 import os
 from pathlib import Path
 
@@ -8,7 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from mkr.gui import SidecarWindow
 from mkr.vba import all_template_names
@@ -861,3 +862,64 @@ def test_reconcile_file_boxes_accept_dropped_excel_files(app, tmp_path):
     assert Path(box_a.text()) == file_a
     win.close()
 
+
+
+def test_move_columns_settings_round_trip(app, tmp_path, monkeypatch):
+    """Settings can be exported to a file and imported back into the form."""
+    win = _new_window(app)
+    win._open_vba("MoveColumnsToSheet")
+    app.processEvents()
+    setup = win.vba_setup
+    assert not setup.config_row.isHidden()
+    assert setup.btn_config_import.text() == "导入配置文件"
+
+    setup._fields["file_a"].setText(r"C:\数据\A表.xlsx")
+    setup._fields["columns_a"].setText("B:D")
+    setup._fields["file_b"].setText(r"C:\数据\B表.xlsx")
+    setup._fields["columns_b"].setText("F,G,H")
+    setup._fields["keep_format"].setCurrentIndex(1)
+
+    target = tmp_path / "移动设置.json"
+    monkeypatch.setattr(
+        QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(target), ""))
+    )
+    monkeypatch.setattr(
+        QMessageBox, "information", staticmethod(lambda *a, **k: None)
+    )
+    setup._export_config()
+    data = json.loads(target.read_text(encoding="utf-8"))
+    assert data["template"] == "MoveColumnsToSheet"
+    assert data["values"]["columns_a"] == "B:D"
+    assert data["values"]["columns_b"] == "F,G,H"
+    assert data["values"]["keep_format"] == "keep_b"
+
+    setup._fields["file_a"].setText("")
+    setup._fields["columns_a"].setText("")
+    setup._fields["keep_format"].setCurrentIndex(0)
+    monkeypatch.setattr(
+        QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(target), ""))
+    )
+    setup._import_config()
+    assert setup._fields["file_a"].text() == r"C:\数据\A表.xlsx"
+    assert setup._fields["columns_a"].text() == "B:D"
+    assert setup._fields["columns_b"].text() == "F,G,H"
+    assert setup._fields["keep_format"].currentData() == "keep_b"
+
+    bad = tmp_path / "坏文件.json"
+    bad.write_text("not json", encoding="utf-8")
+    warned = []
+    monkeypatch.setattr(
+        QMessageBox, "warning", staticmethod(lambda *a, **k: warned.append(a))
+    )
+    monkeypatch.setattr(
+        QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(bad), ""))
+    )
+    setup._import_config()
+    assert warned
+    assert setup._fields["columns_a"].text() == "B:D"
+
+    # Templates without settings support do not show the buttons.
+    win._open_vba("MergeSheets")
+    app.processEvents()
+    assert win.vba_setup.config_row.isHidden()
+    win.close()

@@ -15,6 +15,7 @@ EXPECTED_ORDER = [
     "CLEANTEXT",
     "MERGEFOLDERWORKBOOKS",
     "SPLITTOWORKBOOKS",
+    "MOVECOLUMNSTOSHEET",
     "RECONCILESHEETS",
     "SUBTOTALBYGROUP",
     "BATCHCONVERTFORMAT",
@@ -731,3 +732,70 @@ def test_pay_slips_repeats_header_and_copies_values_only():
     assert template.validate({"sheet": "工资表", "header_rows": "0", "target": "工资条"})
     assert template.validate({"sheet": "工资表", "header_rows": "1", "target": "工资表"})
     assert template.validate({"sheet": "", "header_rows": "1", "target": ""})
+
+
+def test_move_columns_lists_columns_and_keeps_the_chosen_format(tmp_path):
+    template = get_template("MoveColumnsToSheet")
+    file_a = tmp_path / "A 表.xlsx"
+    file_b = tmp_path / "B 表.xlsx"
+    file_a.write_bytes(b"stub")
+    file_b.write_bytes(b"stub")
+
+    code = template.build(
+        file_a=str(file_a),
+        sheet_a="数据",
+        columns_a="B:D",
+        header_rows_a="2",
+        file_b=str(file_b),
+        sheet_b="新表",
+        columns_b="F,G,H",
+        header_rows_b="0",
+        keep_format="keep_a",
+    )
+    assert "Clara_MoveColumnsToSheet" in code
+    assert "srcCols = Array(2, 3, 4)" in code
+    assert "dstCols = Array(6, 7, 8)" in code
+    assert "headerA = 2" in code
+    assert "headerB = 0" in code
+    assert "keepA = True" in code
+    assert "Clara_MoveStyle" in code
+    assert "Workbooks.Open" in code
+    assert "ThisWorkbook" not in code
+    assert "ReadOnly:=True" in code
+    assert "dstWb.Save" in code
+    assert template.needs_workbook is False
+    assert template.preview_after_run is False
+    assert template.supports_config is True
+
+    keep_b = template.build(
+        file_a=str(file_a),
+        sheet_a="",
+        columns_a="B,D",
+        header_rows_a="1",
+        file_b=str(file_b),
+        sheet_b="",
+        columns_b="F,H",
+        header_rows_b="1",
+        keep_format="keep_b",
+    )
+    assert "keepA = False" in keep_b
+    assert "srcCols = Array(2, 4)" in keep_b
+
+    good = {
+        "file_a": str(file_a),
+        "sheet_a": "数据",
+        "columns_a": "B:D",
+        "header_rows_a": "1",
+        "file_b": str(file_b),
+        "sheet_b": "新表",
+        "columns_b": "F,G,H",
+        "header_rows_b": "1",
+        "keep_format": "keep_a",
+    }
+    assert template.validate(good) == []
+    assert template.validate({**good, "file_a": ""})
+    assert template.validate({**good, "file_b": str(tmp_path / "missing.xlsx")})
+    assert template.validate({**good, "columns_b": "F,G"})
+    assert template.validate({**good, "columns_a": "B;?"})
+    assert template.validate({**good, "header_rows_a": "11"})
+    assert template.validate({**good, "file_b": str(file_a)})
