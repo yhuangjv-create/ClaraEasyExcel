@@ -768,6 +768,11 @@ def test_move_columns_lists_columns_and_keeps_the_chosen_format(tmp_path):
     assert "ReadOnly:=True" in code
     assert "dstWb.Save" in code
     assert "dstWb.Activate" in code
+    # The window is only raised after screen updating is back on, otherwise
+    # the preview never repaints.
+    assert code.index("Application.ScreenUpdating = True") < code.index("dstWb.Activate")
+    assert "AppActivate" in code
+    assert "Application.Visible = True" in code
     assert template.needs_workbook is False
     assert template.preview_after_run is True
     assert template.supports_config is True

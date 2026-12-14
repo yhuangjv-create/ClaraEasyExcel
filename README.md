@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.18-blue)
+![Version](https://img.shields.io/badge/version-1.25.19-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -126,7 +126,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Clean text | Worksheet, range, space/break/invisible toggles | Text cells only; handles full-width and non-breaking spaces |
 | Reconcile two sheets | A/B Excel files (drag them into the boxes), optional worksheet names, key columns, value columns, header rows, scope | Runs without an open workbook; opens both files and lists only-A, only-B, and value differences, optionally including matches; the result is saved beside the A file as 对账结果.xlsx and left open |
 | Subtotal by group | Source file, group columns, value column, function, header rows, result file name | Sum/average/count/min/max, one row per group, saved beside the source in the source's style |
-| Move columns into another table | A/B Excel files (drag them into the boxes), optional worksheet names, columns to move from A, target columns in B, header rows, format option, write target (into B directly / a new 移动结果 file) | Runs without an open workbook; copies A's chosen columns row by row into B's target columns and leaves A read-only; keeps A's formatting or B's own; writes into B (saved when it was closed) or copies B first and writes into a new 移动结果 file beside it, leaving B untouched; the result (B or the new file) opens and stays in front for a preview; settings can be imported and exported |
+| Move columns into another table | A/B Excel files (drag them into the boxes), optional worksheet names, columns to move from A, target columns in B, header rows, format option, write target (into B directly / a new 移动结果 file) | Runs without an open workbook; copies A's chosen columns row by row into B's target columns and leaves A read-only; keeps A's formatting or B's own; writes into B (saved when it was closed) or copies B first and writes into a new 移动结果 file beside it, leaving B untouched; the result (B or the new file) opens, saved, and is brought to the front for a preview; settings can be imported and exported |
 | Batch-convert file formats | Source folder, source type, target format, output folder | Runs without an open workbook; saves xls/xlsx/xlsm as xlsx, xlsm, xls, or csv into a separate folder; duplicates get `_2`, `_3`; no Excel preview afterwards |
 | Folder pipeline | Folder, output folder, four step toggles, report name | Runs without an open workbook; deletes blank rows, cleans text, drops blank sheets, recalculates, saves copies, and writes the report as its own `.xlsx` file |
 | Tidy worksheets | Excel file (defaults to the open workbook, drop-friendly), action (sort/hide/show/delete), name prefix | Sorts sheets by name or hides/deletes them by prefix; always keeps one visible sheet; saves automatically when the file was closed |
@@ -274,7 +274,14 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.18 (2026-12-14)
+### Latest — v1.25.19 (2026-12-14)
+
+- **Fixed the missing preview on the second run of "Move columns into another table"**: after the first preview, a minimized, backgrounded, or hidden Excel window meant the new file was opened where it could not be seen — no preview — while opening the file from Explorer asked for read-only editing.
+- A finished run now makes Excel visible, restores it from minimized, activates the result workbook's window and brings Excel to the front, all after screen updating is switched back on so the window really repaints. Direct writing previews B; creating a file previews 移动结果 (移动结果_2 on the second run).
+- The result window itself stays fully editable, not read-only; only opening the same file from Explorer while that preview is still open asks for read-only — close the preview first.
+- Verified against real Excel: two runs inside a hidden Excel instance — Excel becomes visible with 移动结果 in front after the first, and after hiding it again the second run still shows 移动结果_2 in front with correct data and a non-read-only workbook. Ruff and 255 tests pass.
+
+### v1.25.18 (2026-12-14)
 
 - **"Move columns into another table" now previews its result right after Run now**: the result workbook is saved and brought to the front — table B when writing directly, the new 移动结果 file when one is created.
 - The result is already saved, so closing the window does not ask to save again; table A is still opened read-only and closed right away, leaving no extra workbook behind.

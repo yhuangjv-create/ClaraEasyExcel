@@ -6018,6 +6018,7 @@ class MoveColumnsToSheet(VbaTemplate):
         "B 表没在 Excel 中打开时会自动保存；已打开时只改当前内容，是否保存由你决定。",
         "「写入文件」选「创造新文件」时，会先复制一份 B 表再写入 B 表所在文件夹的「移动结果」，B 文件保持原样。",
         "运行结束后结果会留在 Excel 里供你查看：直接写入时是 B 表，新建文件时是「移动结果」。",
+        "预览窗口还开着时，从文件夹直接打开同名文件会提示「只读／正在编辑」，先关掉预览窗口再打开即可。",
         "调好一次后点「导出配置文件」，下次点「导入配置文件」就把路径和列号填回来。",
     ]
     en_tips = [
@@ -6030,6 +6031,8 @@ class MoveColumnsToSheet(VbaTemplate):
         "beside B, so B itself stays as it was.",
         "The result stays open in Excel after the run: B when writing directly, the new "
         "移动结果 file when creating one.",
+        "While that preview is open, opening the same file from Explorer asks for "
+        "read-only — close the preview window first.",
         "Export the settings once, then import the file next time to restore every field.",
     ]
 
@@ -6344,15 +6347,6 @@ class MoveColumnsToSheet(VbaTemplate):
     End If
     If openedA Then srcWb.Close SaveChanges:=False
 
-    ' Bring the result to the front: table B when writing directly, the new
-    ' 移动结果 file when one was created. It is left open for previewing.
-    On Error Resume Next
-    dstWb.Activate
-    If dstWb.Windows.Count > 0 Then
-        dstWb.Windows(1).Visible = True
-    End If
-    On Error GoTo Failed
-
     message = CStr(moved) & " row(s) x " & CStr(UBound(srcCols) - LBound(srcCols) + 1) & " column(s) moved"
     If writeNew Then
         message = message & " -> " & outPath
@@ -6361,6 +6355,21 @@ class MoveColumnsToSheet(VbaTemplate):
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
+
+    ' Preview: table B when writing directly, the new 移动结果 file when one
+    ' was created. Screen updating must be back on first, otherwise the
+    ' window is activated without being redrawn and the run looks like
+    ' nothing happened.
+    On Error Resume Next
+    Application.Visible = True
+    If Application.WindowState = xlMinimized Then Application.WindowState = xlNormal
+    dstWb.Activate
+    If dstWb.Windows.Count > 0 Then
+        dstWb.Windows(1).Visible = True
+        dstWb.Windows(1).Activate
+    End If
+    AppActivate Application.Caption
+    On Error GoTo 0
     Exit Sub
 
 Failed:
