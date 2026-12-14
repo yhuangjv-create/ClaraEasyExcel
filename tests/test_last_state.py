@@ -9,7 +9,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QLabel
 
 from mkr.config import Config, _clean_feature_list
-from mkr.gui import CARD_KIND_ROLE, SidecarWindow
+from mkr.gui import CARD_KIND_ROLE, CARD_RECENT_ROLE, SidecarWindow
 from mkr.i18n import tr
 
 
@@ -142,6 +142,82 @@ def test_recent_section_lists_each_feature_once(app):
     lst = win.home.list_widget
     assert lst.item(2).text() == tr("home_all", lang=Config.get().lang)
     assert lst.item(3).data(CARD_KIND_ROLE) in ("formula", "vba")
+    win.close()
+
+
+def test_recent_menu_follows_the_file_recent_logic(app):
+    cfg = Config.get()
+    cfg.recent_features = [{"kind": "formula", "name": "VLOOKUP"}]
+    win = SidecarWindow(FakeBridge())
+    win.home.refresh_texts()
+
+    menu = win.home._recent_menu()
+    texts = [a.text() for a in menu.actions()]
+    assert texts == [
+        tr("recent_hide", lang=cfg.lang),
+        tr("recent_settings", lang=cfg.lang),
+        tr("recent_clear", lang=cfg.lang),
+    ]
+    hide, _settings, clear = menu.actions()
+    assert hide.isCheckable() and not hide.isChecked()
+    assert clear.isEnabled()
+
+    cfg.recent_features = []
+    assert not win.home._recent_menu().actions()[2].isEnabled()  # nothing to clear
+    win.close()
+
+
+def test_hide_recent_removes_its_block_and_remembers_the_choice(app):
+    cfg = Config.get()
+    cfg.recent_features = [{"kind": "formula", "name": "VLOOKUP"}]
+    win = SidecarWindow(FakeBridge())
+    win.home.refresh_texts()
+    assert win.home.list_widget.item(0).data(CARD_RECENT_ROLE)
+
+    win.home._set_recent_hidden(True)
+    assert cfg.recent_hidden is True
+    assert not win.home.list_widget.item(0).data(CARD_RECENT_ROLE)
+    assert win.home.recom_head.text() == tr("home_all", lang=cfg.lang)
+    # the list itself is kept, only the block is hidden
+    assert [e["name"] for e in cfg.recent_features] == ["VLOOKUP"]
+
+    win.home._set_recent_hidden(False)
+    assert win.home.list_widget.item(0).data(CARD_RECENT_ROLE)
+    win.close()
+
+
+def test_recent_limit_decides_how_many_entries_show(app):
+    cfg = Config.get()
+    cfg.recent_features = [
+        {"kind": "formula", "name": "SUM"},
+        {"kind": "formula", "name": "VLOOKUP"},
+        {"kind": "vba", "name": "SPLITBYCOLUMN"},
+        {"kind": "formula", "name": "COUNT"},
+    ]
+    cfg.recent_limit = 2
+    win = SidecarWindow(FakeBridge())
+    win.home.refresh_texts()
+
+    lst = win.home.list_widget
+    assert lst.item(0).data(CARD_RECENT_ROLE) and lst.item(1).data(CARD_RECENT_ROLE)
+    assert not lst.item(2).data(CARD_RECENT_ROLE)  # heading, then the catalogue
+    assert lst.item(2).text() == tr("home_all", lang=cfg.lang)
+    win.close()
+
+
+def test_remove_recent_drops_only_that_entry(app):
+    cfg = Config.get()
+    cfg.recent_features = [
+        {"kind": "vba", "name": "MERGEFOLDERWORKBOOKS"},
+        {"kind": "formula", "name": "VLOOKUP"},
+    ]
+    win = SidecarWindow(FakeBridge())
+    win.home.refresh_texts()
+
+    win.home._remove_recent("vba", "MergeFolderWorkbooks")
+    assert cfg.recent_features == [{"kind": "formula", "name": "VLOOKUP"}]
+    first = [name for name, _ in _rows(win) if name][0]
+    assert first == "VLOOKUP"
     win.close()
 
 

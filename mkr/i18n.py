@@ -36,6 +36,17 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     },
     "home_all": {"zh": "全部公式", "en": "All formulas"},
     "home_recent": {"zh": "最近使用", "en": "Recent"},
+    "recent_manage": {"zh": "管理", "en": "Manage"},
+    "recent_hide": {"zh": "不显示最近使用", "en": "Don't show recent items"},
+    "recent_hidden_tip": {"zh": "最近使用已隐藏", "en": "Recent items are hidden"},
+    "recent_settings": {"zh": "最近使用设置", "en": "Recent items settings"},
+    "recent_limit_label": {"zh": "显示条数（1–50）", "en": "Number of entries (1–50)"},
+    "recent_clear": {"zh": "清除最近使用", "en": "Clear recent items"},
+    "recent_remove": {"zh": "从最近使用中移除", "en": "Remove from recent"},
+    "recent_limit_saved": {
+        "zh": "最近使用显示条数已设为 {n}",
+        "en": "Showing {n} recent items",
+    },
     "search_results": {"zh": "搜索结果", "en": "Search results"},
     "search_no_match": {
         "zh": "没匹配到公式或宏，试试：合并 / 拆分 / 查找 / VLOOKUP / 求和",

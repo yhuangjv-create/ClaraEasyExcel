@@ -19,7 +19,9 @@ DEFAULT_THEME = "#5C2D91"
 
 # Feature kinds the home screen can remember.
 _FEATURE_KINDS = ("formula", "vba")
-_MAX_RECENT_FEATURES = 10
+_MAX_RECENT_FEATURES = 50
+_DEFAULT_RECENT_LIMIT = 6
+_MAX_RECENT_LIMIT = 50
 
 
 def _clean_feature(raw) -> dict | None:
@@ -73,6 +75,11 @@ class Config:
         self.last_feature: dict | None = None
         # Recently used features, newest first: [{"kind", "name"}]
         self.recent_features: list[dict] = []
+        # How many of them the home screen shows (1–50), like the “Recent”
+        # settings of a file menu.
+        self.recent_limit: int = _DEFAULT_RECENT_LIMIT
+        # “Don't show recent items” — the list is kept, only the block hides.
+        self.recent_hidden: bool = False
         # Which screen the app was on when it last closed: "home" | "feature"
         self.open_page: str = "home"
         self.auto_connect: bool = True
@@ -126,6 +133,13 @@ class Config:
         self.recent_formulas = list(data.get("recent_formulas", []))
         self.last_feature = _clean_feature(data.get("last_feature"))
         self.recent_features = _clean_feature_list(data.get("recent_features"))
+        try:
+            self.recent_limit = min(
+                _MAX_RECENT_LIMIT, max(1, int(data.get("recent_limit", _DEFAULT_RECENT_LIMIT)))
+            )
+        except (TypeError, ValueError):
+            self.recent_limit = _DEFAULT_RECENT_LIMIT
+        self.recent_hidden = bool(data.get("recent_hidden", False))
         self.open_page = "feature" if str(data.get("open_page", "home")) == "feature" else "home"
         geom = data.get("window_geom")
         if isinstance(geom, list) and len(geom) == 4:
@@ -139,6 +153,8 @@ class Config:
             "recent_formulas": self.recent_formulas[-10:],
             "last_feature": self.last_feature,
             "recent_features": self.recent_features[:_MAX_RECENT_FEATURES],
+            "recent_limit": self.recent_limit,
+            "recent_hidden": self.recent_hidden,
             "open_page": self.open_page,
             "window_geom": list(self.window_geom) if self.window_geom else None,
         }
@@ -180,4 +196,17 @@ class Config:
     def remember_home(self) -> None:
         """The app was closed while the user was on the home screen."""
         self.open_page = "home"
+        self.save()
+
+    def remove_recent_feature(self, kind: str, name: str) -> None:
+        """Drop one feature from the recent list (right-click → remove)."""
+        key = (kind, str(name).strip().upper())
+        self.recent_features = [
+            e for e in self.recent_features if (e.get("kind"), e.get("name")) != key
+        ]
+        self.save()
+
+    def clear_recent_features(self) -> None:
+        """“Clear recent items” — keep the feature counters, drop the list."""
+        self.recent_features = []
         self.save()

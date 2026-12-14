@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QGraphicsDropShadowEffect,
     QGraphicsOpacityEffect,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -405,6 +406,8 @@ _rebuild_style()
 # ==========================================================================
 # Item role recording whether a card opens the formula wizard or a VBA template.
 CARD_KIND_ROLE = int(Qt.ItemDataRole.UserRole) + 1
+# Item role marking a card that sits in the “Recent” block (right-click removes it).
+CARD_RECENT_ROLE = int(Qt.ItemDataRole.UserRole) + 2
 
 
 def _text_has(text: str, needle: str) -> bool:
@@ -460,9 +463,19 @@ class HomeScreen(QWidget):
         mode_row.addStretch(1)
         v.addLayout(mode_row)
 
+        head_row = QHBoxLayout()
+        head_row.setSpacing(6)
         self.recom_head = QLabel()
         self.recom_head.setStyleSheet(Style.LABEL)
-        v.addWidget(self.recom_head)
+        head_row.addWidget(self.recom_head)
+        head_row.addStretch(1)
+        # “File → Recent” style controls: hide / settings / clear live here.
+        self.btn_recent_menu = QPushButton()
+        self.btn_recent_menu.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_recent_menu.setStyleSheet(Style.BTN_TITLE)
+        self.btn_recent_menu.clicked.connect(self._show_recent_menu)
+        head_row.addWidget(self.btn_recent_menu)
+        v.addLayout(head_row)
 
         self.list_widget = QListWidget()
         self.list_widget.setStyleSheet(Style.LIST)
@@ -472,6 +485,8 @@ class HomeScreen(QWidget):
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
         self.list_widget.itemClicked.connect(self._on_card_clicked)
+        self.list_widget.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.list_widget.customContextMenuRequested.connect(self._on_card_context_menu)
         v.addWidget(self.list_widget, stretch=1)
 
     # ---------- runtime text refresh ----------
@@ -486,6 +501,12 @@ class HomeScreen(QWidget):
         )
         self.btn_mode_formula.setText(tr("mode_formula", lang=lang))
         self.btn_mode_vba.setText(tr("mode_vba", lang=lang))
+        self.btn_recent_menu.setText(tr("recent_manage", lang=lang))
+        self.btn_recent_menu.setToolTip(
+            tr("recent_hidden_tip", lang=lang)
+            if cfg.recent_hidden
+            else tr("recent_manage", lang=lang)
+        )
         self._sync_mode_buttons()
         self._render_cards("")  # re-render all cards with current lang
 
@@ -525,14 +546,14 @@ class HomeScreen(QWidget):
             self._render_vba_cards(lang)
             return
 
-        recent = self._recent_rows()
+        recent = [] if cfg.recent_hidden else self._recent_rows()
         self.recom_head.setText(
             tr("home_recent", lang=lang)
             if recent
             else tr("home_all", lang=lang)
         )
         for kind, name in recent:
-            self._add_card(kind, name, lang, badge=True, compact=True)
+            self._add_card(kind, name, lang, badge=True, compact=True, recent=True)
         if recent:
             self.list_widget.addItem(self._section_item(tr("home_all", lang=lang)))
         shown = {id(self._feature(kind, name)) for kind, name in recent}
@@ -619,14 +640,14 @@ class HomeScreen(QWidget):
         return rows
 
     def _render_vba_cards(self, lang: str) -> None:
-        recent = self._recent_rows()
+        recent = [] if Config.get().recent_hidden else self._recent_rows()
         self.recom_head.setText(
             tr("home_recent", lang=lang)
             if recent
             else tr("vba_all", lang=lang)
         )
         for kind, name in recent:
-            self._add_card(kind, name, lang, badge=True, compact=True)
+            self._add_card(kind, name, lang, badge=True, compact=True, recent=True)
         if recent:
             self.list_widget.addItem(self._section_item(tr("vba_all", lang=lang)))
         shown = {id(self._feature(kind, name)) for kind, name in recent}
@@ -645,7 +666,7 @@ class HomeScreen(QWidget):
             return get_template(name)
         return None
 
-    def _recent_rows(self, limit: int = 6) -> list[tuple[str, str]]:
+    def _recent_rows(self, limit: int | None = None) -> list[tuple[str, str]]:
         """Recently used features, newest first, each one listed at most once.
 
         Entries are de-duplicated by the resolved feature object, not by the
@@ -653,6 +674,7 @@ class HomeScreen(QWidget):
         (“MERGEFOLDERWORKBOOKS”) or the class name (“MergeFolderWorkbooks”),
         and a formula can be stored under an alias (CONCATENATE / CONCAT).
         """
+        limit = Config.get().recent_limit if limit is None else limit
         rows: list[tuple[str, str]] = []
         seen: set[int] = set()
         for entry in Config.get().recent_features:
@@ -668,7 +690,14 @@ class HomeScreen(QWidget):
         return rows
 
     def _add_card(
-        self, kind: str, name: str, lang: str, *, badge: bool = False, compact: bool = False
+        self,
+        kind: str,
+        name: str,
+        lang: str,
+        *,
+        badge: bool = False,
+        compact: bool = False,
+        recent: bool = False,
     ) -> None:
         if kind == "vba":
             template = get_template(name)
@@ -683,6 +712,8 @@ class HomeScreen(QWidget):
         item = QListWidgetItem()
         item.setData(Qt.ItemDataRole.UserRole, name)
         item.setData(CARD_KIND_ROLE, kind)
+        if recent:
+            item.setData(CARD_RECENT_ROLE, True)
         self.list_widget.addItem(item)
         self.list_widget.setItemWidget(item, card)
         self._fit_item(item, card)
@@ -697,6 +728,72 @@ class HomeScreen(QWidget):
         item.setFont(font)
         item.setSizeHint(QSize(1, 22))
         return item
+
+    # ---------- “Recent” menu — the File → Recent logic ----------
+    def _recent_menu(self) -> QMenu:
+        """Hide / settings / clear, laid out like a “Recent files” dropdown."""
+        cfg = Config.get()
+        lang = cfg.lang
+        menu = QMenu(self)
+        hide = menu.addAction(tr("recent_hide", lang=lang))
+        hide.setCheckable(True)
+        hide.setChecked(cfg.recent_hidden)
+        hide.toggled.connect(self._set_recent_hidden)
+        menu.addAction(tr("recent_settings", lang=lang), self._recent_settings)
+        clear = menu.addAction(tr("recent_clear", lang=lang))
+        clear.setEnabled(bool(cfg.recent_features))
+        clear.triggered.connect(self._clear_recent)
+        return menu
+
+    def _show_recent_menu(self) -> None:
+        menu = self._recent_menu()
+        # Anchor under the button, like the reference “Recent files” button.
+        menu.exec(self.btn_recent_menu.mapToGlobal(self.btn_recent_menu.rect().bottomLeft()))
+
+    def _set_recent_hidden(self, hidden: bool) -> None:
+        cfg = Config.get()
+        cfg.recent_hidden = hidden
+        cfg.save()
+        self.refresh_texts()
+
+    def _recent_settings(self) -> None:
+        cfg = Config.get()
+        lang = cfg.lang
+        value, ok = QInputDialog.getInt(
+            self,
+            tr("recent_settings", lang=lang),
+            tr("recent_limit_label", lang=lang),
+            cfg.recent_limit,
+            1,
+            50,
+        )
+        if not ok:
+            return
+        cfg.recent_limit = value
+        cfg.save()
+        self.refresh_texts()
+
+    def _clear_recent(self) -> None:
+        Config.get().clear_recent_features()
+        self.refresh_texts()
+
+    def _remove_recent(self, kind: str, name: str) -> None:
+        Config.get().remove_recent_feature(kind, name)
+        self.refresh_texts()
+
+    def _on_card_context_menu(self, pos) -> None:
+        """Right-click a “Recent” card → remove just that entry."""
+        item = self.list_widget.itemAt(pos)
+        if item is None or not item.data(CARD_RECENT_ROLE):
+            return
+        name = item.data(Qt.ItemDataRole.UserRole)
+        kind = item.data(CARD_KIND_ROLE)
+        menu = QMenu(self)
+        menu.addAction(
+            tr("recent_remove", lang=Config.get().lang),
+            lambda: self._remove_recent(kind, name),
+        )
+        menu.exec(self.list_widget.viewport().mapToGlobal(pos))
 
     def _fit_item(self, item: QListWidgetItem, card: QWidget) -> None:
         """Make a card exactly as wide as the viewport.
@@ -759,6 +856,7 @@ class HomeScreen(QWidget):
         self.prompt_label.setStyleSheet(Style.LABEL_TITLE)
         self.search.setStyleSheet(Style.INPUT)
         self.recom_head.setStyleSheet(Style.LABEL)
+        self.btn_recent_menu.setStyleSheet(Style.BTN_TITLE)
         self.list_widget.setStyleSheet(Style.LIST)
         self._sync_mode_buttons()
 

@@ -22,4 +22,6 @@ def isolated_config(tmp_path, monkeypatch):
     cfg.recent_features = []
     cfg.last_feature = None
     cfg.open_page = "home"
+    cfg.recent_limit = 6
+    cfg.recent_hidden = False
     yield
