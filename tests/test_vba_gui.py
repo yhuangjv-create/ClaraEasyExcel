@@ -878,6 +878,7 @@ def test_move_columns_settings_round_trip(app, tmp_path, monkeypatch):
     setup._fields["file_b"].setText(r"C:\数据\B表.xlsx")
     setup._fields["columns_b"].setText("F,G,H")
     setup._fields["keep_format"].setCurrentIndex(1)
+    setup._fields["write_mode"].setCurrentIndex(1)
 
     target = tmp_path / "移动设置.json"
     monkeypatch.setattr(
@@ -892,10 +893,12 @@ def test_move_columns_settings_round_trip(app, tmp_path, monkeypatch):
     assert data["values"]["columns_a"] == "B:D"
     assert data["values"]["columns_b"] == "F,G,H"
     assert data["values"]["keep_format"] == "keep_b"
+    assert data["values"]["write_mode"] == "new_file"
 
     setup._fields["file_a"].setText("")
     setup._fields["columns_a"].setText("")
     setup._fields["keep_format"].setCurrentIndex(0)
+    setup._fields["write_mode"].setCurrentIndex(0)
     monkeypatch.setattr(
         QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(target), ""))
     )
@@ -904,6 +907,7 @@ def test_move_columns_settings_round_trip(app, tmp_path, monkeypatch):
     assert setup._fields["columns_a"].text() == "B:D"
     assert setup._fields["columns_b"].text() == "F,G,H"
     assert setup._fields["keep_format"].currentData() == "keep_b"
+    assert setup._fields["write_mode"].currentData() == "new_file"
 
     bad = tmp_path / "坏文件.json"
     bad.write_text("not json", encoding="utf-8")

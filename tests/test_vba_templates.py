@@ -751,6 +751,7 @@ def test_move_columns_lists_columns_and_keeps_the_chosen_format(tmp_path):
         columns_b="F,G,H",
         header_rows_b="0",
         keep_format="keep_a",
+        write_mode="new_file",
     )
     assert "Clara_MoveColumnsToSheet" in code
     assert "srcCols = Array(2, 3, 4)" in code
@@ -758,6 +759,9 @@ def test_move_columns_lists_columns_and_keeps_the_chosen_format(tmp_path):
     assert "headerA = 2" in code
     assert "headerB = 0" in code
     assert "keepA = True" in code
+    assert "writeNew = True" in code
+    assert "SaveCopyAs" in code
+    assert "移动结果" in code
     assert "Clara_MoveStyle" in code
     assert "Workbooks.Open" in code
     assert "ThisWorkbook" not in code
@@ -777,8 +781,10 @@ def test_move_columns_lists_columns_and_keeps_the_chosen_format(tmp_path):
         columns_b="F,H",
         header_rows_b="1",
         keep_format="keep_b",
+        write_mode="direct_b",
     )
     assert "keepA = False" in keep_b
+    assert "writeNew = False" in keep_b
     assert "srcCols = Array(2, 4)" in keep_b
 
     good = {
@@ -791,6 +797,7 @@ def test_move_columns_lists_columns_and_keeps_the_chosen_format(tmp_path):
         "columns_b": "F,G,H",
         "header_rows_b": "1",
         "keep_format": "keep_a",
+        "write_mode": "direct_b",
     }
     assert template.validate(good) == []
     assert template.validate({**good, "file_a": ""})
@@ -799,3 +806,4 @@ def test_move_columns_lists_columns_and_keeps_the_chosen_format(tmp_path):
     assert template.validate({**good, "columns_a": "B;?"})
     assert template.validate({**good, "header_rows_a": "11"})
     assert template.validate({**good, "file_b": str(file_a)})
+    assert template.validate({**good, "write_mode": "somewhere"})

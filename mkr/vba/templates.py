@@ -6016,6 +6016,7 @@ class MoveColumnsToSheet(VbaTemplate):
         "A 表表头下面的第 1 行数据写到 B 表表头下面的第 1 行，依次对齐。",
         "列可以写多个，如 B,D 或 B:D；A 表列数和 B 表列数要一样多。",
         "B 表没在 Excel 中打开时会自动保存；已打开时只改当前内容，是否保存由你决定。",
+        "「写入文件」选「创造新文件」时，会先复制一份 B 表再写入 B 表所在文件夹的「移动结果」，B 文件保持原样。",
         "调好一次后点「导出配置文件」，下次点「导入配置文件」就把路径和列号填回来。",
     ]
     en_tips = [
@@ -6024,6 +6025,8 @@ class MoveColumnsToSheet(VbaTemplate):
         "Row 1 below A's header goes to row 1 below B's header, and so on.",
         "Multiple columns are fine, e.g. B,D or B:D; A and B must list the same count.",
         "B is saved automatically when it was closed; an open B only changes in memory.",
+        "With “create a new file”, B is copied first and the data goes into a 移动结果 file "
+        "beside B, so B itself stays as it was.",
         "Export the settings once, then import the file next time to restore every field.",
     ]
 
@@ -6116,6 +6119,33 @@ class MoveColumnsToSheet(VbaTemplate):
                 zh_hint="保留 A 表格式会同时复制字体、填充、数字格式和边框",
                 en_hint="Keeping A's formatting copies font, fill, number format and borders",
             ),
+            VbaArg(
+                "write_mode",
+                "写入文件",
+                "Write to",
+                kind="choice",
+                default="direct_b",
+                choices=[
+                    (
+                        "direct_b",
+                        "直接写入B文件",
+                        "Write into the B file directly",
+                    ),
+                    (
+                        "new_file",
+                        "创造新文件「移动结果」",
+                        "Create a new file “move result”",
+                    ),
+                ],
+                zh_hint=(
+                    "直接写入会修改 B 文件；新建文件会先复制一份 B 表，把数据写进副本，"
+                    "B 文件保持原样"
+                ),
+                en_hint=(
+                    "Writing directly changes the B file; a new file copies B first and "
+                    "writes into that copy, leaving B untouched"
+                ),
+            ),
         ]
 
     def validate(self, values: dict[str, str]) -> list[str]:
@@ -6168,6 +6198,11 @@ class MoveColumnsToSheet(VbaTemplate):
             "keep_b",
         ):
             errors.append("格式选项不认识 / Unknown formatting option")
+        if str(values.get("write_mode", "direct_b")).strip().lower() not in (
+            "direct_b",
+            "new_file",
+        ):
+            errors.append("写入文件选项不认识 / Unknown write-target option")
         return errors
 
     def build(self, **kwargs) -> str:
@@ -6184,6 +6219,8 @@ class MoveColumnsToSheet(VbaTemplate):
         array_b = "Array(" + ", ".join(str(number) for number in cols_b[:count]) + ")"
         keep_a = str(kwargs.get("keep_format", "keep_a")).strip().lower() != "keep_b"
         keep_a_code = "True" if keep_a else "False"
+        write_new = str(kwargs.get("write_mode", "direct_b")).strip().lower() == "new_file"
+        write_new_code = "True" if write_new else "False"
 
         body = f'''Public Sub Clara_MoveColumnsToSheet()
     Dim srcWb As Workbook
@@ -6201,6 +6238,10 @@ class MoveColumnsToSheet(VbaTemplate):
     Dim keepA As Boolean
     Dim openedA As Boolean
     Dim openedB As Boolean
+    Dim copyWb As Workbook
+    Dim copyOpened As Boolean
+    Dim writeNew As Boolean
+    Dim outPath As String
     Dim lastA As Long
     Dim dstRow As Long
     Dim moved As Long
@@ -6217,6 +6258,7 @@ class MoveColumnsToSheet(VbaTemplate):
     srcCols = {array_a}
     dstCols = {array_b}
     keepA = {keep_a_code}
+    writeNew = {write_new_code}
 
     On Error GoTo Failed
     Application.ScreenUpdating = False
@@ -6240,10 +6282,28 @@ class MoveColumnsToSheet(VbaTemplate):
     If srcWb Is Nothing Then
         Err.Raise vbObjectError + 732, "Clara_MoveColumnsToSheet", "Cannot open " & pathA
     End If
-    Set dstWb = Clara_MoveFindOpen(pathB)
-    openedB = dstWb Is Nothing
-    If openedB Then
-        Set dstWb = Workbooks.Open(FileName:=pathB, UpdateLinks:=0)
+    If writeNew Then
+        ' Copy B first, then write into that copy, so B itself is never changed.
+        Set copyWb = Clara_MoveFindOpen(pathB)
+        copyOpened = copyWb Is Nothing
+        If copyOpened Then
+            Set copyWb = Workbooks.Open(FileName:=pathB, ReadOnly:=True, UpdateLinks:=0)
+        End If
+        If copyWb Is Nothing Then
+            Err.Raise vbObjectError + 737, "Clara_MoveColumnsToSheet", "Cannot copy " & pathB
+        End If
+        outPath = Clara_MoveOutPath(pathB, "移动结果")
+        copyWb.SaveCopyAs outPath
+        If copyOpened Then copyWb.Close SaveChanges:=False
+        Set copyWb = Nothing
+        Set dstWb = Workbooks.Open(FileName:=outPath, UpdateLinks:=0)
+        openedB = True
+    Else
+        Set dstWb = Clara_MoveFindOpen(pathB)
+        openedB = dstWb Is Nothing
+        If openedB Then
+            Set dstWb = Workbooks.Open(FileName:=pathB, UpdateLinks:=0)
+        End If
     End If
     If dstWb Is Nothing Then
         Err.Raise vbObjectError + 733, "Clara_MoveColumnsToSheet", "Cannot open " & pathB
@@ -6282,6 +6342,9 @@ class MoveColumnsToSheet(VbaTemplate):
     If openedA Then srcWb.Close SaveChanges:=False
 
     message = CStr(moved) & " row(s) x " & CStr(UBound(srcCols) - LBound(srcCols) + 1) & " column(s) moved"
+    If writeNew Then
+        message = message & " -> " & outPath
+    End If
     Application.StatusBar = "ClaraEasyExcel: " & message
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
@@ -6291,6 +6354,7 @@ class MoveColumnsToSheet(VbaTemplate):
 Failed:
     message = Err.Description
     On Error Resume Next
+    If copyOpened And Not copyWb Is Nothing Then copyWb.Close SaveChanges:=False
     If openedB And Not dstWb Is Nothing Then dstWb.Close SaveChanges:=False
     If openedA And Not srcWb Is Nothing Then srcWb.Close SaveChanges:=False
     On Error GoTo 0
@@ -6311,6 +6375,36 @@ Private Function Clara_MoveFindOpen(ByVal fullName As String) As Workbook
         End If
     Next openWb
     On Error GoTo 0
+End Function
+
+Private Function Clara_MoveOutPath(ByVal sourcePath As String, ByVal baseName As String) As String
+    ' Picks a free file name beside table B, keeping B's own workbook format.
+    Dim folder As String
+    Dim ext As String
+    Dim dot As Long
+    Dim candidate As String
+    Dim n As Long
+    folder = Clara_MoveFolderOf(sourcePath)
+    dot = InStrRev(sourcePath, ".")
+    If dot > 0 Then ext = LCase$(Mid$(sourcePath, dot)) Else ext = ".xlsx"
+    If ext <> ".xlsx" And ext <> ".xlsm" And ext <> ".xlsb" And ext <> ".xls" Then ext = ".xlsx"
+    candidate = folder & Chr$(92) & baseName & ext
+    n = 1
+    Do While Len(Dir$(candidate)) > 0
+        n = n + 1
+        candidate = folder & Chr$(92) & baseName & "_" & CStr(n) & ext
+    Loop
+    Clara_MoveOutPath = candidate
+End Function
+
+Private Function Clara_MoveFolderOf(ByVal fullPath As String) As String
+    Dim cut As Long
+    cut = InStrRev(fullPath, Chr$(92))
+    If cut > 0 Then
+        Clara_MoveFolderOf = Left$(fullPath, cut - 1)
+    Else
+        Clara_MoveFolderOf = CurDir$
+    End If
 End Function
 
 Private Function Clara_MoveSheet(ByVal book As Workbook, ByVal wanted As String) As Worksheet

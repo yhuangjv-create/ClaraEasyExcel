@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.16-blue)
+![Version](https://img.shields.io/badge/version-1.25.17-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -126,7 +126,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Clean text | Worksheet, range, space/break/invisible toggles | Text cells only; handles full-width and non-breaking spaces |
 | Reconcile two sheets | A/B Excel files (drag them into the boxes), optional worksheet names, key columns, value columns, header rows, scope | Runs without an open workbook; opens both files and lists only-A, only-B, and value differences, optionally including matches; the result is saved beside the A file as 对账结果.xlsx and left open |
 | Subtotal by group | Source file, group columns, value column, function, header rows, result file name | Sum/average/count/min/max, one row per group, saved beside the source in the source's style |
-| Move columns into another table | A/B Excel files (drag them into the boxes), optional worksheet names, columns to move from A, target columns in B, header rows, format option | Runs without an open workbook; copies A's chosen columns row by row into B's target columns, leaves A read-only, and saves B when it was closed; keeps A's formatting or B's own; settings can be imported and exported |
+| Move columns into another table | A/B Excel files (drag them into the boxes), optional worksheet names, columns to move from A, target columns in B, header rows, format option, write target (into B directly / a new 移动结果 file) | Runs without an open workbook; copies A's chosen columns row by row into B's target columns and leaves A read-only; keeps A's formatting or B's own; writes into B (saved when it was closed) or copies B first and writes into a new 移动结果 file beside it, leaving B untouched; settings can be imported and exported |
 | Batch-convert file formats | Source folder, source type, target format, output folder | Runs without an open workbook; saves xls/xlsx/xlsm as xlsx, xlsm, xls, or csv into a separate folder; duplicates get `_2`, `_3`; no Excel preview afterwards |
 | Folder pipeline | Folder, output folder, four step toggles, report name | Runs without an open workbook; deletes blank rows, cleans text, drops blank sheets, recalculates, saves copies, and writes the report as its own `.xlsx` file |
 | Tidy worksheets | Excel file (defaults to the open workbook, drop-friendly), action (sort/hide/show/delete), name prefix | Sorts sheets by name or hides/deletes them by prefix; always keeps one visible sheet; saves automatically when the file was closed |
@@ -274,7 +274,14 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.16 (2026-12-14)
+### Latest — v1.25.17 (2026-12-14)
+
+- **"Move columns into another table" has a new "Write to" option**: pick **Write into the B file directly** (the default, unchanged behaviour) or **Create a new file "move result"**.
+- Creating a new file first copies B as a whole into 移动结果 beside it (keeping B's own extension and workbook format), then writes A's data into that copy and saves it. The B file itself is never touched, and repeated runs produce 移动结果_2, 移动结果_3 instead of overwriting.
+- The option is independent of the formatting choice: the new file can keep A's formatting or B's own, and settings import/export carries the choice along.
+- Verified against real Excel: the new file appears beside B, B is byte-identical on disk, the copy holds A's data with the copied font, yellow fill and `#,##0.00`, and no extra workbook is left open; direct writing still updates B and keeps B's own formatting. Ruff and 255 tests pass.
+
+### v1.25.16 (2026-12-14)
 
 - **New macro template "Move one or more columns into another table"**: table A is the source and table B the destination, laid out like "Reconcile two sheets" — A file, worksheet, columns to move, and header rows on the left; B file, worksheet, target columns, and header rows on the right.
 - Columns can be a single column (`A`), a list (`A,C`), or a range (`B:D`), with commas, semicolons, or spaces in either width. A and B must name the same number of columns; values are copied row by row and headers stay untouched.
