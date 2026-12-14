@@ -3650,33 +3650,45 @@ class SubtotalByGroup(VbaTemplate):
     popularity = 620
     zh_title = "按一列或多列分类汇总"
     en_title = "Subtotal by one or more columns"
+    needs_workbook = False  # reads a source file and saves the result beside it
     zh_desc = (
-        "按分组列汇总数值列，支持求和、平均值、计数、最小值和最大值，"
-        "结果写入新表，每个分组只占一行。"
+        "按分组列汇总数值列，支持求和、平均值、计数、最小值和最大值；"
+        "结果保存成源文件旁边的新 .xlsx 文件并自动打开，每个分组只占一行。"
     )
     en_desc = (
         "Groups rows by one or more columns and summarizes a numeric column with "
-        "sum, average, count, min, or max. Each group becomes one row on a new sheet."
+        "sum, average, count, min, or max. The result becomes a new .xlsx file "
+        "beside the source workbook and opens automatically, one row per group."
     )
     zh_tips = [
+        "不用先另存为 .xlsm：填好源 Excel 文件后直接点「直接运行」即可。",
+        "结果保存到源 Excel 所在的文件夹，默认文件名「汇总结果.xlsx」，重名自动加 _2。",
         "数值列中的文本和空白会被忽略（计数方式除外）。",
-        "分组结果按数据中第一次出现的顺序排列。",
-        "需要多级汇总时，把多个列字母用逗号连起来，如 A,B。",
+        "分组结果按数据中第一次出现的顺序排列；多级汇总把列字母用逗号连起来，如 A,B。",
     ]
     en_tips = [
+        "No need to save as .xlsm first: fill in the source file and press Run now.",
+        "The result goes beside the source file as 汇总结果.xlsx; duplicates get _2.",
         "Text and blanks in the value column are ignored (except for count).",
-        "Groups appear in the order they first occur in the data.",
-        "For multi-level grouping, join column letters with commas, e.g. A,B.",
+        "Groups keep their first-seen order; join multiple columns with commas, e.g. A,B.",
     ]
 
     def args(self) -> list[VbaArg]:
         return [
             VbaArg(
+                "source",
+                "源 Excel 文件",
+                "Source Excel file",
+                zh_hint="打开了 Excel 时自动填入最前端的工作簿；留空会弹出选择文件",
+                en_hint="Auto-fills the frontmost open workbook; blank asks you to pick one",
+                role="source_file",
+            ),
+            VbaArg(
                 "sheet",
                 "源工作表名称",
                 "Source worksheet",
-                zh_hint="留空表示当前活动工作表",
-                en_hint="Leave blank to use the active worksheet",
+                zh_hint="留空表示源文件当前打开的那张工作表",
+                en_hint="Leave blank to use the source file's current worksheet",
             ),
             VbaArg(
                 "group_columns",
@@ -3716,15 +3728,26 @@ class SubtotalByGroup(VbaTemplate):
             ),
             VbaArg(
                 "target",
-                "结果表名称",
-                "Result sheet name",
+                "结果文件名",
+                "Result file name",
                 default="汇总结果",
                 required=True,
+                zh_hint="保存到源文件所在文件夹，扩展名自动为 .xlsx，重名自动加 _2",
+                en_hint="Saved beside the source as .xlsx; duplicates get _2",
             ),
         ]
 
     def validate(self, values: dict[str, str]) -> list[str]:
         errors: list[str] = []
+        source = str(values.get("source", "")).strip()
+        if source:
+            if not Path(source).is_file():
+                errors.append("找不到这个 Excel 文件 / This Excel file does not exist")
+            elif Path(source).suffix.lower() not in (".xlsx", ".xlsm", ".xlsb", ".xls"):
+                errors.append(
+                    "源文件必须是 .xlsx / .xlsm / .xlsb / .xls / "
+                    "The source must be an .xlsx, .xlsm, .xlsb or .xls file"
+                )
         groups = str(values.get("group_columns", "")).replace("，", ",").strip()
         if not groups:
             errors.append("请填写分组列 / Provide the group columns")
@@ -3741,14 +3764,18 @@ class SubtotalByGroup(VbaTemplate):
         if not re.fullmatch(r"\d{1,2}", header) or int(header) > 10:
             errors.append("表头行数必须是 0–10 的整数 / Header rows must be 0 to 10")
         target = str(values.get("target", "")).strip()
-        if _bad_sheet_name(target):
-            errors.append("结果表名称不合法 / Use a valid result sheet name")
-        sheet = str(values.get("sheet", "")).strip()
-        if sheet and target and sheet.lower() == target.lower():
-            errors.append("结果表不能与源工作表同名 / The result sheet must differ from the source")
+        if (
+            _bad_sheet_name(target)
+            or bool(set('"<>|').intersection(target))
+            or target.endswith((".", " "))
+        ):
+            errors.append("结果文件名不合法 / Use a valid result file name")
+        elif source and Path(source).stem.lower() == target.lower():
+            errors.append("结果文件名不能与源文件相同 / The result file must differ from the source")
         return errors
 
     def build(self, **kwargs) -> str:
+        source = str(kwargs.get("source", "")).strip()
         sheet = str(kwargs.get("sheet", "")).strip()
         groups = str(kwargs.get("group_columns", "")).replace("，", ",").strip() or "A"
         value_col = str(kwargs.get("value_column", "")).strip().upper() or "B"
@@ -3761,8 +3788,9 @@ class SubtotalByGroup(VbaTemplate):
         except ValueError:
             header_rows = 1
         body = rf'''Public Sub Clara_SubtotalByGroup()
-    Dim wb As Workbook
+    Dim srcWb As Workbook
     Dim src As Worksheet
+    Dim dstWb As Workbook
     Dim dst As Worksheet
     Dim data As Variant
     Dim agg As Object
@@ -3788,8 +3816,15 @@ class SubtotalByGroup(VbaTemplate):
     Dim numValue As Double
     Dim result As Variant
     Dim message As String
+    Dim sourcePath As String
+    Dim outDir As String
+    Dim baseName As String
+    Dim fileName As String
+    Dim suffix As Long
+    Dim openedHere As Boolean
 
     sourceName = {vba_literal(sheet)}
+    sourcePath = {vba_literal(source)}
     groupText = {vba_literal(groups)}
     funcName = {vba_literal(function)}
     targetName = {vba_literal(target)}
@@ -3800,26 +3835,38 @@ class SubtotalByGroup(VbaTemplate):
     Application.DisplayAlerts = False
     Application.EnableEvents = False
 
-    Set wb = ThisWorkbook
-    If Len(sourceName) = 0 Then
-        Set src = wb.ActiveSheet
-    Else
-        Set src = wb.Worksheets(sourceName)
+    ' The macro runs from a source file, so the workbook does not need to be
+    ' saved as .xlsm: a typed path is used, otherwise the user picks a file.
+    If Len(sourcePath) = 0 Then sourcePath = Clara_SubPickFile()
+    If Len(sourcePath) = 0 Then
+        Err.Raise vbObjectError + 640, "Clara_SubtotalByGroup", "Please choose an Excel file"
     End If
-    If StrComp(targetName, src.Name, vbTextCompare) = 0 Then
-        Err.Raise vbObjectError + 640, "Clara_SubtotalByGroup", "The result sheet must differ from the source"
+    Set srcWb = Clara_SubFindOpen(sourcePath)
+    openedHere = srcWb Is Nothing
+    If openedHere Then
+        On Error Resume Next
+        Set srcWb = Workbooks.Open(FileName:=sourcePath, ReadOnly:=True, UpdateLinks:=0)
+        On Error GoTo Failed
+    End If
+    If srcWb Is Nothing Then
+        Err.Raise vbObjectError + 641, "Clara_SubtotalByGroup", "Cannot open " & sourcePath
+    End If
+    If Len(sourceName) = 0 Then
+        Set src = srcWb.ActiveSheet
+    Else
+        Set src = srcWb.Worksheets(sourceName)
     End If
     If src.UsedRange.Cells.Count < 2 Then
-        Err.Raise vbObjectError + 641, "Clara_SubtotalByGroup", "No data on " & src.Name
+        Err.Raise vbObjectError + 642, "Clara_SubtotalByGroup", "No data on " & src.Name
     End If
     data = src.UsedRange.Value
     If Not IsArray(data) Then
-        Err.Raise vbObjectError + 642, "Clara_SubtotalByGroup", "No data rows on " & src.Name
+        Err.Raise vbObjectError + 643, "Clara_SubtotalByGroup", "No data rows on " & src.Name
     End If
     lastRow = UBound(data, 1)
     lastCol = UBound(data, 2)
     If lastRow <= headerRows Then
-        Err.Raise vbObjectError + 643, "Clara_SubtotalByGroup", "No data rows after the header"
+        Err.Raise vbObjectError + 644, "Clara_SubtotalByGroup", "No data rows after the header"
     End If
 
     groupParts = Split(groupText, ",")
@@ -3828,7 +3875,7 @@ class SubtotalByGroup(VbaTemplate):
         If Len(Trim$(CStr(part))) > 0 Then groupCount = groupCount + 1
     Next part
     If groupCount = 0 Then
-        Err.Raise vbObjectError + 644, "Clara_SubtotalByGroup", "Provide at least one group column"
+        Err.Raise vbObjectError + 645, "Clara_SubtotalByGroup", "Provide at least one group column"
     End If
     ReDim groupCols(1 To groupCount)
     groupCount = 0
@@ -3841,11 +3888,11 @@ class SubtotalByGroup(VbaTemplate):
     valueColumn = Clara_SubCol(src, {vba_literal(value_col)})
     For c = 1 To groupCount
         If groupCols(c) < 1 Or groupCols(c) > lastCol Then
-            Err.Raise vbObjectError + 645, "Clara_SubtotalByGroup", "A group column is outside the used range"
+            Err.Raise vbObjectError + 646, "Clara_SubtotalByGroup", "A group column is outside the used range"
         End If
     Next c
     If valueColumn < 1 Or valueColumn > lastCol Then
-        Err.Raise vbObjectError + 646, "Clara_SubtotalByGroup", "The value column is outside the used range"
+        Err.Raise vbObjectError + 647, "Clara_SubtotalByGroup", "The value column is outside the used range"
     End If
 
     Set agg = CreateObject("Scripting.Dictionary")
@@ -3882,14 +3929,9 @@ class SubtotalByGroup(VbaTemplate):
         End If
     Next i
 
-    Set dst = Nothing
-    On Error Resume Next
-    Set dst = wb.Worksheets(targetName)
-    On Error GoTo Failed
-    If dst Is Nothing Then
-        Set dst = wb.Worksheets.Add(After:=wb.Worksheets(wb.Worksheets.Count))
-        dst.Name = targetName
-    End If
+    Set dstWb = Workbooks.Add
+    Set dst = dstWb.Worksheets(1)
+    dst.Name = targetName
     dst.Cells.UnMerge
     dst.Cells.Clear
 
@@ -3916,6 +3958,20 @@ class SubtotalByGroup(VbaTemplate):
     Next key
 
     dst.Columns.AutoFit
+
+    ' Save beside the source workbook and keep the new file open as the preview.
+    outDir = Clara_SubFolderOf(srcWb.FullName)
+    baseName = targetName
+    fileName = baseName & ".xlsx"
+    suffix = 1
+    Do While Dir(outDir & "\" & fileName) <> ""
+        suffix = suffix + 1
+        fileName = baseName & "_" & CStr(suffix) & ".xlsx"
+    Loop
+    dstWb.SaveAs FileName:=outDir & "\" & fileName, FileFormat:=51
+
+    If openedHere Then srcWb.Close SaveChanges:=False
+    Set srcWb = Nothing
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
@@ -3923,10 +3979,17 @@ class SubtotalByGroup(VbaTemplate):
 
 Failed:
     message = Err.Description
+    On Error Resume Next
+    If Not dstWb Is Nothing Then
+        If Len(dstWb.Path) = 0 Then dstWb.Close SaveChanges:=False
+    End If
+    If openedHere And Not srcWb Is Nothing Then srcWb.Close SaveChanges:=False
+    Set srcWb = Nothing
+    On Error GoTo 0
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
-    Err.Raise vbObjectError + 647, "Clara_SubtotalByGroup", message
+    Err.Raise vbObjectError + 648, "Clara_SubtotalByGroup", message
 End Sub
 
 Private Function Clara_SubCol(ByVal ws As Worksheet, ByVal letter As String) As Long
@@ -3997,6 +4060,41 @@ Private Function Clara_SubLabel(ByVal funcName As String) As String
         Case Else
             Clara_SubLabel = "求和"
     End Select
+End Function
+
+Private Function Clara_SubFindOpen(ByVal fullName As String) As Workbook
+    ' A file already open in Excel is read as-is and left open afterwards.
+    Dim openWb As Workbook
+    On Error Resume Next
+    For Each openWb In Application.Workbooks
+        If StrComp(openWb.FullName, fullName, vbTextCompare) = 0 Then
+            Set Clara_SubFindOpen = openWb
+            Exit For
+        End If
+    Next openWb
+    On Error GoTo 0
+End Function
+
+Private Function Clara_SubFolderOf(ByVal fullName As String) As String
+    Dim at As Long
+    at = InStrRev(fullName, "\")
+    If at > 0 Then
+        Clara_SubFolderOf = Left$(fullName, at - 1)
+    Else
+        Clara_SubFolderOf = CurDir$()
+    End If
+End Function
+
+Private Function Clara_SubPickFile() As String
+    Dim picked As Variant
+    picked = Application.GetOpenFilename( _
+        FileFilter:="Excel 文件 (*.xlsx;*.xlsm;*.xlsb;*.xls),*.xlsx;*.xlsm;*.xlsb;*.xls", _
+        Title:="选择要汇总的 Excel 文件")
+    If VarType(picked) = vbBoolean Then
+        Clara_SubPickFile = ""
+    Else
+        Clara_SubPickFile = CStr(picked)
+    End If
 End Function'''
         return module_code(
             subtitle_zh=f"按 {groups} 分组汇总到「{target}」",

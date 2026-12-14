@@ -493,26 +493,20 @@ def test_subtotal_builds_group_and_value_logic():
     assert "Clara_SubNumber" in code
     assert "Clara_SubLabel" in code
     assert "firstRow.Keys" in code
-    assert template.validate(
-        {"sheet": "数据", "group_columns": "A,B", "value_column": "C",
-         "function": "sum", "header_rows": "1", "target": "汇总"}
-    ) == []
-    assert template.validate(
-        {"sheet": "", "group_columns": "", "value_column": "C",
-         "function": "sum", "header_rows": "1", "target": "汇总"}
-    )
-    assert template.validate(
-        {"sheet": "", "group_columns": "A,", "value_column": "C",
-         "function": "sum", "header_rows": "1", "target": "汇总"}
-    )
-    assert template.validate(
-        {"sheet": "", "group_columns": "A", "value_column": "1",
-         "function": "median", "header_rows": "1", "target": "汇总"}
-    )
-    assert template.validate(
-        {"sheet": "数据", "group_columns": "A", "value_column": "B",
-         "function": "sum", "header_rows": "1", "target": "数据"}
-    )
+    # No .xlsm needed: the macro opens the source file and saves a new .xlsx.
+    assert template.needs_workbook is False
+    assert "ThisWorkbook" not in code
+    assert "Workbooks.Open" in code
+    assert "Clara_SubFindOpen" in code
+    assert "SaveAs FileName:=outDir" in code and "FileFormat:=51" in code
+    base = {"sheet": "数据", "group_columns": "A,B", "value_column": "C",
+            "function": "sum", "header_rows": "1", "target": "汇总"}
+    assert template.validate(base) == []
+    assert template.validate(dict(base, group_columns=""))
+    assert template.validate(dict(base, group_columns="A,"))
+    assert template.validate(dict(base, value_column="1", function="median"))
+    assert template.validate(dict(base, target="a/b"))  # result is a file name
+    assert template.validate(dict(base, source="C:/nope/missing.xlsx"))
 
 
 def test_batch_convert_builds_pattern_and_file_format(tmp_path):

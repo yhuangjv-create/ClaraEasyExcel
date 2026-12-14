@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.10-blue)
+![Version](https://img.shields.io/badge/version-1.25.11-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -125,7 +125,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Fill blank cells | Worksheet, range, method, constant | Fill down, fill up, or one constant; whole-column picks are clipped to the used range |
 | Clean text | Worksheet, range, space/break/invisible toggles | Text cells only; handles full-width and non-breaking spaces |
 | Reconcile two sheets | A/B Excel files (drag them into the boxes), optional worksheet names, key columns, value columns, header rows, scope | Runs without an open workbook; opens both files and lists only-A, only-B, and value differences, optionally including matches; the result is saved beside the A file as 对账结果.xlsx and left open |
-| Subtotal by group | Group columns, value column, function, header rows, result name | Sum/average/count/min/max, one row per group |
+| Subtotal by group | Source file, group columns, value column, function, header rows, result file name | Sum/average/count/min/max, one row per group, saved beside the source |
 | Batch-convert file formats | Source folder, source type, target format, output folder | Runs without an open workbook; saves xls/xlsx/xlsm as xlsx, xls, or csv into a separate folder; duplicates get `_2`, `_3` |
 | Folder pipeline | Folder, output folder, four step toggles, report name | Runs without an open workbook; deletes blank rows, cleans text, drops blank sheets, recalculates, saves copies, and writes the report as its own `.xlsx` file |
 | Tidy worksheets | Action (sort/hide/show/delete), name prefix | Sorts sheets by name or hides/deletes them by prefix; always keeps one visible sheet |
@@ -273,7 +273,14 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.10 (2026-12-14)
+### Latest — v1.25.11 (2026-12-14)
+
+- **"Subtotal by one or more columns" no longer needs saving as .xlsm first.** A "Source Excel file" field was added (auto-filled with the frontmost open workbook; blank asks you to pick one), and Run now just works.
+- The result becomes a new `.xlsx` beside the source file (default name 汇总结果, duplicates get `_2`) and opens automatically as the preview; the source file is left untouched.
+- If the source is already open in Excel, its in-memory content (including unsaved rows) is used and the file stays open.
+- Verified against real Excel: group totals, unchanged source MD5, unsaved row included. Ruff and 248 tests pass.
+
+### v1.25.10 (2026-12-14)
 
 - **The "Reconcile two sheets" form is now two columns side by side.** Left: A file, A worksheet, A key column, A value column, A header rows. Right: the same five fields for B. "Output scope" and "Result sheet name" stay full width below.
 - Header rows are now set separately for A and B, so the two files may differ (still 0–10 each).
