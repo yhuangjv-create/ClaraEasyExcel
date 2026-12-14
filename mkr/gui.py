@@ -535,9 +535,10 @@ class HomeScreen(QWidget):
             self._add_card(kind, name, lang, badge=True, compact=True)
         if recent:
             self.list_widget.addItem(self._section_item(tr("home_all", lang=lang)))
-        shown = set(recent)
+        shown = {id(self._feature(kind, name)) for kind, name in recent}
         for name in all_formula_names():
-            if ("formula", name) in shown:
+            formula = get_formula(name)
+            if formula is not None and id(formula) in shown:
                 continue
             self._add_card("formula", name, lang)
 
@@ -628,26 +629,39 @@ class HomeScreen(QWidget):
             self._add_card(kind, name, lang, badge=True, compact=True)
         if recent:
             self.list_widget.addItem(self._section_item(tr("vba_all", lang=lang)))
-        shown = set(recent)
+        shown = {id(self._feature(kind, name)) for kind, name in recent}
         for name in all_template_names():
-            if ("vba", name) in shown:
+            template = get_template(name)
+            if template is not None and id(template) in shown:
                 continue
             self._add_card("vba", name, lang)
 
+    @staticmethod
+    def _feature(kind: str, name: str):
+        """The formula / template object behind a (kind, name) pair, if any."""
+        if kind == "formula":
+            return get_formula(name)
+        if kind == "vba":
+            return get_template(name)
+        return None
+
     def _recent_rows(self, limit: int = 6) -> list[tuple[str, str]]:
-        """Recently used features, newest first, skipping ones no longer shipped."""
+        """Recently used features, newest first, each one listed at most once.
+
+        Entries are de-duplicated by the resolved feature object, not by the
+        stored string: the same macro can be saved as the registry key
+        (“MERGEFOLDERWORKBOOKS”) or the class name (“MergeFolderWorkbooks”),
+        and a formula can be stored under an alias (CONCATENATE / CONCAT).
+        """
         rows: list[tuple[str, str]] = []
+        seen: set[int] = set()
         for entry in Config.get().recent_features:
             kind = str(entry.get("kind") or "")
             name = str(entry.get("name") or "")
-            if (kind, name) in rows:
-                continue
-            if kind == "formula" and get_formula(name) is None:
-                continue
-            if kind == "vba" and get_template(name) is None:
-                continue
-            if kind not in ("formula", "vba"):
-                continue
+            feature = self._feature(kind, name)
+            if feature is None or id(feature) in seen:
+                continue  # retired feature, or already listed above
+            seen.add(id(feature))
             rows.append((kind, name))
             if len(rows) >= limit:
                 break

@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.25.6-blue)
+![版本](https://img.shields.io/badge/version-1.25.7-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,11 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.25.6（2026-12-14）
+### 最新 — v1.25.7（2026-12-14）
+
+- **「最近使用」不再重复**：同一个功能在最近使用里最多只出现一次。之前同一个宏可能同时以注册名（`MERGEFOLDERWORKBOOKS`）和类名（`MergeFolderWorkbooks`）两种写法各存一条，现在按功能本身去重（大小写、别名都算同一个）；读取旧配置时会自动整理并合并重复项，完整列表里也不会再重复出现。Ruff 与 240 项测试通过。
+
+### v1.25.6（2026-12-14）
 
 - **「最近使用」只显示标题**：首页最近使用区里的卡片现在只保留一行标题（公式名 / VBA 功能名），不再显示下面的小字示例或级别说明，列表更清爽；下方完整列表的卡片保持原样。Ruff 与 237 项测试通过。
 

@@ -8,7 +8,7 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QLabel
 
-from mkr.config import Config
+from mkr.config import Config, _clean_feature_list
 from mkr.gui import CARD_KIND_ROLE, SidecarWindow
 from mkr.i18n import tr
 
@@ -97,6 +97,51 @@ def test_recent_cards_show_only_the_title(app):
     # the regular catalogue below still carries the small description line
     full_card = lst.itemWidget(lst.item(3))
     assert len(full_card.findChildren(QLabel)) == 2
+    win.close()
+
+
+def test_remember_feature_treats_name_spellings_as_one_feature(app):
+    cfg = Config.get()
+    cfg.remember_feature("vba", "MergeFolderWorkbooks")
+    cfg.remember_feature("vba", "MERGEFOLDERWORKBOOKS")
+
+    assert len(cfg.recent_features) == 1
+    assert cfg.last_feature["name"] == "MERGEFOLDERWORKBOOKS"
+
+
+def test_stored_recents_are_normalised_and_deduplicated_on_load(app):
+    entries = _clean_feature_list(
+        [
+            {"kind": "vba", "name": "MergeFolderWorkbooks"},
+            {"kind": "vba", "name": "MERGEFOLDERWORKBOOKS"},
+            {"kind": "formula", "name": "vlookup"},
+        ]
+    )
+    assert entries == [
+        {"kind": "vba", "name": "MERGEFOLDERWORKBOOKS"},
+        {"kind": "formula", "name": "VLOOKUP"},
+    ]
+
+
+def test_recent_section_lists_each_feature_once(app):
+    cfg = Config.get()
+    cfg.recent_features = [
+        {"kind": "vba", "name": "MergeFolderWorkbooks"},
+        {"kind": "vba", "name": "MERGEFOLDERWORKBOOKS"},
+        {"kind": "formula", "name": "CONCAT"},
+        {"kind": "formula", "name": "CONCATENATE"},
+    ]
+    win = SidecarWindow(FakeBridge())
+    win.home.refresh_texts()
+
+    names = [name for name, _ in _rows(win)]
+    assert names.count("MergeFolderWorkbooks") + names.count("MERGEFOLDERWORKBOOKS") == 1
+    assert names.count("CONCAT") + names.count("CONCATENATE") == 1
+
+    # two surviving recent cards, then the “all formulas” heading
+    lst = win.home.list_widget
+    assert lst.item(2).text() == tr("home_all", lang=Config.get().lang)
+    assert lst.item(3).data(CARD_KIND_ROLE) in ("formula", "vba")
     win.close()
 
 

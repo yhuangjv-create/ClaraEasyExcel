@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.6-blue)
+![Version](https://img.shields.io/badge/version-1.25.7-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,11 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.6 (2026-12-14)
+### Latest — v1.25.7 (2026-12-14)
+
+- **No more duplicates under "Recent".** A feature now appears at most once there. The same macro used to be stored twice, once under the registry key (`MERGEFOLDERWORKBOOKS`) and once under the class name (`MergeFolderWorkbooks`); entries are now de-duplicated by the feature itself (case and aliases included), old configs are tidied on load, and the full catalogue no longer repeats a feature shown above. Ruff and 240 tests pass.
+
+### v1.25.6 (2026-12-14)
 
 - **The "Recent" section shows titles only.** Cards in the recent block keep a single headline line (formula name / macro name) and drop the small example or level·description line, so the list stays compact; the full catalogue below is unchanged. Ruff and 237 tests pass.
 

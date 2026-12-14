@@ -27,7 +27,10 @@ def _clean_feature(raw) -> dict | None:
     if not isinstance(raw, dict):
         return None
     kind = str(raw.get("kind") or "")
-    name = str(raw.get("name") or "").strip()
+    # Names are stored upper-case: the same feature can arrive as the registry
+    # key ("MERGEFOLDERWORKBOOKS") or the class name ("MergeFolderWorkbooks"),
+    # and both must collapse into one entry.
+    name = str(raw.get("name") or "").strip().upper()
     if kind not in _FEATURE_KINDS or not name:
         return None
     args_raw = raw.get("args")
@@ -157,6 +160,7 @@ class Config:
         self, kind: str, name: str, args: dict[str, str] | None = None, *, step: int = 0
     ) -> None:
         """Mark a feature as used: newest in the recent list, and the last state."""
+        name = str(name).strip().upper()
         if kind not in _FEATURE_KINDS or not name:
             return
         self.recent_features = [
