@@ -532,7 +532,7 @@ class HomeScreen(QWidget):
             else tr("home_all", lang=lang)
         )
         for kind, name in recent:
-            self._add_card(kind, name, lang, badge=True)
+            self._add_card(kind, name, lang, badge=True, compact=True)
         if recent:
             self.list_widget.addItem(self._section_item(tr("home_all", lang=lang)))
         shown = set(recent)
@@ -625,7 +625,7 @@ class HomeScreen(QWidget):
             else tr("vba_all", lang=lang)
         )
         for kind, name in recent:
-            self._add_card(kind, name, lang, badge=True)
+            self._add_card(kind, name, lang, badge=True, compact=True)
         if recent:
             self.list_widget.addItem(self._section_item(tr("vba_all", lang=lang)))
         shown = set(recent)
@@ -653,17 +653,19 @@ class HomeScreen(QWidget):
                 break
         return rows
 
-    def _add_card(self, kind: str, name: str, lang: str, *, badge: bool = False) -> None:
+    def _add_card(
+        self, kind: str, name: str, lang: str, *, badge: bool = False, compact: bool = False
+    ) -> None:
         if kind == "vba":
             template = get_template(name)
             if template is None:
                 return
-            card = _build_vba_card(template, lang, badge=badge)
+            card = _build_vba_card(template, lang, badge=badge, compact=compact)
         else:
             f = get_formula(name)
             if f is None:
                 return
-            card = _build_card(f, lang)
+            card = _build_card(f, lang, compact=compact)
         item = QListWidgetItem()
         item.setData(Qt.ItemDataRole.UserRole, name)
         item.setData(CARD_KIND_ROLE, kind)
@@ -747,7 +749,7 @@ class HomeScreen(QWidget):
         self._sync_mode_buttons()
 
 
-def _build_card(f: FormulaBase, lang: str) -> QWidget:
+def _build_card(f: FormulaBase, lang: str, *, compact: bool = False) -> QWidget:
     card = QWidget()
     card.setObjectName("formulaCard")
     card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -787,20 +789,23 @@ def _build_card(f: FormulaBase, lang: str) -> QWidget:
     title.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
     v.addWidget(title)
 
-    example_text = (f.zh_example if lang == "zh" else f.en_example) or f.zh_example
-    example = QLabel(example_text)
-    example.setStyleSheet(
-        f"background: transparent; color: {_TEXT_DIM}; "
-        f"font-family: Consolas; font-size: 11px;"
-    )
-    example.setWordWrap(True)
-    example.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-    v.addWidget(example)
+    # compact=True (the “Recent” section) keeps only the headline: the row is a
+    # shortcut, and the small example line is what made those rows heavy.
+    if not compact:
+        example_text = (f.zh_example if lang == "zh" else f.en_example) or f.zh_example
+        example = QLabel(example_text)
+        example.setStyleSheet(
+            f"background: transparent; color: {_TEXT_DIM}; "
+            f"font-family: Consolas; font-size: 11px;"
+        )
+        example.setWordWrap(True)
+        example.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        v.addWidget(example)
     v.addStretch(1)
     return card
 
 
-def _build_vba_card(t, lang: str, *, badge: bool = False) -> QWidget:
+def _build_vba_card(t, lang: str, *, badge: bool = False, compact: bool = False) -> QWidget:
     card = QWidget()
     card.setObjectName("formulaCard")
     card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -830,13 +835,14 @@ def _build_vba_card(t, lang: str, *, badge: bool = False) -> QWidget:
     title.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
     v.addWidget(title)
 
-    level = tr(f"vba_level_{t.level}", lang=lang)
-    desc_text = t.zh_desc if lang == "zh" else t.en_desc
-    desc = QLabel(f"{level} · {desc_text}")
-    desc.setStyleSheet(f"background: transparent; color: {_TEXT_DIM}; font-size: 11px;")
-    desc.setWordWrap(True)
-    desc.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-    v.addWidget(desc)
+    if not compact:
+        level = tr(f"vba_level_{t.level}", lang=lang)
+        desc_text = t.zh_desc if lang == "zh" else t.en_desc
+        desc = QLabel(f"{level} · {desc_text}")
+        desc.setStyleSheet(f"background: transparent; color: {_TEXT_DIM}; font-size: 11px;")
+        desc.setWordWrap(True)
+        desc.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        v.addWidget(desc)
     v.addStretch(1)
     return card
 

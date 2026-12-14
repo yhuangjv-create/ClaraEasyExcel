@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.25.5-blue)
+![版本](https://img.shields.io/badge/version-1.25.6-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,11 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.25.5（2026-12-11）
+### 最新 — v1.25.6（2026-12-14）
+
+- **「最近使用」只显示标题**：首页最近使用区里的卡片现在只保留一行标题（公式名 / VBA 功能名），不再显示下面的小字示例或级别说明，列表更清爽；下方完整列表的卡片保持原样。Ruff 与 237 项测试通过。
+
+### v1.25.5（2026-12-11）
 
 - **关掉再打开，回到上次的状态**：程序会记住最后使用的功能页（公式向导 / VBA 参数页）以及当时填好的全部参数和停留的步骤，下次启动直接恢复；如果上次是在首页关掉的，就仍从首页打开。窗口位置与大小、主题、语言原本就已经记住。
 - **首页新增「最近使用」**：最近用过的公式和 VBA 宏按使用时间从新到旧排在首页列表最前面（最多 6 个，重复的只出现一次，已下线的功能自动跳过），下面再是完整列表；点一下就能回到那个功能。Ruff 与 236 项测试通过。

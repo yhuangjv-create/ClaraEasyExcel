@@ -6,7 +6,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QLabel
 
 from mkr.config import Config
 from mkr.gui import CARD_KIND_ROLE, SidecarWindow
@@ -73,6 +73,30 @@ def test_home_lists_recent_features_newest_first(app):
     assert "VLOOKUP" not in rest  # already shown in the recent section
     assert "SUM" in rest
     assert win.home.recom_head.text() == tr("home_recent", lang=Config.get().lang)
+    win.close()
+
+
+def test_recent_cards_show_only_the_title(app):
+    cfg = Config.get()
+    cfg.recent_features = [
+        {"kind": "formula", "name": "VLOOKUP"},
+        {"kind": "vba", "name": "SPLITBYCOLUMN"},
+    ]
+    win = SidecarWindow(FakeBridge())
+    win.home.refresh_texts()
+
+    lst = win.home.list_widget
+    formula_labels = [w.text() for w in lst.itemWidget(lst.item(0)).findChildren(QLabel)]
+    assert len(formula_labels) == 1  # headline only, no example line
+    assert "VLOOKUP" in formula_labels[0]
+
+    vba_labels = [w.text() for w in lst.itemWidget(lst.item(1)).findChildren(QLabel)]
+    assert len(vba_labels) == 1  # no “level · description” line
+    assert vba_labels[0].startswith("VBA · ")
+
+    # the regular catalogue below still carries the small description line
+    full_card = lst.itemWidget(lst.item(3))
+    assert len(full_card.findChildren(QLabel)) == 2
     win.close()
 
 

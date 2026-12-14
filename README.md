@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.5-blue)
+![Version](https://img.shields.io/badge/version-1.25.6-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,11 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.5 (2026-12-11)
+### Latest — v1.25.6 (2026-12-14)
+
+- **The "Recent" section shows titles only.** Cards in the recent block keep a single headline line (formula name / macro name) and drop the small example or level·description line, so the list stays compact; the full catalogue below is unchanged. Ruff and 237 tests pass.
+
+### v1.25.5 (2026-12-11)
 
 - **Reopen exactly where you stopped.** The app remembers the last feature screen (formula wizard or VBA setup), every parameter you had filled in and the step you were on; the next launch restores them. If you closed it on the home screen, it opens on home again. Window geometry, theme and language were already remembered.
 - **New "Recent" section on the home screen.** Formulas and VBA macros you used are listed first, newest to oldest (max 6, no duplicates, retired features skipped), followed by the full catalogue — one click takes you back to that feature. Ruff and 236 tests pass.
