@@ -3822,6 +3822,8 @@ class SubtotalByGroup(VbaTemplate):
     Dim fileName As String
     Dim suffix As Long
     Dim openedHere As Boolean
+    Dim srcTop As Long
+    Dim srcLeft As Long
 
     sourceName = {vba_literal(sheet)}
     sourcePath = {vba_literal(source)}
@@ -3934,18 +3936,28 @@ class SubtotalByGroup(VbaTemplate):
     dst.Name = targetName
     dst.Cells.UnMerge
     dst.Cells.Clear
+    srcTop = src.UsedRange.Row
+    srcLeft = src.UsedRange.Column
 
     For c = 1 To groupCount
         dst.Cells(1, c).Value = Clara_SubHeader(data, headerRows, groupCols(c), "分组" & CStr(c))
+        Call Clara_SubStyle( _
+            src.Cells(srcTop, srcLeft + groupCols(c) - 1), dst.Cells(1, c))
     Next c
     dst.Cells(1, groupCount + 1).Value = Clara_SubLabel(funcName) & "(" & _
         Clara_SubHeader(data, headerRows, valueColumn, "值") & ")"
+    Call Clara_SubStyle(src.Cells(srcTop, srcLeft + valueColumn - 1), _
+        dst.Cells(1, groupCount + 1))
 
     outRow = 2
     For Each key In firstRow.Keys
         i = CLng(firstRow(key))
         For c = 1 To groupCount
             dst.Cells(outRow, c).Value = data(i, groupCols(c))
+            ' Take the look from the row this group first appeared on.
+            Call Clara_SubStyle( _
+                src.Cells(srcTop + i - 1, srcLeft + groupCols(c) - 1), _
+                dst.Cells(outRow, c))
         Next c
         result = agg(key)
         If funcName = "avg" Then
@@ -3954,10 +3966,21 @@ class SubtotalByGroup(VbaTemplate):
             result = cnt(key)
         End If
         dst.Cells(outRow, groupCount + 1).Value = result
+        Call Clara_SubStyle(src.Cells(srcTop + i - 1, srcLeft + valueColumn - 1), _
+            dst.Cells(outRow, groupCount + 1))
         outRow = outRow + 1
     Next key
 
     dst.Columns.AutoFit
+
+    ' Keep the source's column widths and header height so it looks the same.
+    For c = 1 To groupCount
+        dst.Columns(c).ColumnWidth = _
+            src.Cells(srcTop, srcLeft + groupCols(c) - 1).EntireColumn.ColumnWidth
+    Next c
+    dst.Columns(groupCount + 1).ColumnWidth = _
+        src.Cells(srcTop, srcLeft + valueColumn - 1).EntireColumn.ColumnWidth
+    If headerRows >= 1 Then dst.Rows(1).RowHeight = src.Rows(srcTop).RowHeight
 
     ' Save beside the source workbook and keep the new file open as the preview.
     outDir = Clara_SubFolderOf(srcWb.FullName)
@@ -4061,6 +4084,29 @@ Private Function Clara_SubLabel(ByVal funcName As String) As String
             Clara_SubLabel = "求和"
     End Select
 End Function
+
+Private Sub Clara_SubStyle(ByVal src As Range, ByVal dst As Range)
+    ' Copies the cell look (font, fill, alignment, number format, borders) from
+    ' a source cell to an output cell so the result reads like the original.
+    On Error Resume Next
+    dst.Font.Name = src.Font.Name
+    dst.Font.Size = src.Font.Size
+    dst.Font.Bold = src.Font.Bold
+    dst.Font.Italic = src.Font.Italic
+    dst.Font.Underline = src.Font.Underline
+    dst.Font.Strikethrough = src.Font.Strikethrough
+    dst.Font.Color = src.Font.Color
+    dst.Interior.Pattern = src.Interior.Pattern
+    dst.Interior.Color = src.Interior.Color
+    dst.HorizontalAlignment = src.HorizontalAlignment
+    dst.VerticalAlignment = src.VerticalAlignment
+    dst.WrapText = src.WrapText
+    dst.IndentLevel = src.IndentLevel
+    dst.NumberFormat = src.NumberFormat
+    dst.Borders.LineStyle = src.Borders.LineStyle
+    dst.Borders.Color = src.Borders.Color
+    On Error GoTo 0
+End Sub
 
 Private Function Clara_SubFindOpen(ByVal fullName As String) As Workbook
     ' A file already open in Excel is read as-is and left open afterwards.

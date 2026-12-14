@@ -493,6 +493,10 @@ def test_subtotal_builds_group_and_value_logic():
     assert "Clara_SubNumber" in code
     assert "Clara_SubLabel" in code
     assert "firstRow.Keys" in code
+    # The result keeps the source look: per-cell style and column widths.
+    assert "Clara_SubStyle" in code
+    assert "src.Cells(srcTop + i - 1" in code
+    assert ".ColumnWidth =" in code
     # No .xlsm needed: the macro opens the source file and saves a new .xlsx.
     assert template.needs_workbook is False
     assert "ThisWorkbook" not in code

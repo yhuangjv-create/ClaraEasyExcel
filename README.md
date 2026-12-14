@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.13-blue)
+![Version](https://img.shields.io/badge/version-1.25.14-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -125,7 +125,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Fill blank cells | Worksheet, range, method, constant | Fill down, fill up, or one constant; whole-column picks are clipped to the used range |
 | Clean text | Worksheet, range, space/break/invisible toggles | Text cells only; handles full-width and non-breaking spaces |
 | Reconcile two sheets | A/B Excel files (drag them into the boxes), optional worksheet names, key columns, value columns, header rows, scope | Runs without an open workbook; opens both files and lists only-A, only-B, and value differences, optionally including matches; the result is saved beside the A file as 对账结果.xlsx and left open |
-| Subtotal by group | Source file, group columns, value column, function, header rows, result file name | Sum/average/count/min/max, one row per group, saved beside the source |
+| Subtotal by group | Source file, group columns, value column, function, header rows, result file name | Sum/average/count/min/max, one row per group, saved beside the source in the source's style |
 | Batch-convert file formats | Source folder, source type, target format, output folder | Runs without an open workbook; saves xls/xlsx/xlsm as xlsx, xlsm, xls, or csv into a separate folder; duplicates get `_2`, `_3`; no Excel preview afterwards |
 | Folder pipeline | Folder, output folder, four step toggles, report name | Runs without an open workbook; deletes blank rows, cleans text, drops blank sheets, recalculates, saves copies, and writes the report as its own `.xlsx` file |
 | Tidy worksheets | Action (sort/hide/show/delete), name prefix | Sorts sheets by name or hides/deletes them by prefix; always keeps one visible sheet |
@@ -273,7 +273,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.13 (2026-12-14)
+### Latest — v1.25.14 (2026-12-14)
+
+- **"Subtotal by one or more columns" now keeps the source styling.** Font, size, bold/italic, font color, fill, alignment, wrap, number format, and borders are copied from the corresponding source cells; column widths and the header row height match the source too.
+- Header cells take the look of the source header row; each group row takes the look of the row where that group first appeared, and the total cell keeps the value column's format (`#,##0.00`, right alignment, font color).
+- Verified against real Excel: font (微软雅黑 14 bold, dark blue), yellow fill, thin borders, number format, widths 20/12/16, header height 30 all match. Ruff and 252 tests pass.
+
+### v1.25.13 (2026-12-14)
 
 - **"Convert to" now offers .xlsm** in batch conversion: xls / xlsx / xlsm files can be saved as macro-enabled `.xlsm` (Excel format 52); the existing xlsx, xls, and csv options are unchanged.
 - Files whose extension already matches the target are skipped.
