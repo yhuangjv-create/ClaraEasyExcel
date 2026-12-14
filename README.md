@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.23-blue)
+![Version](https://img.shields.io/badge/version-1.25.24-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -103,7 +103,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.22 — twenty-three macros)
+### VBA automation (v1.25.24 — twenty-four macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -127,6 +127,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Clean text | Worksheet, range, space/break/invisible toggles | Text cells only; handles full-width and non-breaking spaces |
 | Split one column into several | Worksheet, column, header rows, split style (delimiter/fixed width/key=value), delimiter, widths, output, result sheet | Splits one column into new columns on the right, one row per part on a new sheet, or one column per key; leading-zero codes stay text |
 | Tiered calculation | Worksheet, value column, header rows, tier range, result column, method (progressive/flat), decimals | Runs a 下限/上限/费率 tier table over a column for commission, progressive tax or freight; unsorted tiers are reported instead of mis-calculated |
+| Distance / freight matrix | Worksheet, point range, output (distance/freight), unit (km/mile), base fee, price per unit, decimals, matrix sheet | Builds an N×N Haversine distance matrix from name/latitude/longitude, or a freight matrix with base fee + unit price; symmetric with a zero diagonal |
 | Reconcile two sheets | A/B Excel files (drag them into the boxes), optional worksheet names, key columns, value columns, header rows, scope | Runs without an open workbook; opens both files and lists only-A, only-B, and value differences, optionally including matches; the result is saved beside the A file as 对账结果.xlsx and left open |
 | Subtotal by group | Source file, group columns, value column, function, header rows, result file name | Sum/average/count/min/max, one row per group, saved beside the source in the source's style |
 | Move columns into another table | A/B Excel files (drag them into the boxes), optional worksheet names, columns to move from A, target columns in B, header rows, format option, write target (a new 移动结果 file by default, or into B directly) | Runs without an open workbook; copies A's chosen columns row by row into B's target columns and leaves A read-only; keeps A's formatting or B's own; by default B is copied first and the data goes into a 移动结果 file beside it, leaving B untouched, or B itself is written (saved when it was closed); the result (B or the new file) opens, saved, and is brought to the front for a preview; settings can be imported and exported |
@@ -277,7 +278,15 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.23 (2026-12-14)
+### Latest — v1.25.24 (2026-12-14)
+
+- **New macro "Distance / freight matrix"**: an N×N matrix from a name / latitude / longitude table — names on the first row and column, a zero diagonal, and a symmetric grid.
+- Distances use the Haversine formula (mean radius 6371 km) in kilometres or miles; freight mode writes base fee + price per unit × distance into every cell.
+- A blank name becomes `点位1`, `点位2`…; rows with non-numeric coordinates are skipped; fewer than two usable points raises a clear error instead of an empty matrix.
+- Decimals 0–3 use Excel's ROUND; the block gets a number format, bold headers and tuned column widths; the target sheet is created or cleared.
+- Verified in real Excel: Shanghai–Beijing 1067.3 km, Shanghai–Guangzhou 1211.9 km, Beijing–Guangzhou 1888.6 km; freight mode (base 12, 2.5/mile) gives 1669.99 for Shanghai–Beijing. Ruff and 260 tests pass.
+
+### v1.25.23 (2026-12-14)
 
 - **New guided formula "Multi-condition / reverse lookup wizard"**: both conditions must match, and the return column may sit to the left of the key column (impossible with VLOOKUP). Leave the second condition empty for a classic single-condition lookup.
 - Two engines: **XLOOKUP (365/2021)** builds `XLOOKUP(A2&B2, $D:$D&$E:$E, $F:$F, "未找到")`; **INDEX+MATCH / LOOKUP (any version)** uses `IFERROR(INDEX(...MATCH...))` for one condition and automatically switches two conditions to `IFERROR(LOOKUP(2,1/(($D:$D=A2)*($E:$E=B2)), $F:$F), "未找到")`, which needs no Ctrl+Shift+Enter in Excel 2019 and earlier.

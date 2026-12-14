@@ -21,6 +21,7 @@ EXPECTED_ORDER = [
     "RECONCILESHEETS",
     "SUBTOTALBYGROUP",
     "BATCHCONVERTFORMAT",
+    "DISTANCEMATRIX",
     "FOLDERPIPELINE",
     "SHEETMANAGER",
     "FIXTEXTNUMBERS",
@@ -906,4 +907,45 @@ def test_tiered_calc_runs_the_tier_table_either_way():
     assert template.validate({**ok, "tier_range": "F2:J9"}) == []
     assert template.validate({**ok, "method": "magic"})
     assert template.validate({**ok, "decimals": "9"})
+    assert template.validate({**ok, "sheet": "坏/名字"})
+
+
+def test_distance_matrix_builds_distance_and_freight_modes():
+    template = get_template("DistanceMatrix")
+    distance = template.build(
+        sheet="点位", point_range="A2:C6", output="distance", unit="km",
+        base_fee="0", unit_fee="0", decimals="1", target="距离矩阵",
+    )
+    assert 'sheetKey = "点位"' in distance
+    assert 'pointAddress = "A2:C6"' in distance
+    assert 'outMode = "distance"' in distance
+    assert 'unitName = "km"' in distance
+    assert "decimals = 1" in distance
+    assert 'targetName = "距离矩阵"' in distance
+    assert "Clara_DistanceKm(latArr(i), lonArr(i), latArr(j), lonArr(j))" in distance
+    # both halves of the matrix are filled so the table is symmetric
+    assert "outWs.Cells(j + 1, i + 1).Value = value" in distance
+    assert "0.621371" in distance
+
+    fee = template.build(
+        point_range="'点位'!$A$2:$C$9", output="fee", unit="mile",
+        base_fee="12", unit_fee="2.5", decimals="2", target="运费矩阵",
+    )
+    assert "baseFee = 12.0" in fee
+    assert "unitFee = 2.5" in fee
+    assert 'outMode = "fee"' in fee
+    assert 'unitName = "mile"' in fee
+    assert "value = baseFee + unitFee * dist" in fee
+    assert "'点位'!$A$2:$C$9" in fee
+
+    ok = {"sheet": "", "point_range": "A2:C6", "output": "distance", "unit": "km",
+          "base_fee": "0", "unit_fee": "0", "decimals": "1", "target": "距离矩阵"}
+    assert template.validate(ok) == []
+    assert template.validate({**ok, "point_range": "A2"})
+    assert template.validate({**ok, "output": "teleport"})
+    assert template.validate({**ok, "unit": "furlong"})
+    assert template.validate({**ok, "base_fee": "-1"})
+    assert template.validate({**ok, "unit_fee": "abc"})
+    assert template.validate({**ok, "decimals": "4"})
+    assert template.validate({**ok, "target": "坏/名字"})
     assert template.validate({**ok, "sheet": "坏/名字"})

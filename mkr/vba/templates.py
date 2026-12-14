@@ -7323,3 +7323,378 @@ End Sub'''
             procedure="Clara_TieredCalc",
             body=body,
         )
+
+
+@register("DistanceMatrix")
+class DistanceMatrix(VbaTemplate):
+    name = "DistanceMatrix"
+    level = "intermediate"
+    popularity = 640
+    zh_title = "坐标距离 / 运费矩阵"
+    en_title = "Distance or freight matrix from coordinates"
+    zh_desc = (
+        "给一张「点位 / 纬度 / 经度」表，算出 N×N 的球面距离矩阵；"
+        "也可以直接按「起步价 + 每公里单价」算成运费矩阵，表头是点位名称。"
+    )
+    en_desc = (
+        "Turns a point / latitude / longitude table into an N×N great-circle distance "
+        "matrix, or into a freight matrix using a base fee plus a per-unit price."
+    )
+    zh_tips = [
+        "点位表三列依次是：名称、纬度、经度（如 31.23 / 121.47），从第一行数据开始选，不含表头。",
+        "名称列可以留空，自动写成 点位1、点位2；纬度经度必须是数字，非数字行会被跳过。",
+        "距离按球面大圆（Haversine）计算：公里用 6371 km 半径，英里按 1 公里 = 0.621371 英里换算。",
+        "选「运费」时，每个格子 = 起步价 + 每公里单价 × 距离，再按小数位四舍五入。",
+        "矩阵写在新工作表：第一行和第一列是点位名称，对角线是 0（自己到自己）。",
+        "点位越多计算越慢：50 个点位就是 2500 个格子，属于正常范围。",
+    ]
+    en_tips = [
+        "The point table has three columns: name, latitude, longitude (e.g. 31.23 / 121.47), "
+        "selected from the first data row without the header.",
+        "A blank name becomes 点位1, 点位2…; non-numeric coordinates are skipped.",
+        "Distances use the Haversine great-circle formula (6371 km) and convert to miles at 0.621371.",
+        "Freight mode writes base fee + price per unit × distance, rounded to the chosen decimals.",
+        "The matrix is written to a new sheet: names in the first row and column, 0 on the diagonal.",
+        "Many points mean real work: 50 points is 2,500 cells, which is still fast.",
+    ]
+
+    form_columns = [
+        ["sheet", "point_range"],
+        ["output", "unit"],
+        ["base_fee", "unit_fee"],
+        ["decimals", "target"],
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "sheet",
+                "工作表",
+                "Worksheet",
+                zh_hint="点位表所在工作表，留空表示当前表",
+                en_hint="Sheet holding the points; blank means the active sheet",
+            ),
+            VbaArg(
+                "point_range",
+                "点位表区域",
+                "Point table range",
+                default="A2:C11",
+                required=True,
+                zh_hint="三列：名称、纬度、经度；可带表名，如 点位!A2:C11",
+                en_hint="Three columns: name, latitude, longitude; may be sheet-qualified",
+            ),
+            VbaArg(
+                "output",
+                "输出内容",
+                "Output",
+                kind="choice",
+                default="distance",
+                choices=[
+                    ("distance", "距离矩阵", "Distance matrix"),
+                    ("fee", "运费矩阵（起步价 + 单价 × 距离）", "Freight matrix (base + unit × distance)"),
+                ],
+                zh_hint="先算距离，再按单价翻成运费",
+                en_hint="Distances first, then priced with the unit fee",
+            ),
+            VbaArg(
+                "unit",
+                "距离单位",
+                "Distance unit",
+                kind="choice",
+                default="km",
+                choices=[
+                    ("km", "公里（km）", "Kilometres (km)"),
+                    ("mile", "英里（mile）", "Miles"),
+                ],
+                zh_hint="按公里或英里输出",
+                en_hint="Output in kilometres or miles",
+            ),
+            VbaArg(
+                "base_fee",
+                "起步价",
+                "Base fee",
+                default="0",
+                zh_hint="只有运费矩阵使用；不填按 0 处理",
+                en_hint="Only used by the freight matrix; blank means 0",
+            ),
+            VbaArg(
+                "unit_fee",
+                "每单位距离单价",
+                "Price per unit",
+                default="0",
+                zh_hint="如每公里 2.5 元，填 2.5",
+                en_hint="For example 2.5 per kilometre",
+            ),
+            VbaArg(
+                "decimals",
+                "保留小数位",
+                "Decimals",
+                default="2",
+                zh_hint="0–3，距离一般 1 位、运费一般 2 位",
+                en_hint="0–3; distances usually use 1, money 2",
+            ),
+            VbaArg(
+                "target",
+                "矩阵工作表名",
+                "Matrix sheet",
+                default="距离矩阵",
+                zh_hint="不存在会新建，已存在会先清空",
+                en_hint="Created when missing, cleared when it exists",
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        sheet = str(values.get("sheet", "")).strip()
+        if sheet and _bad_sheet_name(sheet):
+            errors.append("工作表名称不合法 / Invalid worksheet name")
+        address = str(values.get("point_range", "")).strip()
+        if not re.fullmatch(
+            r"(?:[^!]+!)?\$?[A-Za-z]{1,3}\$?\d+:\$?[A-Za-z]{1,3}\$?\d+", address
+        ):
+            errors.append(
+                "点位表请写成 A2:C11 这样的区域 / Point table must be a range such as A2:C11"
+            )
+        if str(values.get("output", "distance")).strip().lower() not in ("distance", "fee"):
+            errors.append("输出内容不认识 / Unknown output option")
+        if str(values.get("unit", "km")).strip().lower() not in ("km", "mile"):
+            errors.append("距离单位不认识 / Unknown distance unit")
+        for key, label in (("base_fee", "起步价 / Base fee"), ("unit_fee", "单价 / Price per unit")):
+            raw = str(values.get(key, "0")).strip() or "0"
+            try:
+                if float(raw) < 0:
+                    errors.append(f"{label} 不能是负数 / must not be negative")
+            except ValueError:
+                errors.append(f"{label} 请填数字 / must be a number")
+        raw_decimals = str(values.get("decimals", "2")).strip() or "2"
+        if not raw_decimals.isdigit() or not 0 <= int(raw_decimals) <= 3:
+            errors.append("保留小数位请填 0–3 / Decimals must be 0-3")
+        if _bad_sheet_name(str(values.get("target", "")).strip()):
+            errors.append("矩阵工作表名不合法 / Invalid matrix sheet name")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        sheet = str(kwargs.get("sheet", "")).strip()
+        address = str(kwargs.get("point_range", "A2:C11")).strip() or "A2:C11"
+        output = str(kwargs.get("output", "distance")).strip().lower()
+        if output not in ("distance", "fee"):
+            output = "distance"
+        unit = str(kwargs.get("unit", "km")).strip().lower()
+        if unit not in ("km", "mile"):
+            unit = "km"
+        try:
+            base_fee = float(str(kwargs.get("base_fee", "0")).strip() or "0")
+        except ValueError:
+            base_fee = 0.0
+        try:
+            unit_fee = float(str(kwargs.get("unit_fee", "0")).strip() or "0")
+        except ValueError:
+            unit_fee = 0.0
+        raw_decimals = str(kwargs.get("decimals", "2")).strip() or "2"
+        decimals = int(raw_decimals) if raw_decimals.isdigit() and 0 <= int(raw_decimals) <= 3 else 2
+        target = str(kwargs.get("target", "距离矩阵")).strip() or "距离矩阵"
+
+        body = f'''Public Sub Clara_DistanceMatrix()
+    Dim wb As Workbook
+    Dim ws As Worksheet
+    Dim outWs As Worksheet
+    Dim points As Variant
+    Dim sheetKey As String
+    Dim pointAddress As String
+    Dim outMode As String
+    Dim unitName As String
+    Dim targetName As String
+    Dim matrixTitle As String
+    Dim baseFee As Double
+    Dim unitFee As Double
+    Dim decimals As Long
+    Dim numFormat As String
+    Dim rowsTotal As Long
+    Dim n As Long
+    Dim i As Long
+    Dim j As Long
+    Dim cityNames() As String
+    Dim latArr() As Double
+    Dim lonArr() As Double
+    Dim dist As Double
+    Dim value As Double
+    Dim created As Boolean
+    Dim message As String
+
+    sheetKey = {vba_literal(sheet)}
+    pointAddress = {vba_literal(address)}
+    outMode = {vba_literal(output)}
+    unitName = {vba_literal(unit)}
+    targetName = {vba_literal(target)}
+    baseFee = {base_fee}
+    unitFee = {unit_fee}
+    decimals = {decimals}
+
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+    Application.StatusBar = "ClaraEasyExcel: building the distance matrix..."
+
+    Set wb = ThisWorkbook
+    If Len(sheetKey) = 0 Then
+        Set ws = wb.ActiveSheet
+    Else
+        Set ws = wb.Worksheets(sheetKey)
+    End If
+
+    points = ws.Range(pointAddress).Value
+    If IsArray(points) Then
+        rowsTotal = UBound(points, 1)
+        If UBound(points, 2) < 3 Then
+            Err.Raise vbObjectError + 763, "Clara_DistanceMatrix", _
+                "The point table needs three columns: name, latitude, longitude"
+        End If
+    Else
+        rowsTotal = 0
+    End If
+    If rowsTotal < 2 Then
+        Err.Raise vbObjectError + 760, "Clara_DistanceMatrix", _
+            "Select at least two points (name, latitude, longitude)"
+    End If
+
+    ReDim cityNames(1 To rowsTotal)
+    ReDim latArr(1 To rowsTotal)
+    ReDim lonArr(1 To rowsTotal)
+    n = 0
+    For i = 1 To rowsTotal
+        If IsNumeric(points(i, 2)) And IsNumeric(points(i, 3)) Then
+            If Len(Trim$(CStr(points(i, 2)))) > 0 And Len(Trim$(CStr(points(i, 3)))) > 0 Then
+                n = n + 1
+                cityNames(n) = Trim$(CStr(points(i, 1)))
+                If Len(cityNames(n)) = 0 Then cityNames(n) = "点位" & CStr(n)
+                latArr(n) = CDbl(points(i, 2))
+                lonArr(n) = CDbl(points(i, 3))
+            End If
+        End If
+    Next i
+    If n < 2 Then
+        Err.Raise vbObjectError + 761, "Clara_DistanceMatrix", _
+            "No usable points: latitude and longitude must be numbers"
+    End If
+
+    If unitName = "mile" Then
+        matrixTitle = "英里"
+    Else
+        matrixTitle = "公里"
+    End If
+    If outMode = "fee" Then matrixTitle = "运费"
+
+    Set outWs = Clara_DistanceSheet(wb, targetName, created)
+    outWs.Cells(1, 1).Value = matrixTitle
+    For i = 1 To n
+        outWs.Cells(1, i + 1).Value = cityNames(i)
+        outWs.Cells(i + 1, 1).Value = cityNames(i)
+    Next i
+
+    For i = 1 To n
+        outWs.Cells(i + 1, i + 1).Value = 0
+        For j = i + 1 To n
+            dist = Clara_DistanceKm(latArr(i), lonArr(i), latArr(j), lonArr(j))
+            If unitName = "mile" Then dist = dist * 0.621371
+            If outMode = "fee" Then
+                value = baseFee + unitFee * dist
+            Else
+                value = dist
+            End If
+            value = Application.WorksheetFunction.Round(value, decimals)
+            outWs.Cells(i + 1, j + 1).Value = value
+            outWs.Cells(j + 1, i + 1).Value = value
+        Next j
+    Next i
+
+    If decimals > 0 Then
+        numFormat = "0." & String$(decimals, "0")
+    Else
+        numFormat = "0"
+    End If
+    outWs.Range(outWs.Cells(2, 2), outWs.Cells(n + 1, n + 1)).NumberFormat = numFormat
+    outWs.Rows(1).Font.Bold = True
+    outWs.Columns(1).Font.Bold = True
+    outWs.Columns(1).ColumnWidth = 16
+    outWs.Columns(2).Resize(, n).ColumnWidth = 11
+
+    message = CStr(n) & " x " & CStr(n) & " " & matrixTitle & " matrix written to " & targetName
+    outWs.Activate
+    Application.StatusBar = "ClaraEasyExcel: " & message
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    On Error Resume Next
+    If created And Not outWs Is Nothing Then outWs.Delete
+    On Error GoTo 0
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Err.Raise vbObjectError + 769, "Clara_DistanceMatrix", message
+End Sub
+
+Private Function Clara_DistanceKm(ByVal lat1 As Double, ByVal lon1 As Double, _
+    ByVal lat2 As Double, ByVal lon2 As Double) As Double
+    ' Haversine great-circle distance; 6371 km is the mean earth radius.
+    Dim factor As Double
+    Dim dLat As Double
+    Dim dLon As Double
+    Dim a As Double
+    factor = 3.14159265358979 / 180
+    dLat = (lat2 - lat1) * factor
+    dLon = (lon2 - lon1) * factor
+    a = Sin(dLat / 2) ^ 2 + Cos(lat1 * factor) * Cos(lat2 * factor) * Sin(dLon / 2) ^ 2
+    If a <= 0 Then
+        Clara_DistanceKm = 0
+    ElseIf a >= 1 Then
+        Clara_DistanceKm = 20015
+    Else
+        Clara_DistanceKm = 12742 * Atn(Sqr(a) / Sqr(1 - a))
+    End If
+End Function
+
+Private Function Clara_DistanceSheet(ByVal book As Workbook, ByVal wanted As String, _
+    ByRef created As Boolean) As Worksheet
+    Dim existing As Worksheet
+    On Error Resume Next
+    Set existing = book.Worksheets(wanted)
+    On Error GoTo 0
+    If existing Is Nothing Then
+        Set existing = book.Worksheets.Add(After:=book.Worksheets(book.Worksheets.Count))
+        existing.Name = Clara_DistanceSafeName(wanted)
+        created = True
+    Else
+        If existing.Type <> xlWorksheet Then
+            Err.Raise vbObjectError + 762, "Clara_DistanceMatrix", "Not a worksheet: " & wanted
+        End If
+        existing.Cells.Clear
+        created = False
+    End If
+    Set Clara_DistanceSheet = existing
+End Function
+
+Private Function Clara_DistanceSafeName(ByVal wanted As String) As String
+    Dim clean As String
+    Dim bad As Variant
+    Dim i As Long
+    clean = Trim$(wanted)
+    bad = Array(Chr$(92), "/", "?", "*", "[", "]", ":")
+    For i = LBound(bad) To UBound(bad)
+        clean = Replace(clean, CStr(bad(i)), "_")
+    Next i
+    If Len(clean) = 0 Then clean = "距离矩阵"
+    If Len(clean) > 28 Then clean = Left$(clean, 28)
+    Clara_DistanceSafeName = clean
+End Function'''
+
+        return module_code(
+            subtitle_zh="按点位坐标算 N×N 距离或运费矩阵",
+            subtitle_en="Build an N×N distance or freight matrix from coordinates",
+            procedure="Clara_DistanceMatrix",
+            body=body,
+        )
