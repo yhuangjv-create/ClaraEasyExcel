@@ -677,6 +677,88 @@ def test_source_sheet_box_shows_active_sheet_and_workbook(app, monkeypatch):
     win.close()
 
 
+def test_reconcile_form_shows_a_and_b_side_by_side(app):
+    """A 表 5 项在左列，B 表 5 项在右列，其余字段在下面整行显示。"""
+    from PySide6.QtWidgets import QLabel
+
+    win = _new_window(app)
+    win._open_vba("ReconcileSheets")
+    app.processEvents()
+    setup = win.vba_setup
+    setup._rebuild_form("zh")
+
+    row = setup.form_layout.itemAt(0).layout()
+    assert row is not None and row.count() == 2
+    left, right = row.itemAt(0).layout(), row.itemAt(1).layout()
+
+    def labels(layout):
+        found = []
+        for i in range(layout.count()):
+            widget = layout.itemAt(i).widget()
+            if isinstance(widget, QLabel):
+                found.append(widget.text())
+        return found
+
+    assert labels(left) == [
+        "A 表文件 *",
+        "A 表工作表名",
+        "A 表关键字列 *",
+        "A 表对比列",
+        "A 表表头行数",
+    ]
+    assert labels(right) == [
+        "B 表文件 *",
+        "B 表工作表名",
+        "B 表关键字列 *",
+        "B 表对比列",
+        "B 表表头行数",
+    ]
+    assert {"file_a", "sheet_a", "key_a", "value_a", "header_rows_a"} <= set(setup._fields)
+    assert {"file_b", "sheet_b", "key_b", "value_b", "header_rows_b"} <= set(setup._fields)
+    # Half-width columns carry the hint as a tooltip instead of another line.
+    assert setup._fields["key_a"].toolTip().startswith("填列字母")
+    # Fields shared by both tables stay full width under the two columns.
+    assert setup.form_layout.itemAt(1).widget().text() == "输出范围"
+    win.close()
+
+
+def test_vba_form_without_columns_stays_single_column(app):
+    win = _new_window(app)
+    win._open_vba("CleanText")
+    app.processEvents()
+    assert win.vba_setup.form_layout.itemAt(0).layout() is None
+    win.close()
+
+
+def test_reconcile_form_shows_a_and_b_side_by_side_english(app):
+    win = _new_window(app)
+    win._open_vba("ReconcileSheets")
+    app.processEvents()
+    setup = win.vba_setup
+    setup._rebuild_form("en")
+
+    row = setup.form_layout.itemAt(0).layout()
+    left, right = row.itemAt(0).layout(), row.itemAt(1).layout()
+    from PySide6.QtWidgets import QLabel
+
+    def labels(layout):
+        return [
+            layout.itemAt(i).widget().text()
+            for i in range(layout.count())
+            if isinstance(layout.itemAt(i).widget(), QLabel)
+        ]
+
+    assert labels(left) == [
+        "A file *",
+        "A worksheet",
+        "A key column *",
+        "A value column",
+        "A header rows",
+    ]
+    assert labels(right)[0] == "B file *" and labels(right)[-1] == "B header rows"
+    win.close()
+
+
 def test_reconcile_file_boxes_accept_dropped_excel_files(app, tmp_path):
     from PySide6.QtCore import QMimeData, QPointF, QUrl
     from PySide6.QtGui import QDropEvent

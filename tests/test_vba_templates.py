@@ -426,12 +426,17 @@ def test_reconcile_opens_two_files_and_validates_pairing(tmp_path):
         "key_b": "B",
         "value_a": "C",
         "value_b": "C",
-        "header_rows": "1",
+        "header_rows_a": "1",
+        "header_rows_b": "2",
         "output_mode": "all",
         "target": "对账",
     }
     code = template.build(**base)
     assert template.needs_workbook is False
+    assert "headerRowsA = 1" in code and "headerRowsB = 2" in code
+    assert "For i = headerRowsA + 1 To lastA" in code
+    assert "For j = headerRowsB + 1 To lastB" in code
+    assert "If lastA <= headerRowsA Or lastB <= headerRowsB Then" in code
     assert f'pathA = Replace("{file_a}", "/", Chr$(92))' in code
     assert "Workbooks.Open(FileName:=pathA, ReadOnly:=True, UpdateLinks:=0)" in code
     assert "Clara_ReconSheet(srcB, nameB)" in code
@@ -472,6 +477,8 @@ def test_reconcile_opens_two_files_and_validates_pairing(tmp_path):
     assert template.validate(dict(base, value_b=""))  # value columns pair up
     assert template.validate(dict(base, key_a="1"))  # key must be a column letter
     assert template.validate(dict(base, sheet_a="坏/名字"))  # invalid worksheet name
+    assert template.validate(dict(base, header_rows_a="11"))  # 0–10 only, per sheet
+    assert template.validate(dict(base, header_rows_b="x"))
 
 
 def test_subtotal_builds_group_and_value_logic():

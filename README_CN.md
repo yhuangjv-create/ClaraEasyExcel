@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.25.9-blue)
+![版本](https://img.shields.io/badge/version-1.25.10-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -267,7 +267,13 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.25.9（2026-12-14）
+### 最新 — v1.25.10（2026-12-14）
+
+- **「两张表按关键字对账」的表单改成左右并排两列**：左列依次是 A 表文件、A 表工作表名、A 表关键字列、A 表对比列、A 表表头行数；右列是 B 表对应的同样 5 项；「输出范围」「结果表名称」在两列下方整行显示。
+- 表头行数改为 A、B 各填一个，两张表的表头行数可以不同（范围仍是 0–10）。
+- 两列的宽度有限，原来每项下面的小字提示改为鼠标悬停提示（tooltip），填写区更紧凑。Ruff 与 248 项测试通过。
+
+### v1.25.9（2026-12-14）
 
 - **「最近使用」不再占用完整列表的内容**：全部公式、全部 VBA 模板始终照原样列出所有条目，最近使用只是顶部额外的快捷入口。同一条目会在顶部出现一次、在完整列表里照常出现一次，这是预期行为。
 - 「最近使用」内部仍保证同一功能最多出现一次（大小写、别名都算同一个）。Ruff 与 245 项测试通过。

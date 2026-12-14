@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.9-blue)
+![Version](https://img.shields.io/badge/version-1.25.10-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.9 (2026-12-14)
+### Latest — v1.25.10 (2026-12-14)
+
+- **The "Reconcile two sheets" form is now two columns side by side.** Left: A file, A worksheet, A key column, A value column, A header rows. Right: the same five fields for B. "Output scope" and "Result sheet name" stay full width below.
+- Header rows are now set separately for A and B, so the two files may differ (still 0–10 each).
+- The small hint line under each field is a hover tooltip inside the narrow columns, keeping them compact. Ruff and 248 tests pass.
+
+### v1.25.9 (2026-12-14)
 
 - **"Recent" no longer takes entries out of the full lists.** All formulas and all VBA templates always keep every entry; the recent block is an extra shortcut on top. Seeing the same feature once at the top and again in the catalogue is intended.
 - Inside the recent block each feature still appears at most once (case and aliases included). Ruff and 245 tests pass.

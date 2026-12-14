@@ -696,13 +696,29 @@ class VbaSetupScreen(QWidget):
         self._clear_form()
         self._fields = {}
         style = _ui().Style
+        # Templates may declare a side-by-side form (A table | B table): those
+        # keys go into two column layouts, everything else stays full width below.
+        columns = [column for column in self.template.form_columns if column]
+        column_of: dict[str, QVBoxLayout] = {}
+        if len(columns) >= 2:
+            row = QHBoxLayout()
+            row.setSpacing(14)
+            for keys in columns:
+                box = QVBoxLayout()
+                box.setSpacing(6)
+                row.addLayout(box, 1)
+                for key in keys:
+                    column_of[key] = box
+            self.form_layout.addLayout(row)
         for arg in self.template.args():
+            layout = column_of.get(arg.key, self.form_layout)
+            compact = arg.key in column_of
             label_text = arg.zh_label if lang == "zh" else arg.en_label
             if arg.required:
                 label_text += " *"
             label = QLabel(label_text)
             label.setStyleSheet(style.LABEL_STEP)
-            self.form_layout.addWidget(label)
+            layout.addWidget(label)
 
             if arg.kind == "multi":
                 widget = _MultiCheckComboBox()
@@ -770,25 +786,39 @@ class VbaSetupScreen(QWidget):
                     widget.textEdited.connect(
                         lambda _t, k=arg.key: self._source_user_edited.add(k)
                     )
-            self.form_layout.addWidget(widget)
+            layout.addWidget(widget)
             self._fields[arg.key] = widget
 
             hint_text = arg.zh_hint if lang == "zh" else arg.en_hint
             if hint_text:
-                hint = QLabel(hint_text)
-                hint.setStyleSheet(style.LABEL_TIP)
-                hint.setWordWrap(True)
-                self.form_layout.addWidget(hint)
+                if compact:
+                    # Half-width columns have no room for a hint line, so the
+                    # same text becomes the tooltip instead.
+                    label.setToolTip(hint_text)
+                    widget.setToolTip(hint_text)
+                else:
+                    hint = QLabel(hint_text)
+                    hint.setStyleSheet(style.LABEL_TIP)
+                    hint.setWordWrap(True)
+                    layout.addWidget(hint)
 
         self._refresh_source_file_defaults()
         self.form_layout.addStretch(1)
 
     def _clear_form(self) -> None:
-        while self.form_layout.count():
-            item = self.form_layout.takeAt(0)
+        self._clear_layout(self.form_layout)
+
+    @classmethod
+    def _clear_layout(cls, layout) -> None:
+        while layout.count():
+            item = layout.takeAt(0)
             widget = item.widget()
             if widget is not None:
                 widget.deleteLater()
+                continue
+            child = item.layout()
+            if child is not None:
+                cls._clear_layout(child)
 
     def _select_keep_number(self, box: QComboBox) -> None:
         """Highlight just the N digits so the number reads as editable."""

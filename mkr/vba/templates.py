@@ -3125,6 +3125,12 @@ class ReconcileSheets(VbaTemplate):
         "Key, A-value and B-value cells keep the source font, fill, number format and borders.",
     ]
 
+    # A table on the left, B table on the right, one field per line.
+    form_columns = [
+        ["file_a", "sheet_a", "key_a", "value_a", "header_rows_a"],
+        ["file_b", "sheet_b", "key_b", "value_b", "header_rows_b"],
+    ]
+
     def args(self) -> list[VbaArg]:
         return [
             VbaArg(
@@ -3160,6 +3166,14 @@ class ReconcileSheets(VbaTemplate):
                 en_hint="Leave blank to compare presence only",
             ),
             VbaArg(
+                "header_rows_a",
+                "A 表表头行数",
+                "A header rows",
+                default="1",
+                zh_hint="表头占几行，填 0 表示没有表头",
+                en_hint="How many header rows; 0 means no header",
+            ),
+            VbaArg(
                 "file_b",
                 "B 表文件",
                 "B file",
@@ -3192,10 +3206,12 @@ class ReconcileSheets(VbaTemplate):
                 en_hint="Required when A value column is set",
             ),
             VbaArg(
-                "header_rows",
-                "表头行数",
-                "Header rows",
+                "header_rows_b",
+                "B 表表头行数",
+                "B header rows",
                 default="1",
+                zh_hint="表头占几行，填 0 表示没有表头",
+                en_hint="How many header rows; 0 means no header",
             ),
             VbaArg(
                 "output_mode",
@@ -3249,9 +3265,12 @@ class ReconcileSheets(VbaTemplate):
         for label, value in (("A", value_a), ("B", value_b)):
             if value and not re.fullmatch(r"[A-Za-z]{1,3}", value):
                 errors.append(f"{label} 表对比列请填列字母 / Use a column letter for value {label}")
-        header = str(values.get("header_rows", "1")).strip()
+        header = str(values.get("header_rows_a", "1")).strip()
         if not re.fullmatch(r"\d{1,2}", header) or int(header) > 10:
-            errors.append("表头行数必须是 0–10 的整数 / Header rows must be 0 to 10")
+            errors.append("A 表表头行数必须是 0–10 的整数 / A header rows must be 0 to 10")
+        header = str(values.get("header_rows_b", "1")).strip()
+        if not re.fullmatch(r"\d{1,2}", header) or int(header) > 10:
+            errors.append("B 表表头行数必须是 0–10 的整数 / B header rows must be 0 to 10")
         if _bad_sheet_name(target):
             errors.append("结果表名称不合法 / Use a valid result name")
         elif any(ch in target for ch in '"<>|'):
@@ -3276,9 +3295,13 @@ class ReconcileSheets(VbaTemplate):
         target = str(kwargs.get("target", "")).strip() or "对账结果"
         show_all = str(kwargs.get("output_mode", "diff")).strip().lower() == "all"
         try:
-            header_rows = int(str(kwargs.get("header_rows", "1")).strip() or "1")
+            header_rows_a = int(str(kwargs.get("header_rows_a", "1")).strip() or "1")
         except ValueError:
-            header_rows = 1
+            header_rows_a = 1
+        try:
+            header_rows_b = int(str(kwargs.get("header_rows_b", "1")).strip() or "1")
+        except ValueError:
+            header_rows_b = 1
         body = rf'''Public Sub Clara_ReconcileSheets()
     Dim srcA As Workbook
     Dim srcB As Workbook
@@ -3307,7 +3330,8 @@ class ReconcileSheets(VbaTemplate):
     Dim colValB As Long
     Dim lastA As Long
     Dim lastB As Long
-    Dim headerRows As Long
+    Dim headerRowsA As Long
+    Dim headerRowsB As Long
     Dim showAll As Boolean
     Dim openedA As Boolean
     Dim openedB As Boolean
@@ -3328,7 +3352,8 @@ class ReconcileSheets(VbaTemplate):
     valueA = {vba_literal(value_a)}
     valueB = {vba_literal(value_b)}
     targetName = {vba_literal(target)}
-    headerRows = {header_rows}
+    headerRowsA = {header_rows_a}
+    headerRowsB = {header_rows_b}
     showAll = {show_all}
 
     On Error GoTo Failed
@@ -3375,7 +3400,7 @@ class ReconcileSheets(VbaTemplate):
     End If
     lastA = UBound(dataA, 1)
     lastB = UBound(dataB, 1)
-    If lastA <= headerRows Or lastB <= headerRows Then
+    If lastA <= headerRowsA Or lastB <= headerRowsB Then
         Err.Raise vbObjectError + 637, "Clara_ReconcileSheets", "No data rows after the header"
     End If
 
@@ -3398,7 +3423,7 @@ class ReconcileSheets(VbaTemplate):
 
     Set dictB = CreateObject("Scripting.Dictionary")
     Set seenB = CreateObject("Scripting.Dictionary")
-    For j = headerRows + 1 To lastB
+    For j = headerRowsB + 1 To lastB
         keyText = Clara_ReconText(dataB(j, colKeyB))
         If Len(keyText) > 0 Then
             If Not dictB.Exists(keyText) Then
@@ -3425,7 +3450,7 @@ class ReconcileSheets(VbaTemplate):
     dst.Rows(1).Font.Bold = True
 
     outRow = 2
-    For i = headerRows + 1 To lastA
+    For i = headerRowsA + 1 To lastA
         keyText = Clara_ReconText(dataA(i, colKeyA))
         If Len(keyText) > 0 Then
             If dictB.Exists(keyText) Then
@@ -3466,7 +3491,7 @@ class ReconcileSheets(VbaTemplate):
         End If
     Next i
 
-    For j = headerRows + 1 To lastB
+    For j = headerRowsB + 1 To lastB
         keyText = Clara_ReconText(dataB(j, colKeyB))
         If Len(keyText) > 0 Then
             If Not seenB(keyText) Then
