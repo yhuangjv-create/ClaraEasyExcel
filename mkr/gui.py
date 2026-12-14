@@ -556,11 +556,9 @@ class HomeScreen(QWidget):
             self._add_card(kind, name, lang, badge=True, compact=True, recent=True)
         if recent:
             self.list_widget.addItem(self._section_item(tr("home_all", lang=lang)))
-        shown = {id(self._feature(kind, name)) for kind, name in recent}
+        # The full catalogue always lists every formula: the recent block is a
+        # shortcut on top of it, it must not take entries away.
         for name in all_formula_names():
-            formula = get_formula(name)
-            if formula is not None and id(formula) in shown:
-                continue
             self._add_card("formula", name, lang)
 
     def _render_search_results(self, query: str, lang: str) -> None:
@@ -650,11 +648,8 @@ class HomeScreen(QWidget):
             self._add_card(kind, name, lang, badge=True, compact=True, recent=True)
         if recent:
             self.list_widget.addItem(self._section_item(tr("vba_all", lang=lang)))
-        shown = {id(self._feature(kind, name)) for kind, name in recent}
+        # Every template stays in the full list — see _render_cards.
         for name in all_template_names():
-            template = get_template(name)
-            if template is not None and id(template) in shown:
-                continue
             self._add_card("vba", name, lang)
 
     @staticmethod

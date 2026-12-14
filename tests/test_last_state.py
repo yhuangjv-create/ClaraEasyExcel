@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication, QLabel
 from mkr.config import Config, _clean_feature_list
 from mkr.gui import CARD_KIND_ROLE, CARD_RECENT_ROLE, SidecarWindow
 from mkr.i18n import tr
+from mkr.vba import all_template_names
 
 
 class FakeBridge:
@@ -70,7 +71,9 @@ def test_home_lists_recent_features_newest_first(app):
     heading = win.home.list_widget.item(2).text()
     assert heading == tr("home_all", lang=Config.get().lang)
     rest = [name for name, _ in rows[3:]]
-    assert "VLOOKUP" not in rest  # already shown in the recent section
+    # the full catalogue stays complete: the shortcut does not take entries away
+    assert len(rest) == 41
+    assert "VLOOKUP" in rest
     assert "SUM" in rest
     assert win.home.recom_head.text() == tr("home_recent", lang=Config.get().lang)
     win.close()
@@ -135,11 +138,21 @@ def test_recent_section_lists_each_feature_once(app):
     win.home.refresh_texts()
 
     names = [name for name, _ in _rows(win)]
-    assert names.count("MergeFolderWorkbooks") + names.count("MERGEFOLDERWORKBOOKS") == 1
-    assert names.count("CONCAT") + names.count("CONCATENATE") == 1
-
-    # two surviving recent cards, then the “all formulas” heading
     lst = win.home.list_widget
+    recent_names = [
+        lst.item(i).data(Qt.ItemDataRole.UserRole)
+        for i in range(lst.count())
+        if lst.item(i).data(CARD_RECENT_ROLE)
+    ]
+    assert len(recent_names) == 2  # one macro + one formula, no spellings twice
+    assert recent_names.count("MergeFolderWorkbooks") + recent_names.count(
+        "MERGEFOLDERWORKBOOKS"
+    ) == 1
+    assert recent_names.count("CONCAT") + recent_names.count("CONCATENATE") == 1
+
+    # the shortcut does not shrink the catalogue below it
+    assert names.count("CONCAT") == 2
+    # two surviving recent cards, then the “all formulas” heading
     assert lst.item(2).text() == tr("home_all", lang=Config.get().lang)
     assert lst.item(3).data(CARD_KIND_ROLE) in ("formula", "vba")
     win.close()
@@ -218,6 +231,27 @@ def test_remove_recent_drops_only_that_entry(app):
     assert cfg.recent_features == [{"kind": "formula", "name": "VLOOKUP"}]
     first = [name for name, _ in _rows(win) if name][0]
     assert first == "VLOOKUP"
+    win.close()
+
+
+def test_full_catalogue_keeps_the_features_shown_as_recent(app):
+    cfg = Config.get()
+    cfg.recent_features = [
+        {"kind": "vba", "name": "SPLITBYCOLUMN"},
+        {"kind": "formula", "name": "VLOOKUP"},
+    ]
+    win = SidecarWindow(FakeBridge())
+
+    # formula mode: the VLOOKUP shortcut plus the untouched 41-formula catalogue
+    formula_names = [name for name, kind in _rows(win) if kind == "formula"]
+    assert formula_names.count("VLOOKUP") == 2
+    assert len(formula_names) == 42
+
+    win.home._set_mode(True)
+    vba_names = [name for name, kind in _rows(win) if kind == "vba"]
+    assert vba_names.count("SPLITBYCOLUMN") == 2
+    # every template is still there, plus the one in the recent block
+    assert len(vba_names) == len(all_template_names()) + 1
     win.close()
 
 

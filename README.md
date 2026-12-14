@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.8-blue)
+![Version](https://img.shields.io/badge/version-1.25.9-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -273,7 +273,12 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.8 (2026-12-14)
+### Latest — v1.25.9 (2026-12-14)
+
+- **"Recent" no longer takes entries out of the full lists.** All formulas and all VBA templates always keep every entry; the recent block is an extra shortcut on top. Seeing the same feature once at the top and again in the catalogue is intended.
+- Inside the recent block each feature still appears at most once (case and aliases included). Ruff and 245 tests pass.
+
+### v1.25.8 (2026-12-14)
 
 - **"Recent" now works like a File → Recent files menu.** A "Manage" button next to the heading opens a menu with a checkable "Don't show recent items" (hides the block only, the history is kept and the choice is remembered), "Recent items settings" for the number of entries (1–50), and "Clear recent items" (disabled when empty).
 - Right-click a recent card to "Remove from recent" — that single entry only.
@@ -281,7 +286,7 @@ MIT — see [LICENSE](./LICENSE)
 
 ### v1.25.7 (2026-12-14)
 
-- **No more duplicates under "Recent".** A feature now appears at most once there. The same macro used to be stored twice, once under the registry key (`MERGEFOLDERWORKBOOKS`) and once under the class name (`MergeFolderWorkbooks`); entries are now de-duplicated by the feature itself (case and aliases included), old configs are tidied on load, and the full catalogue no longer repeats a feature shown above. Ruff and 240 tests pass.
+- **No more duplicates under "Recent".** A feature now appears at most once there. The same macro used to be stored twice, once under the registry key (`MERGEFOLDERWORKBOOKS`) and once under the class name (`MergeFolderWorkbooks`); entries are now de-duplicated by the feature itself (case and aliases included) and old configs are tidied on load. Ruff and 240 tests pass.
 
 ### v1.25.6 (2026-12-14)
 
