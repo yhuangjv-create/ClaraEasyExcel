@@ -523,6 +523,8 @@ def test_batch_convert_builds_pattern_and_file_format(tmp_path):
     assert "names.Add fileName" in code
     # Folder-level conversion creates its own files, so no workbook is needed.
     assert template.needs_workbook is False
+    # There is nothing to preview afterwards: do not leave Excel open.
+    assert template.preview_after_run is False
     assert "ThisWorkbook" not in code
     assert template.validate(
         {"folder": str(tmp_path), "source_type": "all", "target_format": "xlsx", "output_folder": ""}

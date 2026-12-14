@@ -82,6 +82,56 @@ def test_standalone_never_spawns_a_second_excel_when_a_window_is_unreachable(mon
     assert bridge.run_vba_module_standalone("Clara_Test", "Option Explicit")["error"] == "excel_busy"
 
 
+def test_quit_standalone_excel_only_closes_an_instance_the_bridge_started():
+    class Workbooks:
+        Count = 0
+
+    class FakeApp:
+        def __init__(self):
+            self.Workbooks = Workbooks()
+            self.quit_called = False
+
+        def Quit(self):
+            self.quit_called = True
+
+    bridge = ExcelComBridge()
+    app = FakeApp()
+
+    # Attached to the user's Excel: never quit it.
+    bridge._excel = app
+    bridge._started_standalone = False
+    bridge.quit_standalone_excel()
+    assert app.quit_called is False
+    assert bridge._excel is app
+
+    # Started for this run: close it so no empty window is left behind.
+    bridge._started_standalone = True
+    bridge.quit_standalone_excel()
+    assert app.quit_called is True
+    assert bridge._excel is None
+
+
+def test_quit_standalone_excel_keeps_excel_with_open_workbooks():
+    class Workbooks:
+        Count = 1
+
+    class FakeApp:
+        def __init__(self):
+            self.Workbooks = Workbooks()
+            self.quit_called = False
+
+        def Quit(self):
+            self.quit_called = True
+
+    bridge = ExcelComBridge()
+    app = FakeApp()
+    bridge._excel = app
+    bridge._started_standalone = True
+    bridge.quit_standalone_excel()
+    assert app.quit_called is False  # still holding a workbook
+    assert bridge._started_standalone is False
+
+
 def test_run_vba_macro_uses_module_qualified_name(monkeypatch):
     # Excel 16 sometimes reports "macro not available" for a bare name in
     # automation instances, so the bridge qualifies it with the module name.

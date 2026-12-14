@@ -274,6 +274,7 @@ class ExcelComBridge:
                 continue
             self._excel = app
             self._hwnd = hwnd
+            self._started_standalone = False
             return True
 
         # Nothing but unsaved blank workbooks → use the first one.
@@ -288,6 +289,7 @@ class ExcelComBridge:
                 continue
             self._excel = app
             self._hwnd = hwnd
+            self._started_standalone = False
             return True
 
         # Fallback: the instance registered itself in the COM ROT.  Only trust
@@ -299,6 +301,7 @@ class ExcelComBridge:
             if hwnd in windows and app.ActiveWorkbook is not None:
                 self._excel = app
                 self._hwnd = hwnd
+                self._started_standalone = False
                 return True
         except Exception:
             pass
@@ -1214,6 +1217,28 @@ class ExcelComBridge:
                 except Exception:
                     pass
 
+    def quit_standalone_excel(self) -> None:
+        """Close the Excel started for this run when there is nothing to preview.
+
+        Only an instance launched by the bridge is quit; an Excel the user had
+        already opened is never touched.  Called after a successful standalone
+        run of templates such as batch conversion, whose results are files the
+        user opens later.
+        """
+        if not getattr(self, "_started_standalone", False):
+            return
+        app = self._excel
+        self._excel = None
+        self._hwnd = None
+        self._started_standalone = False
+        if app is None:
+            return
+        try:
+            if app.Workbooks.Count == 0:
+                app.Quit()
+        except Exception:
+            pass
+
     def _excel_for_standalone(self) -> tuple[Any, bool]:
         """Excel instance for a folder-level run: reuse the open one, else start.
 
@@ -1224,6 +1249,7 @@ class ExcelComBridge:
         if self._excel is not None:
             try:
                 _ = self._excel.Workbooks.Count
+                self._started_standalone = False
                 return self._excel, False
             except Exception:
                 self._excel = None
@@ -1237,6 +1263,7 @@ class ExcelComBridge:
         app.Visible = True
         app.DisplayAlerts = False
         self._excel = app
+        self._started_standalone = True
         try:
             self._hwnd = int(app.Hwnd)
         except Exception:

@@ -4110,6 +4110,7 @@ class BatchConvertFormat(VbaTemplate):
     level = "intermediate"
     popularity = 630
     needs_workbook = False  # converts a folder without touching the open workbook
+    preview_after_run = False  # nothing to look at: Excel closes when done
     zh_title = "批量转换文件格式"
     en_title = "Batch-convert file formats"
     zh_desc = (
@@ -4124,11 +4125,13 @@ class BatchConvertFormat(VbaTemplate):
         "默认输出到「转换结果」子文件夹，同名文件自动追加 _2、_3。",
         "转成 csv 时只会保存每个工作簿当前活动的工作表。",
         "请先关闭文件夹中已打开的文件，避免读到未保存内容。",
+        "转换完成后不会打开 Excel 预览，直接去输出文件夹取文件即可。",
     ]
     en_tips = [
         "Output goes to a 转换结果 subfolder by default; duplicates get _2, _3.",
         "When converting to csv, only the active sheet of each workbook is saved.",
         "Close any file from the folder that is already open in Excel first.",
+        "Excel is not left open for a preview — just open the output folder.",
     ]
 
     def args(self) -> list[VbaArg]:

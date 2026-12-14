@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.11-blue)
+![Version](https://img.shields.io/badge/version-1.25.12-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -126,7 +126,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Clean text | Worksheet, range, space/break/invisible toggles | Text cells only; handles full-width and non-breaking spaces |
 | Reconcile two sheets | A/B Excel files (drag them into the boxes), optional worksheet names, key columns, value columns, header rows, scope | Runs without an open workbook; opens both files and lists only-A, only-B, and value differences, optionally including matches; the result is saved beside the A file as 对账结果.xlsx and left open |
 | Subtotal by group | Source file, group columns, value column, function, header rows, result file name | Sum/average/count/min/max, one row per group, saved beside the source |
-| Batch-convert file formats | Source folder, source type, target format, output folder | Runs without an open workbook; saves xls/xlsx/xlsm as xlsx, xls, or csv into a separate folder; duplicates get `_2`, `_3` |
+| Batch-convert file formats | Source folder, source type, target format, output folder | Runs without an open workbook; saves xls/xlsx/xlsm as xlsx, xls, or csv into a separate folder; duplicates get `_2`, `_3`; no Excel preview afterwards |
 | Folder pipeline | Folder, output folder, four step toggles, report name | Runs without an open workbook; deletes blank rows, cleans text, drops blank sheets, recalculates, saves copies, and writes the report as its own `.xlsx` file |
 | Tidy worksheets | Action (sort/hide/show/delete), name prefix | Sorts sheets by name or hides/deletes them by prefix; always keeps one visible sheet |
 | Fix text numbers & dates | Worksheet, range | Converts numeric/date text to real values; leading-zero codes are skipped |
@@ -273,7 +273,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.11 (2026-12-14)
+### Latest — v1.25.12 (2026-12-14)
+
+- **"Batch-convert file formats" no longer leaves Excel open.** If Excel was started just for this run, it is closed when the conversion finishes (or fails); an Excel you already had open is reused and never closed.
+- The converted files stay in the output folder — open them when you need them. The template tips now say no preview window appears.
+- Verified against real Excel: correct output, the temporary instance closed, the user's instance kept open. Ruff and 252 tests pass.
+
+### v1.25.11 (2026-12-14)
 
 - **"Subtotal by one or more columns" no longer needs saving as .xlsm first.** A "Source Excel file" field was added (auto-filled with the frontmost open workbook; blank asks you to pick one), and Run now just works.
 - The result becomes a new `.xlsx` beside the source file (default name 汇总结果, duplicates get `_2`) and opens automatically as the preview; the source file is left untouched.

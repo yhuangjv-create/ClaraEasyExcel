@@ -55,6 +55,10 @@ class VbaTemplate:
     # False for folder-level templates that build their own output file:
     # "Run now" then works without any workbook open in Excel.
     needs_workbook: bool = True
+    # False when the result is a set of files the user does not need to look at
+    # right away (batch conversion): Excel is closed again after a successful
+    # standalone run instead of being left open on an empty window.
+    preview_after_run: bool = True
     # Optional side-by-side form layout: each inner list is one column of arg
     # keys, top to bottom.  Args not listed are shown below at full width.
     form_columns: list[list[str]] = []

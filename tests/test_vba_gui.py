@@ -19,6 +19,7 @@ class FakeBridge:
         self.insert_calls: list[tuple[str, str]] = []
         self.run_calls: list[tuple[str, str]] = []
         self.standalone_calls: list[tuple[str, str]] = []
+        self.quit_calls = 0
         self.undo_calls: list[tuple[str, str]] = []
         self.trust_calls = 0
         self.trust_result = {"ok": True, "data": "dialog_open"}
@@ -92,6 +93,9 @@ class FakeBridge:
         self.standalone_calls.append((module_name, code))
         return {"ok": True, "data": {"elapsed": 0.2, "module": module_name}}
 
+    def quit_standalone_excel(self) -> None:
+        self.quit_calls += 1
+
     def open_vba_trust_center(self) -> dict:
         self.trust_calls += 1
         return self.trust_result
@@ -157,6 +161,39 @@ def test_preview_generates_code_and_inserts_module(app, monkeypatch):
     assert module_name == "Clara_MergeSheets"
     assert code == win.vba_preview.code
     assert win.vba_preview._result
+    win.close()
+
+
+def test_batch_convert_closes_excel_after_running(app, monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        "mkr.gui.QMessageBox.question",
+        lambda *args, **kwargs: QMessageBox.StandardButton.Yes,
+    )
+    win = _new_window(app)
+    win._open_vba("BatchConvertFormat")
+    win.vba_setup._fields["folder"].setText(str(tmp_path))
+    win._show_vba_preview()
+    win._run_vba_direct()
+    app.processEvents()
+
+    assert win.bridge.standalone_calls
+    assert win.bridge.quit_calls == 1  # nothing to preview → Excel is closed
+    win.close()
+
+
+def test_subtotal_keeps_excel_open_for_the_result(app, monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        "mkr.gui.QMessageBox.question",
+        lambda *args, **kwargs: QMessageBox.StandardButton.Yes,
+    )
+    win = _new_window(app)
+    win._open_vba("SubtotalByGroup")
+    win._show_vba_preview()
+    win._run_vba_direct()
+    app.processEvents()
+
+    assert win.bridge.standalone_calls
+    assert win.bridge.quit_calls == 0  # the saved result is left open
     win.close()
 
 

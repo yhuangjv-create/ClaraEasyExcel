@@ -2425,6 +2425,10 @@ class SidecarWindow(QWidget):
             result = self.bridge.run_vba_module_live(
                 self.vba_preview.module_name, self.vba_preview.code
             )
+        if standalone and not getattr(self.vba_preview.template, "preview_after_run", True):
+            # Batch-style templates have nothing to look at; do not leave an
+            # empty Excel window behind (also when the run failed).
+            self.bridge.quit_standalone_excel()
         data = result.get("data") or {}
         if result.get("ok"):
             self._vba_undo = (
