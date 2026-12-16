@@ -18,7 +18,11 @@ from mkr.examples import (
 from mkr.formulas.base import all_formula_names
 from mkr.vba import all_template_names
 
-EXPECTED_COUNT = 43
+EXPECTED_COUNT = 69
+
+FORMULA_KEYS = [key for key in all_example_keys() if key in set(all_formula_names())]
+VBA_KEYS = [key for key in all_example_keys() if key in set(all_template_names())]
+VBA_SHEETS = ["案例数据", "结果预览", "怎么用"]
 
 
 def _greenish(argb: str | None) -> bool:
@@ -53,16 +57,18 @@ def test_files_directory_matches_registry() -> None:
 
 @pytest.mark.parametrize("key", all_example_keys())
 def test_workbook_layout_and_palette(key: str) -> None:
-    ws = load_workbook(example_path(key)).active
+    workbook = load_workbook(example_path(key))
+    ws = workbook.active
     assert isinstance(ws["A1"].value, str) and ws["A1"].value.strip()
     assert "场景" in str(ws["A2"].value)
     # The whole point of the colour coding: no green anywhere.
-    for row in ws.iter_rows():
-        for cell in row:
-            assert not _greenish(getattr(cell.fill.start_color, "rgb", None)), cell.coordinate
+    for sheet in workbook.worksheets:
+        for row in sheet.iter_rows():
+            for cell in row:
+                assert not _greenish(getattr(cell.fill.start_color, "rgb", None)), (sheet.title, cell.coordinate)
 
 
-@pytest.mark.parametrize("key", all_example_keys())
+@pytest.mark.parametrize("key", FORMULA_KEYS)
 def test_workbook_contains_formulas(key: str) -> None:
     ws = load_workbook(example_path(key)).active
     formulas = [
@@ -72,6 +78,14 @@ def test_workbook_contains_formulas(key: str) -> None:
         if isinstance(cell.value, str) and cell.value.startswith("=")
     ]
     assert formulas
+
+
+@pytest.mark.parametrize("key", VBA_KEYS)
+def test_vba_workbook_has_three_sheets(key: str) -> None:
+    workbook = load_workbook(example_path(key))
+    assert workbook.sheetnames == VBA_SHEETS
+    guide = workbook["怎么用"]
+    assert "参数" in str(guide["A6"].value)
 
 
 def test_unknown_key_has_no_example() -> None:
