@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.25.27-blue)
+![版本](https://img.shields.io/badge/version-1.25.28-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -101,7 +101,7 @@ Excel 新手快速编写常用内部公式和常用 VBA 宏：
 [Ablebits](https://www.ablebits.com/office-addins-blog/useful-excel-functions-examples/)。
 这不是对全球精确调用次数的虚构声明。完整函数名的意图匹配优先于子串匹配，通用 IFERROR 修复仍固定最后。
 
-### VBA 自动化（v1.25.27 — 26 个宏模板）
+### VBA 自动化（v1.25.28 — 26 个宏模板）
 
 首页顶部可在「公式」与「VBA 自动化」之间切换。每个宏都走同一条链路：填写少量参数 → 生成可读代码 → 静态检查 → 插入 `Clara_*` 模块 → 可直接运行并一键撤销。
 
@@ -144,12 +144,12 @@ Excel 新手快速编写常用内部公式和常用 VBA 宏：
 
 「直接运行」会先保存当前工作簿并自动创建备份，然后把模块写入真实工作簿并立即运行；旁边的「撤销运行」会关闭工作簿、恢复备份并重新打开，运行失败时同样保留撤销入口。未保存的工作簿不能直接运行。
 
-### 内置示例库（v1.25.27 — 首批 8 个）
+### 内置示例库（v1.25.28 — 43 个公式案例）
 
 每个公式向导页和宏参数页底部都有「示例 ▾」按钮：**预览示例**直接打开随软件打包的 `.xlsx`，**下载示例**另存到你选择的位置。
 
 - 案例都是完整可算的小场景（学校 / 会计 / 商业 / 生产），不是零散片段：黄色是手工输入格、蓝色是公式结果格、灰色是参考数据、紫色是说明，改黄色格子结果立即重算。
-- 首批覆盖 SUM、AVERAGE、IF、VLOOKUP、SUMIF、COUNTIF、LEFT、IFERROR，每个案例另附四条「为什么这样写」的常见坑说明。
+- 43 张公式卡全部配套案例：求和与计数、条件汇总（SUMIF/COUNTIF/SUMIFS/COUNTIFS/AVERAGEIF/SUBTOTAL）、查找引用（VLOOKUP/XLOOKUP/MULTILOOKUP/INDEX+MATCH/COUNTUNIQUE）、文本清洗（LEFT/MID/RIGHT/CONCAT/TEXT/TRIM/LEN/UPPER/LOWER/PROPER/CLEAN/VALUE）、日期时间（DATE/TODAY/NOW/YEAR/MONTH/DAY/FIND）、取整与逻辑（ROUND/ROUNDUP/ROUNDDOWN/IF/IFS/AND/OR/NOT）。
 - 配色只用蓝、橙、黄、紫、灰，**全表不含绿色**；案例文件由 `tools/build_examples.py` 生成，随包分发在 `mkr/examples/files`。
 - 示例只是教学样例，不会被自动写入你的工作簿。
 
@@ -282,6 +282,14 @@ MIT — 详见 [LICENSE](./LICENSE)
 
 <a id="版本更迭"></a>
 ## 版本更迭
+
+### 最新 — v1.25.28（2026-12-16）
+
+- **公式案例补齐到 43 个**：43 张公式卡现在每张都配一份可直接打开、可直接改数的 `.xlsx` 案例，覆盖求和计数、条件汇总、查找引用、文本清洗、日期时间、取整与逻辑判断六类。
+- 案例场景全部落在真实业务上：学校（成绩、考勤、报名、手机号校验）、会计（费用报销、凭证明细、账期与账龄）、商业（价目表、订单拆号、邮箱清洗、报价折扣）、生产（产线节拍、设备温度、装箱数、出厂检验）。
+- 每份案例都是同一套彩色分区：黄色输入、蓝色公式结果、灰色参考数据、紫色「为什么这样写」，改输入格结果实时重算，**依旧不含绿色**。
+- 场景里刻意保留典型错误现场（文本金额、带空格的客户名、低效的 IF 嵌套、写死的月末天数），方便对照「错误写法 → 正确写法」。
+- 生成脚本 `tools/build_examples.py` 一次重建 43 份文件；Ruff 与 **362 项测试**通过。
 
 ### 最新 — v1.25.27（2026-12-16）
 

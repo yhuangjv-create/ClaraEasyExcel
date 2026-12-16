@@ -18,7 +18,7 @@ from mkr.examples import (
 from mkr.formulas.base import all_formula_names
 from mkr.vba import all_template_names
 
-EXPECTED_COUNT = 8
+EXPECTED_COUNT = 43
 
 
 def _greenish(argb: str | None) -> bool:
