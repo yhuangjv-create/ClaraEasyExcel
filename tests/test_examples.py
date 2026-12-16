@@ -134,6 +134,35 @@ def test_every_text_cell_is_fully_visible(key: str) -> None:
             assert needed <= height + 0.6, (sheet.title, row[0].row, needed, height)
 
 
+def _rgb(color) -> str | None:
+    raw = getattr(color, "rgb", None)
+    return raw[-6:] if raw else None
+
+
+@pytest.mark.parametrize("key", all_example_keys())
+def test_every_formula_cell_is_highlighted_as_output(key: str) -> None:
+    """Every formula/answer cell, on any sheet, must jump out visually."""
+    workbook = load_workbook(example_path(key))
+    for ws in workbook.worksheets:
+        for row in ws.iter_rows():
+            for cell in row:
+                if isinstance(cell.value, str) and cell.value.startswith("="):
+                    assert _rgb(cell.fill.fgColor) == "DDEBF7", (key, ws.title, cell.coordinate)
+                    assert cell.font and cell.font.bold, (key, ws.title, cell.coordinate)
+                    assert cell.border and cell.border.left and cell.border.left.style == "medium"
+
+
+@pytest.mark.parametrize("key", VBA_KEYS)
+def test_vba_output_sheet_tab_is_colored(key: str) -> None:
+    """When the output lands in a new sheet, that sheet tab is highlighted blue."""
+    wb = load_workbook(example_path(key))
+    assert _rgb(wb["结果预览"].sheet_properties.tabColor) == "2E75B6"
+    assert _rgb(wb["案例数据"].sheet_properties.tabColor) == "C55A11"
+    assert _rgb(wb["怎么用"].sheet_properties.tabColor) == "7030A0"
+    preview = wb["结果预览"]
+    assert any(isinstance(c.value, str) and c.value.startswith("▸") for row in preview.iter_rows() for c in row)
+
+
 def test_unknown_key_has_no_example() -> None:
     assert not has_example("NO_SUCH_FORMULA")
     assert example_path("NO_SUCH_FORMULA") is None

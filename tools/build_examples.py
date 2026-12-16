@@ -54,6 +54,19 @@ WHY_HEAD_FONT = Font(name=FONT, size=11, bold=True, color=PURPLE)
 THIN = Side(style="thin", color=GREY_DARK)
 BORDER = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
 
+# ---------- output highlighting (the thing the user must find at a glance) ----------
+OUTPUT_FILL = BLUE_LIGHT  # same light-blue band, but dressed up below
+OUTPUT_MED = Side(style="medium", color=BLUE)
+OUTPUT_BORDER = Border(left=OUTPUT_MED, right=OUTPUT_MED, top=OUTPUT_MED, bottom=OUTPUT_MED)
+OUTPUT_FONT = Font(name=FONT, size=10, bold=True, color=NAVY)
+# A coloured bar under an output-column header, so the eye lands on the answer column.
+ACCENT = Side(style="medium", color=ORANGE)
+OUTPUT_HEAD_BORDER = Border(left=THIN, right=THIN, top=THIN, bottom=ACCENT)
+# Sheet tab colours: input = orange, output = blue, guide = purple (no green, by request).
+TAB_INPUT = ORANGE
+TAB_OUTPUT = BLUE
+TAB_GUIDE = PURPLE
+
 MONEY = "#,##0.00"
 INT = "#,##0"
 DEC2 = "0.00"
@@ -62,6 +75,11 @@ DATE = "yyyy-mm-dd"
 LEGEND = [
     ("输入区（可改）", YELLOW_LIGHT, "171717"),
     ("公式结果", BLUE_LIGHT, "171717"),
+    ("参考数据", GREY, "171717"),
+    ("说明文字", PURPLE_LIGHT, "171717"),
+]
+LEGEND_OUTPUT = [
+    ("输出结果（高亮）", BLUE_LIGHT, NAVY),
     ("参考数据", GREY, "171717"),
     ("说明文字", PURPLE_LIGHT, "171717"),
 ]
@@ -159,17 +177,25 @@ def _merge_text(ws, row: int, text: str, ncols: int, *, font, fill=None, min_hei
     _fit_row(ws, row, [(text, _span_units(ws, 1, ncols))], font_size=font.sz or 10, minimum=min_height)
 
 
-def _legend_entries(ws, ncols: int) -> list[tuple[str, str, str]]:
+def _legend_entries(ws, ncols: int, entries: list[tuple[str, str, str]] | None = None) -> list[tuple[str, str, str]]:
     """Legend cells; the long hint is trimmed when the column cannot hold it."""
+    source = entries or LEGEND
     narrow = any(_col_units(ws, col) - 1.5 < 12 for col in range(1, ncols + 1))
-    entries = [(label.split("（")[0], fill, color) for label, fill, color in LEGEND] if narrow else LEGEND
-    return entries[:ncols]
+    chosen = [(label.split("（")[0], fill, color) for label, fill, color in source] if narrow else source
+    return chosen[:ncols]
 
 
-def _build_table(ws, table: TableSpec, start_row: int, tokens: dict[str, int]) -> int:
+def _build_table(
+    ws,
+    table: TableSpec,
+    start_row: int,
+    tokens: dict[str, int],
+    output: bool = False,
+) -> int:
     """Write one table starting at `start_row`; return the row after it."""
     last_col = max(len(table.headers), 1)
-    caption = ws.cell(row=start_row, column=1, value=table.caption)
+    caption_value = ("▸ " + table.caption) if output else table.caption
+    caption = ws.cell(row=start_row, column=1, value=caption_value)
     caption.font = SECTION_FONT
     caption.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
     if last_col > 1:
@@ -177,7 +203,7 @@ def _build_table(ws, table: TableSpec, start_row: int, tokens: dict[str, int]) -
     _fit_row(
         ws,
         start_row,
-        [(table.caption, _span_units(ws, 1, last_col))],
+        [(caption_value, _span_units(ws, 1, last_col))],
         font_size=SECTION_FONT.sz or 11,
         minimum=20,
     )
@@ -187,7 +213,7 @@ def _build_table(ws, table: TableSpec, start_row: int, tokens: dict[str, int]) -
         cell = ws.cell(row=header_row, column=idx, value=text)
         cell.font = HEADER_FONT
         cell.fill = _fill(BLUE)
-        cell.border = BORDER
+        cell.border = OUTPUT_HEAD_BORDER if (idx - 1) in table.result_cols else BORDER
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
     _fit_row(
         ws,
@@ -208,16 +234,20 @@ def _build_table(ws, table: TableSpec, start_row: int, tokens: dict[str, int]) -
             if formula is not None:
                 value = str(formula).format(r=row, **tokens)
             cell = ws.cell(row=row, column=col + 1, value=value)
-            cell.font = BODY_FONT
-            cell.border = BORDER
             cell.alignment = Alignment(vertical="center", wrap_text=True)
             if col in table.fmts:
                 cell.number_format = table.fmts[col]
             if col in table.input_cols:
+                cell.font = BODY_FONT
+                cell.border = BORDER
                 cell.fill = _fill(YELLOW_LIGHT)
             elif col in table.result_cols:
-                cell.fill = _fill(BLUE_LIGHT)
+                cell.font = OUTPUT_FONT
+                cell.border = OUTPUT_BORDER
+                cell.fill = _fill(OUTPUT_FILL)
             else:
+                cell.font = BODY_FONT
+                cell.border = BORDER
                 cell.fill = _fill(GREY)
             # Formulas are sized on what Excel actually paints, not on the template.
             spans.append((value if formula is None else "", _col_units(ws, col + 1) - 1.5))
@@ -266,7 +296,7 @@ def build(spec: ExampleSpec) -> Path:
     tokens: dict[str, int] = _table_tokens(spec)
     row = 6
     for table in spec.tables:
-        row = _build_table(ws, table, row, tokens)
+        row = _build_table(ws, table, row, tokens, output=bool(table.result_cols))
 
     why_row = row + 1
     _merge_text(ws, why_row, "为什么这样写 / Why it works", ncols, font=WHY_HEAD_FONT, fill=PURPLE_LIGHT, min_height=22)
@@ -285,6 +315,7 @@ def build(spec: ExampleSpec) -> Path:
 
     ws.freeze_panes = "A6"
     ws.sheet_view.showGridLines = False
+    ws.sheet_properties.tabColor = TAB_OUTPUT
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     path = OUT_DIR / f"{spec.key}.xlsx"
@@ -2382,7 +2413,16 @@ def _add_vba(spec: VbaSpec) -> None:
     VBA_SPECS.append(spec)
 
 
-def _write_header(ws, *, title: str, sub: str, intro: str, ncols: int, legend: bool) -> None:
+def _write_header(
+    ws,
+    *,
+    title: str,
+    sub: str,
+    intro: str,
+    ncols: int,
+    legend: bool,
+    legend_entries: list[tuple[str, str, str]] | None = None,
+) -> None:
     _merge_text(ws, 1, title, ncols, font=TITLE_FONT, fill=NAVY, min_height=30)
     _merge_text(
         ws,
@@ -2394,7 +2434,7 @@ def _write_header(ws, *, title: str, sub: str, intro: str, ncols: int, legend: b
     )
     _merge_text(ws, 3, intro, ncols, font=BODY_FONT, fill=ORANGE_LIGHT, min_height=26)
     if legend:
-        entries = _legend_entries(ws, ncols)
+        entries = _legend_entries(ws, ncols, legend_entries)
         for idx, (label, fill, color) in enumerate(entries, start=1):
             cell = ws.cell(row=4, column=idx, value=label)
             cell.font = Font(name=FONT, size=9, bold=True, color=color)
@@ -2422,7 +2462,7 @@ def _write_tables(ws, tables: list[TableSpec], start: int, as_result: bool = Fal
         tokens[f"h{index}"] = header
         tokens[f"d{index}"] = header + 1
         tokens[f"e{index}"] = header + len(table.rows)
-        row = _build_table(ws, table, row, tokens)
+        row = _build_table(ws, table, row, tokens, output=as_result or bool(table.result_cols))
     return row
 
 
@@ -2472,6 +2512,7 @@ def build_vba(spec: VbaSpec) -> Path:
     )
     ws.freeze_panes = "A6"
     ws.sheet_view.showGridLines = False
+    ws.sheet_properties.tabColor = TAB_INPUT
 
     preview = wb.create_sheet("结果预览")
     pcols = max(len(t.headers) for t in spec.result_tables)
@@ -2484,6 +2525,7 @@ def build_vba(spec: VbaSpec) -> Path:
         intro=spec.result_intro,
         ncols=pcols,
         legend=True,
+        legend_entries=LEGEND_OUTPUT,
     )
     prow = _write_tables(preview, spec.result_tables, 6, as_result=True)
     _write_notes(
@@ -2496,6 +2538,7 @@ def build_vba(spec: VbaSpec) -> Path:
     )
     preview.freeze_panes = "A6"
     preview.sheet_view.showGridLines = False
+    preview.sheet_properties.tabColor = TAB_OUTPUT
 
     howto = wb.create_sheet("怎么用")
     how_to_widths = {"A": 24, "B": 30, "C": 56}
@@ -2538,6 +2581,7 @@ def build_vba(spec: VbaSpec) -> Path:
     notes_row = header_row + len(spec.params) + 2
     _write_notes(howto, notes_row, 3, "为什么这样设置", spec.why, PURPLE_LIGHT)
     howto.sheet_view.showGridLines = False
+    howto.sheet_properties.tabColor = TAB_GUIDE
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     path = OUT_DIR / f"{spec.key}.xlsx"
@@ -3108,7 +3152,7 @@ _add_vba(
                 ],
                 formulas={1: "=LEN(A{r})", 2: "=TRIM(A{r})", 3: "=LEN(C{r})"},
                 input_cols={0},
-                result_cols={2},
+                result_cols={1, 2, 3},
             )
         ],
         result_intro="清洗后长度统一，客户名可直接用于查找和去重；宏处理的是原列，不新增列。",
