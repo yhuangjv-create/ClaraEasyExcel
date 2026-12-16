@@ -12,7 +12,9 @@ Usage:
 # ruff: noqa: E501 — the case texts are long, explaining Chinese sentences
 from __future__ import annotations
 
+import math
 import sys
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -96,7 +98,57 @@ def _fill(color: str) -> PatternFill:
     return PatternFill("solid", fgColor=color)
 
 
-def _merge_text(ws, row: int, text: str, ncols: int, *, font, fill=None, height=None, align=None) -> None:
+# ---------- text fitting: every cell must show its text in full ----------
+LINE_FACTOR = 1.55  # height of one wrapped line, as a multiple of the font size
+ROW_PAD = 5.0  # breathing room above and below the text
+MIN_ROW = 18.0
+
+
+def _text_units(text: object) -> float:
+    """Width of `text` in Excel character units (one CJK glyph counts as two)."""
+    if text is None:
+        return 0.0
+    raw = text if isinstance(text, str) else str(text)
+    total = 0.0
+    for char in raw:
+        total += 2.0 if unicodedata.east_asian_width(char) in ("W", "F") else 1.0
+    return total
+
+
+def _lines_needed(text: object, units: float) -> int:
+    """How many wrapped lines `text` occupies inside `units` character widths."""
+    usable = max(units, 4.0)
+    lines = 0
+    for segment in ("" if text is None else str(text)).split("\n"):
+        lines += max(1, math.ceil(_text_units(segment) / usable))
+    return max(1, lines)
+
+
+def _col_units(ws, column: int) -> float:
+    """Usable width of a single column, in character units."""
+    width = ws.column_dimensions[get_column_letter(column)].width
+    return max(float(width) if width else 8.43, 4.0)
+
+
+def _span_units(ws, first_col: int, last_col: int) -> float:
+    """Usable width of a merged row span, in character units."""
+    return max(sum(_col_units(ws, col) for col in range(first_col, last_col + 1)) - 2.0, 4.0)
+
+
+def _fit_row(
+    ws,
+    row: int,
+    spans: list[tuple[object, float]],
+    *,
+    font_size: float = 10.0,
+    minimum: float = MIN_ROW,
+) -> None:
+    """Grow `row` until every listed cell shows its wrapped text in full."""
+    lines = max(_lines_needed(text, units) for text, units in spans)
+    ws.row_dimensions[row].height = round(max(minimum, lines * font_size * LINE_FACTOR + ROW_PAD), 1)
+
+
+def _merge_text(ws, row: int, text: str, ncols: int, *, font, fill=None, min_height=MIN_ROW, align=None) -> None:
     ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=ncols)
     cell = ws.cell(row=row, column=1, value=text)
     cell.font = font
@@ -104,15 +156,31 @@ def _merge_text(ws, row: int, text: str, ncols: int, *, font, fill=None, height=
     if fill:
         for col in range(1, ncols + 1):
             ws.cell(row=row, column=col).fill = _fill(fill)
-    if height:
-        ws.row_dimensions[row].height = height
+    _fit_row(ws, row, [(text, _span_units(ws, 1, ncols))], font_size=font.sz or 10, minimum=min_height)
+
+
+def _legend_entries(ws, ncols: int) -> list[tuple[str, str, str]]:
+    """Legend cells; the long hint is trimmed when the column cannot hold it."""
+    narrow = any(_col_units(ws, col) - 1.5 < 12 for col in range(1, ncols + 1))
+    entries = [(label.split("（")[0], fill, color) for label, fill, color in LEGEND] if narrow else LEGEND
+    return entries[:ncols]
 
 
 def _build_table(ws, table: TableSpec, start_row: int, tokens: dict[str, int]) -> int:
     """Write one table starting at `start_row`; return the row after it."""
+    last_col = max(len(table.headers), 1)
     caption = ws.cell(row=start_row, column=1, value=table.caption)
     caption.font = SECTION_FONT
-    caption.alignment = Alignment(vertical="center")
+    caption.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+    if last_col > 1:
+        ws.merge_cells(start_row=start_row, start_column=1, end_row=start_row, end_column=last_col)
+    _fit_row(
+        ws,
+        start_row,
+        [(table.caption, _span_units(ws, 1, last_col))],
+        font_size=SECTION_FONT.sz or 11,
+        minimum=20,
+    )
 
     header_row = start_row + 1
     for idx, text in enumerate(table.headers, start=1):
@@ -121,11 +189,18 @@ def _build_table(ws, table: TableSpec, start_row: int, tokens: dict[str, int]) -
         cell.fill = _fill(BLUE)
         cell.border = BORDER
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-    ws.row_dimensions[header_row].height = 26
+    _fit_row(
+        ws,
+        header_row,
+        [(text, _col_units(ws, idx) - 1.5) for idx, text in enumerate(table.headers, start=1)],
+        font_size=HEADER_FONT.sz or 10,
+        minimum=26,
+    )
 
     for offset, row_values in enumerate(table.rows):
         row = header_row + 1 + offset
-        for col in range(len(table.headers)):
+        spans: list[tuple[object, float]] = []
+        for col in range(last_col):
             value = row_values[col] if col < len(row_values) else None
             formula = table.formulas.get(col)
             if isinstance(formula, list):
@@ -135,6 +210,7 @@ def _build_table(ws, table: TableSpec, start_row: int, tokens: dict[str, int]) -
             cell = ws.cell(row=row, column=col + 1, value=value)
             cell.font = BODY_FONT
             cell.border = BORDER
+            cell.alignment = Alignment(vertical="center", wrap_text=True)
             if col in table.fmts:
                 cell.number_format = table.fmts[col]
             if col in table.input_cols:
@@ -143,6 +219,9 @@ def _build_table(ws, table: TableSpec, start_row: int, tokens: dict[str, int]) -
                 cell.fill = _fill(BLUE_LIGHT)
             else:
                 cell.fill = _fill(GREY)
+            # Formulas are sized on what Excel actually paints, not on the template.
+            spans.append((value if formula is None else "", _col_units(ws, col + 1) - 1.5))
+        _fit_row(ws, row, spans, font_size=BODY_FONT.sz or 10, minimum=MIN_ROW)
 
     last_row = header_row + len(table.rows)
     return last_row + 2
@@ -154,26 +233,35 @@ def build(spec: ExampleSpec) -> Path:
     ws = wb.active
     ws.title = spec.sheet
     ncols = max(len(t.headers) for t in spec.tables)
+    # Column widths first: the row-height fitting below measures against them.
+    for idx, width in enumerate(spec.widths[:ncols], start=1):
+        ws.column_dimensions[get_column_letter(idx)].width = width
 
-    _merge_text(ws, 1, spec.title, ncols, font=TITLE_FONT, fill=NAVY, height=30)
+    _merge_text(ws, 1, spec.title, ncols, font=TITLE_FONT, fill=NAVY, min_height=30)
     _merge_text(
         ws,
         2,
         f"场景：{spec.scene}　|　对应功能：{spec.key}　|　改黄色格子的数字，蓝色结果会自动重算",
         ncols,
         font=SCENE_FONT,
-        height=18,
-        align=Alignment(horizontal="left", vertical="center"),
+        align=Alignment(horizontal="left", vertical="center", wrap_text=True),
     )
-    _merge_text(ws, 3, spec.intro, ncols, font=BODY_FONT, fill=ORANGE_LIGHT, height=34)
+    _merge_text(ws, 3, spec.intro, ncols, font=BODY_FONT, fill=ORANGE_LIGHT, min_height=26)
 
-    for idx, (label, fill, color) in enumerate(LEGEND):
-        cell = ws.cell(row=4, column=idx + 1, value=label)
+    entries = _legend_entries(ws, ncols)
+    for idx, (label, fill, color) in enumerate(entries, start=1):
+        cell = ws.cell(row=4, column=idx, value=label)
         cell.font = Font(name=FONT, size=9, bold=True, color=color)
         cell.fill = _fill(fill)
         cell.border = BORDER
-        cell.alignment = Alignment(horizontal="center", vertical="center")
-    ws.row_dimensions[4].height = 18
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    _fit_row(
+        ws,
+        4,
+        [(label, _col_units(ws, idx) - 1.5) for idx, (label, _, _) in enumerate(entries, start=1)],
+        font_size=9,
+        minimum=18,
+    )
 
     tokens: dict[str, int] = _table_tokens(spec)
     row = 6
@@ -181,7 +269,7 @@ def build(spec: ExampleSpec) -> Path:
         row = _build_table(ws, table, row, tokens)
 
     why_row = row + 1
-    _merge_text(ws, why_row, "为什么这样写 / Why it works", ncols, font=WHY_HEAD_FONT, fill=PURPLE_LIGHT, height=22)
+    _merge_text(ws, why_row, "为什么这样写 / Why it works", ncols, font=WHY_HEAD_FONT, fill=PURPLE_LIGHT, min_height=22)
     for offset, text in enumerate(spec.why):
         _merge_text(
             ws,
@@ -190,13 +278,11 @@ def build(spec: ExampleSpec) -> Path:
             ncols,
             font=WHY_FONT,
             fill=PURPLE_LIGHT,
-            height=30,
+            min_height=20,
         )
     footer_row = why_row + len(spec.why) + 2
-    _merge_text(ws, footer_row, spec.footer, ncols, font=NOTE_FONT, height=18)
+    _merge_text(ws, footer_row, spec.footer, ncols, font=NOTE_FONT, min_height=18)
 
-    for idx, width in enumerate(spec.widths[:ncols], start=1):
-        ws.column_dimensions[get_column_letter(idx)].width = width
     ws.freeze_panes = "A6"
     ws.sheet_view.showGridLines = False
 
@@ -2297,25 +2383,31 @@ def _add_vba(spec: VbaSpec) -> None:
 
 
 def _write_header(ws, *, title: str, sub: str, intro: str, ncols: int, legend: bool) -> None:
-    _merge_text(ws, 1, title, ncols, font=TITLE_FONT, fill=NAVY, height=30)
+    _merge_text(ws, 1, title, ncols, font=TITLE_FONT, fill=NAVY, min_height=30)
     _merge_text(
         ws,
         2,
         sub,
         ncols,
         font=SCENE_FONT,
-        height=18,
-        align=Alignment(horizontal="left", vertical="center"),
+        align=Alignment(horizontal="left", vertical="center", wrap_text=True),
     )
-    _merge_text(ws, 3, intro, ncols, font=BODY_FONT, fill=ORANGE_LIGHT, height=34)
+    _merge_text(ws, 3, intro, ncols, font=BODY_FONT, fill=ORANGE_LIGHT, min_height=26)
     if legend:
-        for idx, (label, fill, color) in enumerate(LEGEND):
-            cell = ws.cell(row=4, column=idx + 1, value=label)
+        entries = _legend_entries(ws, ncols)
+        for idx, (label, fill, color) in enumerate(entries, start=1):
+            cell = ws.cell(row=4, column=idx, value=label)
             cell.font = Font(name=FONT, size=9, bold=True, color=color)
             cell.fill = _fill(fill)
             cell.border = BORDER
-            cell.alignment = Alignment(horizontal="center", vertical="center")
-        ws.row_dimensions[4].height = 18
+            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        _fit_row(
+            ws,
+            4,
+            [(label, _col_units(ws, idx) - 1.5) for idx, (label, _, _) in enumerate(entries, start=1)],
+            font_size=9,
+            minimum=18,
+        )
 
 
 def _write_tables(ws, tables: list[TableSpec], start: int, as_result: bool = False) -> int:
@@ -2343,9 +2435,9 @@ def _next_header_row(tables: list[TableSpec], start: int, index: int) -> int:
 
 def _write_notes(ws, row: int, ncols: int, heading: str, notes: list[str], color: str) -> int:
     font_head = WHY_HEAD_FONT if color == PURPLE_LIGHT else Font(name=FONT, size=11, bold=True, color=ORANGE)
-    _merge_text(ws, row, heading, ncols, font=font_head, fill=color, height=22)
+    _merge_text(ws, row, heading, ncols, font=font_head, fill=color, min_height=22)
     for offset, text in enumerate(notes):
-        _merge_text(ws, row + 1 + offset, text, ncols, font=WHY_FONT, fill=color, height=28)
+        _merge_text(ws, row + 1 + offset, text, ncols, font=WHY_FONT, fill=color, min_height=20)
     return row + len(notes) + 2
 
 
@@ -2356,6 +2448,8 @@ def build_vba(spec: VbaSpec) -> Path:
     ws = wb.active
     ws.title = "案例数据"
     ncols = max(len(t.headers) for t in spec.tables)
+    for idx, width in enumerate(spec.widths[:ncols], start=1):
+        ws.column_dimensions[get_column_letter(idx)].width = width
     _write_header(
         ws,
         title=spec.title,
@@ -2376,13 +2470,13 @@ def build_vba(spec: VbaSpec) -> Path:
         ],
         ORANGE_LIGHT,
     )
-    for idx, width in enumerate(spec.widths[:ncols], start=1):
-        ws.column_dimensions[get_column_letter(idx)].width = width
     ws.freeze_panes = "A6"
     ws.sheet_view.showGridLines = False
 
     preview = wb.create_sheet("结果预览")
     pcols = max(len(t.headers) for t in spec.result_tables)
+    for idx, width in enumerate((spec.result_widths[:pcols] or spec.widths[:pcols]), start=1):
+        preview.column_dimensions[get_column_letter(idx)].width = width
     _write_header(
         preview,
         title=f"{spec.title}　—　结果预览",
@@ -2400,11 +2494,13 @@ def build_vba(spec: VbaSpec) -> Path:
         ["真实运行时，结果是宏根据你的数据现场生成的；本页只是把预期结果先摆出来，方便你核对。"],
         PURPLE_LIGHT,
     )
-    for idx, width in enumerate(spec.result_widths[:pcols] or spec.widths[:pcols], start=1):
-        preview.column_dimensions[get_column_letter(idx)].width = width
+    preview.freeze_panes = "A6"
     preview.sheet_view.showGridLines = False
 
     howto = wb.create_sheet("怎么用")
+    how_to_widths = {"A": 24, "B": 30, "C": 56}
+    for col, width in how_to_widths.items():
+        howto.column_dimensions[col].width = width
     _write_header(
         howto,
         title="怎么用这份案例",
@@ -2414,22 +2510,31 @@ def build_vba(spec: VbaSpec) -> Path:
         legend=True,
     )
     header_row = 6
-    for idx, text in enumerate(["参数", "这一栏填什么", "说明"], start=1):
+    how_to_labels = ["参数", "这一栏填什么", "说明"]
+    for idx, text in enumerate(how_to_labels, start=1):
         cell = howto.cell(row=header_row, column=idx, value=text)
         cell.font = HEADER_FONT
         cell.fill = _fill(BLUE)
         cell.border = BORDER
-        cell.alignment = Alignment(horizontal="center", vertical="center")
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    _fit_row(
+        howto,
+        header_row,
+        [(text, _col_units(howto, idx) - 1.5) for idx, text in enumerate(how_to_labels, start=1)],
+        font_size=HEADER_FONT.sz or 10,
+        minimum=26,
+    )
     for offset, (label, value, note) in enumerate(spec.params):
         row = header_row + 1 + offset
+        spans: list[tuple[object, float]] = []
         for col, text in enumerate((label, value, note), start=1):
             cell = howto.cell(row=row, column=col, value=text)
             cell.font = BOLD_FONT if col == 2 else BODY_FONT
             cell.border = BORDER
             cell.fill = _fill(YELLOW_LIGHT if col == 2 else GREY)
             cell.alignment = Alignment(vertical="center", wrap_text=True)
-    for col, width in {"A": 24, "B": 30, "C": 56}.items():
-        howto.column_dimensions[col].width = width
+            spans.append((text, _col_units(howto, col) - 1.5))
+        _fit_row(howto, row, spans, font_size=BODY_FONT.sz or 10, minimum=MIN_ROW)
     notes_row = header_row + len(spec.params) + 2
     _write_notes(howto, notes_row, 3, "为什么这样设置", spec.why, PURPLE_LIGHT)
     howto.sheet_view.showGridLines = False

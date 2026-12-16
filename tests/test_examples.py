@@ -1,10 +1,13 @@
 """The bundled example workbooks must stay complete, green-free and copyable."""
 from __future__ import annotations
 
+import math
+import unicodedata
 from pathlib import Path
 
 import pytest
 from openpyxl import load_workbook
+from openpyxl.utils import get_column_letter
 
 from mkr.examples import (
     EXAMPLE_DIR,
@@ -86,6 +89,49 @@ def test_vba_workbook_has_three_sheets(key: str) -> None:
     assert workbook.sheetnames == VBA_SHEETS
     guide = workbook["怎么用"]
     assert "参数" in str(guide["A6"].value)
+
+
+def _units(text: str) -> float:
+    return sum(2.0 if unicodedata.east_asian_width(char) in ("W", "F") else 1.0 for char in text)
+
+
+def _usable_width(sheet, cell, merged: dict[tuple[int, int], float]) -> float:
+    span = merged.get((cell.row, cell.column))
+    if span is not None:
+        return span
+    return (sheet.column_dimensions[get_column_letter(cell.column)].width or 8.43) - 1.5
+
+
+def _lines(text: str, width: float) -> int:
+    return sum(max(1, math.ceil(_units(part) / max(width, 4.0))) for part in text.split("\n"))
+
+
+@pytest.mark.parametrize("key", all_example_keys())
+def test_every_text_cell_is_fully_visible(key: str) -> None:
+    """Wrapped text plus a fitted row height — nothing may be cut off."""
+    workbook = load_workbook(example_path(key))
+    for sheet in workbook.worksheets:
+        merged: dict[tuple[int, int], float] = {}
+        for rng in sheet.merged_cells.ranges:
+            merged[(rng.min_row, rng.min_col)] = (
+                sum(
+                    sheet.column_dimensions[get_column_letter(col)].width or 8.43
+                    for col in range(rng.min_col, rng.max_col + 1)
+                )
+                - 2.0
+            )
+        for row in sheet.iter_rows():
+            needed = 0.0
+            for cell in row:
+                if not isinstance(cell.value, str) or not cell.value.strip():
+                    continue
+                assert cell.alignment.wrap_text, (sheet.title, cell.coordinate)
+                if cell.value.startswith("="):
+                    continue
+                size = cell.font.sz or 10
+                needed = max(needed, _lines(cell.value, _usable_width(sheet, cell, merged)) * size * 1.55 + 5)
+            height = sheet.row_dimensions[row[0].row].height or 15.0
+            assert needed <= height + 0.6, (sheet.title, row[0].row, needed, height)
 
 
 def test_unknown_key_has_no_example() -> None:

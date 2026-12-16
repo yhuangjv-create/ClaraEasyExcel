@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.29-blue)
+![Version](https://img.shields.io/badge/version-1.25.30-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.29 — twenty-six macros)
+### VBA automation (v1.25.30 — twenty-six macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -147,7 +147,7 @@ Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → 
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts and runs the macro directly in the live workbook. An **Undo run** button appears beside it; it closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run.
 
-### Bundled examples (v1.25.29 — all 43 formulas + 26 macros)
+### Bundled examples (v1.25.30 — all 43 formulas + 26 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
@@ -290,7 +290,14 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.29 (2026-12-16)
+### Latest — v1.25.30 (2026-12-16)
+
+- **No text is clipped in the examples any more**: every row of all 69 workbooks is sized from its content and every prose cell wraps — the scene line (row 2, previously a fixed 18 pt and unwrapped), the intro (row 3, previously fixed 34 pt), table captions, headers, data rows, the "why it works" block, the pre-run notes, the parameter table and the explanation column are all folded to as many lines as they need.
+- Line counts are estimated with CJK glyphs counting as two character widths, then multiplied by the font size, so rows err on the tall side; column widths are applied before any text is written, so the estimate matches what Excel paints; formula cells are measured by their displayed result, not by the formula text.
+- Legend labels adapt: in a narrow column "输入区（可改）" renders as "输入区" so it stays on one line.
+- `tools/build_examples.py` gained `_fit_row` and friends, and a regression test now checks cell by cell that wrapping is on and the row height is sufficient. Ruff and **483 tests** pass.
+
+### v1.25.29 (2026-12-16)
 
 - **Every one of the 26 macros now ships a worked case**: the **Example ▾** button on the macro setup screen is available for all of them, and each workbook has the same three sheets — `案例数据` (raw data before the run, yellow cells editable), `结果预览` (a snapshot of the result to check cell by cell) and `怎么用` (each parameter, what to type, and why, down to the column letter).
 - Scenarios are real work: a school (merging three monthly test sheets, renaming ten class tabs, de-duplicating course sign-ups, sorting and hiding sheets), accounting (bank-versus-book reconciliation, exporting three statements to PDF, merging twelve monthly report files, payslips, a clickable index, fixing text-numbers), business (splitting a master sheet by region, replacing part numbers inside one range only, cleaning CRM customer names, one workbook per salesperson, progressive versus whole-amount commission, subtotal by region and category) and production (dropping blank shop-floor rows, unmerging and filling workshop cells, a four-warehouse freight matrix, Monte Carlo P90 for a project cost).
