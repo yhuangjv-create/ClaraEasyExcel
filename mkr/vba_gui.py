@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLayout,
     QLineEdit,
+    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
@@ -41,6 +42,7 @@ from PySide6.QtWidgets import (
 
 from mkr import __version__
 from mkr.config import Config
+from mkr.examples import get_example, has_example, preview_example, save_example
 from mkr.i18n import tr
 from mkr.vba import get_template
 
@@ -673,6 +675,16 @@ class VbaSetupScreen(QWidget):
         self.btn_cancel.setStyleSheet(style.BTN_GHOST)
         self.btn_cancel.clicked.connect(self.cancelled.emit)
         bottom.addWidget(self.btn_cancel)
+        self.btn_example = QPushButton()
+        self.btn_example.setStyleSheet(style.BTN_GHOST)
+        self.btn_example.setVisible(False)
+        self._example_menu = QMenu(self)
+        self._act_example_preview = self._example_menu.addAction("")
+        self._act_example_preview.triggered.connect(self._preview_example)
+        self._act_example_download = self._example_menu.addAction("")
+        self._act_example_download.triggered.connect(self._download_example)
+        self.btn_example.setMenu(self._example_menu)
+        bottom.addWidget(self.btn_example)
         bottom.addStretch(1)
         self.btn_generate = QPushButton()
         self.btn_generate.setStyleSheet(style.BTN)
@@ -703,6 +715,10 @@ class VbaSetupScreen(QWidget):
         self.btn_config_import.setText(tr("vba_config_import", lang=lang))
         self.btn_config_export.setText(tr("vba_config_export", lang=lang))
         self.config_row.setVisible(bool(self.template and self.template.supports_config))
+        self.btn_example.setText(tr("example_button", lang=lang))
+        self._act_example_preview.setText(tr("example_preview", lang=lang))
+        self._act_example_download.setText(tr("example_download", lang=lang))
+        self._sync_example_menu()
         if self.template is None:
             self.title.setText("")
             self.desc.setText("")
@@ -714,6 +730,45 @@ class VbaSetupScreen(QWidget):
             self.template.zh_desc if lang == "zh" else self.template.en_desc
         )
         self._rebuild_form(lang)
+
+    # ---------- bundled example ----------
+    def _sync_example_menu(self) -> None:
+        """Show the example button only for templates that ship a workbook."""
+        key = self.template.name if self.template else ""
+        example = get_example(key) if key else None
+        self.btn_example.setVisible(example is not None and has_example(key))
+        if example is None:
+            return
+        lang = Config.get().lang
+        self.btn_example.setToolTip(example.zh_summary if lang == "zh" else example.en_summary)
+
+    def _preview_example(self) -> None:
+        lang = Config.get().lang
+        try:
+            preview_example(self.template.name)
+        except OSError:
+            self.error.setText(tr("example_missing", lang=lang))
+        else:
+            self.error.setText("")
+
+    def _download_example(self) -> None:
+        lang = Config.get().lang
+        key = self.template.name if self.template else ""
+        if not has_example(key):
+            self.error.setText(tr("example_missing", lang=lang))
+            return
+        suggested = str(Path.home() / "Desktop" / f"{key} 示例.xlsx")
+        path, _ = QFileDialog.getSaveFileName(
+            self, tr("example_save_title", lang=lang), suggested, "Excel (*.xlsx)"
+        )
+        if not path:
+            return
+        try:
+            target = save_example(key, path)
+        except OSError:
+            self.error.setText(tr("example_missing", lang=lang))
+            return
+        self.error.setText(tr("example_saved", lang=lang, path=str(target)))
 
     def _rebuild_form(self, lang: str) -> None:
         previous = self._pending_values or (self.values() if self._fields else {})

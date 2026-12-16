@@ -8,6 +8,7 @@ from __future__ import annotations
 import colorsys
 import re
 import sys
+from pathlib import Path
 from typing import Any, Callable
 
 from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QSize, Qt, QTimer, Signal
@@ -18,6 +19,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QColorDialog,
     QComboBox,
+    QFileDialog,
     QFrame,
     QGraphicsDropShadowEffect,
     QGraphicsOpacityEffect,
@@ -39,6 +41,7 @@ from PySide6.QtWidgets import (
 
 from mkr import __version__
 from mkr.config import DEFAULT_THEME, Config
+from mkr.examples import get_example, has_example, preview_example, save_example
 from mkr.excel_bridge import ExcelComBridge
 from mkr.formulas import base as fbase  # noqa: F401 — triggers registry
 from mkr.formulas import probe
@@ -1115,6 +1118,17 @@ class WizardScreen(QWidget):
         self.btn_cancel.setStyleSheet(Style.BTN_GHOST)
         self.btn_cancel.clicked.connect(self.cancelled.emit)
         bottom.addWidget(self.btn_cancel)
+        self.btn_example = QPushButton()
+        self.btn_example.setStyleSheet(Style.BTN_GHOST)
+        self.btn_example.setVisible(False)
+        # One button, two actions: open the shipped workbook, or copy it out.
+        self._example_menu = QMenu(self)
+        self._act_example_preview = self._example_menu.addAction("")
+        self._act_example_preview.triggered.connect(self._preview_example)
+        self._act_example_download = self._example_menu.addAction("")
+        self._act_example_download.triggered.connect(self._download_example)
+        self.btn_example.setMenu(self._example_menu)
+        bottom.addWidget(self.btn_example)
         bottom.addStretch(1)
         self.btn_prev = QPushButton()
         self.btn_prev.setStyleSheet(Style.BTN_GHOST)
@@ -1143,6 +1157,7 @@ class WizardScreen(QWidget):
         self._prefill_output()
         self._render_step()
         self._render_tips()
+        self._sync_example_menu()
 
     def _prefill_output(self) -> None:
         """Start from the cell Excel already has selected.
@@ -1267,7 +1282,55 @@ class WizardScreen(QWidget):
         # The back button sits left of “Next”; it must always be labelled —
         # it was created and wired but never given text, so it showed blank.
         self.btn_prev.setText(tr("wizard_prev", lang=lang))
+        self._sync_example_menu()
         self._update_pick_buttons()
+
+    # ---------- bundled example ----------
+    def _example_key(self) -> str:
+        return self.formula.name if self.formula else ""
+
+    def _sync_example_menu(self) -> None:
+        """Show the example button only for features that ship a workbook."""
+        if getattr(self, "btn_example", None) is None:
+            return
+        lang = Config.get().lang
+        key = self._example_key()
+        example = get_example(key) if key else None
+        self.btn_example.setVisible(example is not None and has_example(key))
+        if example is None:
+            return
+        self.btn_example.setText(tr("example_button", lang=lang))
+        self._act_example_preview.setText(tr("example_preview", lang=lang))
+        self._act_example_download.setText(tr("example_download", lang=lang))
+        self.btn_example.setToolTip(example.zh_summary if lang == "zh" else example.en_summary)
+
+    def _preview_example(self) -> None:
+        lang = Config.get().lang
+        try:
+            preview_example(self._example_key())
+        except OSError:
+            self.warn_label.setText(tr("example_missing", lang=lang))
+        else:
+            self.warn_label.setText("")
+
+    def _download_example(self) -> None:
+        lang = Config.get().lang
+        key = self._example_key()
+        if not has_example(key):
+            self.warn_label.setText(tr("example_missing", lang=lang))
+            return
+        suggested = str(Path.home() / "Desktop" / f"{key} 示例.xlsx")
+        path, _ = QFileDialog.getSaveFileName(
+            self, tr("example_save_title", lang=lang), suggested, "Excel (*.xlsx)"
+        )
+        if not path:
+            return
+        try:
+            target = save_example(key, path)
+        except OSError:
+            self.warn_label.setText(tr("example_missing", lang=lang))
+            return
+        self.warn_label.setText(tr("example_saved", lang=lang, path=str(target)))
 
     def _current_value(self) -> str:
         step = self.steps[self.current]
