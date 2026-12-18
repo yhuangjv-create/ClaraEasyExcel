@@ -1082,7 +1082,11 @@ class ExcelComBridge:
             return {"ok": False, "error": "invalid_module_name"}
 
         def _work() -> dict:
+            _clear_macro_status(self._excel)
             self._excel.Run(_macro_run_name(module_name))
+            error = _macro_error(self._excel)
+            if error:
+                return {"ok": False, "error": "run_failed", "detail": error}
             return {"ok": True, "data": module_name}
 
         return self._with_protection(_work)
@@ -1135,6 +1139,7 @@ class ExcelComBridge:
             try:
                 _vba_insert_raw(workbook, module_name, code)
                 started = time.time()
+                _clear_macro_status(self._excel)
                 self._excel.Run(_macro_run_name(module_name))
                 elapsed = round(time.time() - started, 2)
             except Exception as exc:
@@ -1142,6 +1147,14 @@ class ExcelComBridge:
                     "ok": False,
                     "error": "run_failed",
                     "detail": str(exc),
+                    "data": {"backup": backup, "original": full_name},
+                }
+            error = _macro_error(self._excel)
+            if error:
+                return {
+                    "ok": False,
+                    "error": "run_failed",
+                    "detail": error,
                     "data": {"backup": backup, "original": full_name},
                 }
             return {
@@ -1193,8 +1206,17 @@ class ExcelComBridge:
                 old_security = None
             scratch = app.Workbooks.Add()
             _vba_insert_raw(scratch, module_name, code)
+            _clear_macro_status(app)
             app.Run(_macro_run_name(module_name))
             elapsed = round(time.time() - started, 2)
+            error = _macro_error(app)
+            if error:
+                return {
+                    "ok": False,
+                    "error": "run_failed",
+                    "detail": error,
+                    "data": {"started_excel": started_excel},
+                }
             return {
                 "ok": True,
                 "data": {
@@ -1345,6 +1367,28 @@ def _vba_export_component(component, module_name: str) -> str:
     path = os.path.join(folder, f"{stamp}_{module_name}.bas")
     component.Export(path)
     return path
+
+
+def _clear_macro_status(app) -> None:
+    try:
+        app.StatusBar = False
+    except Exception:
+        pass
+
+
+def _macro_error(app) -> str:
+    """Read the soft error a Clara macro leaves on Excel's status bar.
+
+    VBA cannot raise back to COM without opening the VBE error dialog, which
+    blocks an automated run.  Clara macros therefore report failures as
+    ``ClaraEasyExcel|ERROR|message`` on the status bar and exit normally.
+    """
+    try:
+        status = str(getattr(app, "StatusBar", "") or "")
+    except Exception:
+        return ""
+    prefix = "ClaraEasyExcel|ERROR|"
+    return status[len(prefix):] if status.startswith(prefix) else ""
 
 
 def _macro_run_name(module_name: str) -> str:

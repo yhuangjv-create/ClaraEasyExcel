@@ -182,7 +182,7 @@ def test_batch_convert_closes_excel_after_running(app, monkeypatch, tmp_path):
     win.close()
 
 
-def test_subtotal_keeps_excel_open_for_the_result(app, monkeypatch, tmp_path):
+def test_subtotal_runs_in_current_workbook(app, monkeypatch, tmp_path):
     monkeypatch.setattr(
         "mkr.gui.QMessageBox.question",
         lambda *args, **kwargs: QMessageBox.StandardButton.Yes,
@@ -193,7 +193,8 @@ def test_subtotal_keeps_excel_open_for_the_result(app, monkeypatch, tmp_path):
     win._run_vba_direct()
     app.processEvents()
 
-    assert win.bridge.standalone_calls
+    assert win.bridge.run_calls
+    assert win.bridge.standalone_calls == []
     assert win.bridge.quit_calls == 0  # the saved result is left open
     win.close()
 

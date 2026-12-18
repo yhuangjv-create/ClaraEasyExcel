@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.31-blue)
+![Version](https://img.shields.io/badge/version-1.25.32-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.31 — twenty-six macros)
+### VBA automation (v1.25.32 — twenty-six macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -147,7 +147,7 @@ Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → 
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts and runs the macro directly in the live workbook. An **Undo run** button appears beside it; it closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run.
 
-### Bundled examples (v1.25.31 — all 43 formulas + 26 macros)
+### Bundled examples (v1.25.32 — all 43 formulas + 26 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
@@ -289,6 +289,16 @@ MIT — see [LICENSE](./LICENSE)
 
 <a id="changelog"></a>
 ## Changelog
+
+### Latest — v1.25.32 (2026-12-18)
+
+- **Fixed the TieredCalc example that would not run and corrupted its own tier table**: the first 14 title/description rows are now excluded from the calculation range, so the tier table `A7:C11` and its rate column are no longer treated as sales rows. Corrected the progressive commission and difference values for Li Qiang and Wang Fang (13,000 / 32,500; differences 9,500 / 19,500).
+- **A failing macro no longer freezes Excel**: VBA run-time errors used to open a hidden VBE debug dialog, and an automated run had nobody to click "End", so the app waited forever. Every macro now writes `ClaraEasyExcel|ERROR|reason` to Excel's status bar and exits normally; the app reads it and reports the failure, so "Run now" can no longer hang.
+- **Seven single-sheet examples now run straight from the download**: Delete Blank Rows, Replace in Range, Deduplicate Rows, Unmerge & Fill, Fill Blanks, Clean Text and Split Cell Text now point at the real sheet name, range and header row (row 7) of the shipped workbook instead of fictional sheets such as "报名表" or "明细表".
+- **Split By Column gained a Header rows option**: it can skip the six title/description rows at the top of the example and split from row 8; the default stays 1 and leaves ordinary tables unchanged.
+- **Subtotal By Group no longer opens a file picker when the source is blank**: blank now means the current workbook, so the example runs with one click and writes `区域品类汇总.xlsx` beside it; a typed path still opens that file.
+- **Verification**: all 26 macros were run against their sample workbooks. Every single-workbook case now completes (merge sheets, rename sheets, split sheets/workbooks, dedupe, replace, tiered commission, distance matrix, Monte Carlo, payslips, sheet sort/index/PDF export and more). The five folder/two-file cases (merge folder, batch convert, folder pipeline, move columns across files, reconcile two files) still need the user's own folder or pair of files and now fail with a clear message instead of hanging.
+- Ruff and **579 tests** pass.
 
 ### Latest — v1.25.31 (2026-12-16)
 

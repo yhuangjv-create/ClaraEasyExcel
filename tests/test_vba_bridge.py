@@ -4,9 +4,19 @@ from mkr import excel_bridge
 from mkr.excel_bridge import ExcelComBridge
 
 
+def test_macro_soft_error_is_read_from_the_status_bar():
+    class FakeApp:
+        StatusBar = "ClaraEasyExcel|ERROR|下标越界"
+
+    assert excel_bridge._macro_error(FakeApp()) == "下标越界"
+    FakeApp.StatusBar = "ClaraEasyExcel: 12 row(s) calculated"
+    assert excel_bridge._macro_error(FakeApp()) == ""
+    FakeApp.StatusBar = False
+    assert excel_bridge._macro_error(FakeApp()) == ""
+
+
 def test_invalid_module_names_are_rejected_before_com():
     bridge = ExcelComBridge()
-
     bad_name = bridge.insert_vba_module("Bad Name", "Option Explicit")
     no_prefix = bridge.insert_vba_module("Other_Module", "Option Explicit")
     assert bad_name["error"] == "invalid_module_name"

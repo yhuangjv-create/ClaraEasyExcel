@@ -78,10 +78,12 @@ def test_split_column_and_rename_args_are_validated():
 
 
 def test_split_by_column_compiles_and_retries_conflicting_sheet_names():
-    code = get_template("SplitByColumn").build(column="J")
+    code = get_template("SplitByColumn").build(column="J", header_rows="7")
     # Worksheet has no Worksheet member; this used to break compilation at run time.
     assert "src.Worksheet" not in code
     assert 'src.Range(colLetter & "1").Column' in code
+    assert "headerRows = 7" in code
+    assert "firstRow = headerRows + 1" in code
     # Excel treats full-width and half-width sheet names as duplicates.
     assert "Clara_UniqueSheetName dst, baseName" in code
     assert "Paste:=xlPasteValuesAndNumberFormats" in code
@@ -502,9 +504,10 @@ def test_subtotal_builds_group_and_value_logic():
     assert "Clara_SubStyle" in code
     assert "src.Cells(srcTop + i - 1" in code
     assert ".ColumnWidth =" in code
-    # No .xlsm needed: the macro opens the source file and saves a new .xlsx.
-    assert template.needs_workbook is False
-    assert "ThisWorkbook" not in code
+    # Blank source means the macro runs in the current workbook; a typed path
+    # still opens a separate file and saves a new .xlsx beside it.
+    assert template.needs_workbook is True
+    assert "Set srcWb = ThisWorkbook" in code
     assert "Workbooks.Open" in code
     assert "Clara_SubFindOpen" in code
     assert "SaveAs FileName:=outDir" in code and "FileFormat:=51" in code
