@@ -2506,6 +2506,15 @@ class SidecarWindow(QWidget):
             converted = str(data.get("converted") or "")
             if converted:
                 text += "\n" + tr("vba_run_converted", lang=lang, path=converted)
+                # A brand-new .xlsm was produced: pop it up right away so the
+                # user sees the result instead of hunting for the file.
+                try:
+                    shown = self.bridge.present_active_workbook()
+                    if not shown.get("ok"):
+                        self.bridge.connect()
+                        self.bridge.present_active_workbook()
+                except Exception:
+                    pass
             self.vba_preview.show_message(text)
             elapsed = str(data.get("elapsed", ""))
             self._set_status(lambda lang: tr(ok_key, lang=lang, sec=elapsed))

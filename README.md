@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.34-blue)
+![Version](https://img.shields.io/badge/version-1.25.35-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.34 — twenty-six macros)
+### VBA automation (v1.25.35 — twenty-six macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -147,7 +147,7 @@ Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → 
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts and runs the macro directly in the live workbook. An **Undo run** button appears beside it; it closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An `.xlsx` workbook is no longer a dead end**: Run now saves a same-named `.xlsm` copy next to it (or `name（宏运行）.xlsm` when that name is taken), inserts and runs there, and leaves the original `.xlsx` untouched — the result window is the copy. Only **Insert module** still needs a real `.xlsm`.
 
-### Bundled examples (v1.25.34 — all 43 formulas + 26 macros)
+### Bundled examples (v1.25.35 — all 43 formulas + 26 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
@@ -290,7 +290,12 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.34 (2026-12-18)
+### Latest — v1.25.35 (2026-12-18)
+
+- **The new file is previewed the moment an `.xlsx` run finishes**: the run produces an `.xlsm` copy, but the results only lived in memory and the window stayed behind the app, so the file had to be found by hand. Whenever a new file is produced, the program now raises that workbook's window (restoring it from minimised or hidden), activates the workbook, and shows the copy's full path in the message.
+- Only runs that produced a new file steal focus; running inside your own `.xlsm` leaves the window alone. `ruff` clean, **583 tests pass**.
+
+### v1.25.34 (2026-12-18)
 
 - **Fixed the "nothing is written at all" regression from v1.25.33**: that build skipped every row the tier table occupied. When the tier table sits beside the data (data in A1:E5, tiers in G1:I5 — same rows, different columns) the data rows were skipped with it, so the copy matched the source exactly. Protection now applies only when the **columns also overlap** (the read/write columns intersect the tier range), so a side-by-side tier table no longer hides the data.
 - **The converted copy is saved with its results**: after an `.xlsx` is converted and the macro runs, the `.xlsm` copy is saved immediately. Previously only memory changed, so the `.xlsm` on disk looked identical to the source `.xlsx` and "had no results" when opened.

@@ -234,9 +234,10 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "en": "Creates an .xlsm copy and runs there; the original .xlsx is untouched.",
     },
     "vba_run_converted": {
-        "zh": "当前工作簿是 .xlsx，已自动另存为：\n{path}\n并在副本中运行；原文件未改动。",
-        "en": "The workbook was .xlsx, so it was saved as:\n{path}\nand run there; "
-              "the original file is untouched.",
+        "zh": "当前工作簿是 .xlsx，已自动另存为：\n{path}\n"
+              "并立即弹出该文件预览；原文件未改动。",
+        "en": "The workbook was .xlsx, so it was saved as:\n{path}\n"
+              "and its preview was opened; the original file is untouched.",
     },
     "vba_copy_failed": {
         "zh": "无法生成 .xlsm 副本（文件可能被占用或文件夹只读），请另存为 .xlsm 后再运行。",

@@ -1288,6 +1288,43 @@ class ExcelComBridge:
             self._hwnd = None
         return app, True
 
+    def present_active_workbook(self) -> dict:
+        """Bring the workbook that just ran to the front (the result preview).
+
+        Used after a .xlsx run hops to a new .xlsm copy: the copy only exists
+        to show the result, so raising its window is the preview the user asked
+        for.  The already-bound Excel instance is used directly — re-attaching
+        would fail while the window is hidden or in the background.
+        """
+        app = getattr(self, "_excel", None)
+        if app is None:
+            return {"ok": False, "error": "excel_not_connected"}
+        if pythoncom is not None:
+            pythoncom.CoInitialize()
+        try:
+            workbook = app.ActiveWorkbook
+            if workbook is None:
+                return {"ok": False, "error": "no_workbook"}
+            try:
+                app.Visible = True
+            except Exception:
+                pass
+            try:
+                app.WindowState = -4143  # xlNormal, also un-minimises
+            except Exception:
+                pass
+            try:
+                workbook.Activate()
+            except Exception:
+                pass
+            try:
+                app.ActiveWindow.Activate()
+            except Exception:
+                pass
+            return {"ok": True, "data": {"workbook": str(workbook.Name)}}
+        except Exception as exc:
+            return {"ok": False, "error": "preview_failed", "detail": str(exc)}
+
     def undo_vba_run(self, backup_path: str, original_path: str) -> dict:
         """Restore the pre-run file copy, then reopen the workbook.
 

@@ -251,6 +251,39 @@ def test_live_run_keeps_a_macro_workbook_in_place(monkeypatch, tmp_path):
     assert "saveas" not in events
 
 
+def test_present_active_workbook_raises_the_excel_window(monkeypatch):
+    calls = []
+
+    class FakeWindow:
+        def Activate(self):
+            calls.append("window")
+
+    class FakeBook:
+        Name = "结果.xlsm"
+
+        def Activate(self):
+            calls.append("book")
+
+    class FakeApp:
+        ActiveWorkbook = FakeBook()
+        ActiveWindow = FakeWindow()
+
+        def __setattr__(self, name, value):
+            calls.append((name, value))
+            object.__setattr__(self, name, value)
+
+    bridge = ExcelComBridge()
+    bridge._excel = FakeApp()
+    monkeypatch.setattr(ExcelComBridge, "_with_protection", lambda self, work: work())
+
+    result = bridge.present_active_workbook()
+
+    assert result["ok"] is True
+    assert ("Visible", True) in calls
+    assert "book" in calls
+    assert "window" in calls
+
+
 def test_macro_copy_path_never_overwrites_the_source(monkeypatch, tmp_path):
     xlsx = tmp_path / "报表.xlsx"
     xlsx.write_bytes(b"xlsx")
