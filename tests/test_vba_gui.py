@@ -463,6 +463,28 @@ def test_xlsx_workbook_requires_macro_format(app):
     win.close()
 
 
+def test_tier_range_box_takes_the_dragged_tier_table(app, monkeypatch):
+    import mkr.vba_gui as vba_gui
+
+    monkeypatch.setattr(vba_gui, "_excel_is_foreground", lambda: True)
+    win = _new_window(app)
+    win._open_vba("ReplaceInRange")
+    app.processEvents()
+    setup = win.vba_setup
+    setup.start("TieredCalc")
+    app.processEvents()
+    bridge = win.bridge
+
+    tier_box = setup._fields["tier_range"]
+    setup._on_focus_changed(None, tier_box)
+    bridge.selection = {**bridge.selection, "address": "G2:I5", "ref": "Sheet1!G2:I5"}
+    setup._poll_excel_pick()
+
+    # The address itself, not the value of the first cell in the selection.
+    assert tier_box.text() == "G2:I5"
+    win.close()
+
+
 def test_vba_setup_fills_focused_box_from_excel_selection(app, monkeypatch):
     import mkr.vba_gui as vba_gui
 

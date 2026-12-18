@@ -7096,8 +7096,9 @@ class TieredCalc(VbaTemplate):
                 "Tier table range",
                 default="F2:H6",
                 required=True,
-                zh_hint="三列：下限、上限、费率；可带工作表名，如 档位!A2:C6",
-                en_hint="Three columns: lower, upper, rate; may be sheet-qualified",
+                zh_hint="先点这个框，再到 Excel 里框选档位表即可自动识别；三列：下限、上限、费率，可带工作表名",
+                en_hint="Click this box, then drag over the tier table in Excel to fill it in; "
+                        "three columns: lower, upper, rate",
             ),
             VbaArg(
                 "result_column",
