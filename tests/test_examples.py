@@ -54,7 +54,10 @@ def test_every_example_ships_a_workbook() -> None:
 
 
 def test_files_directory_matches_registry() -> None:
-    on_disk = {p.stem for p in EXAMPLE_DIR.glob("*.xlsx")}
+    # Excel leaves ~$name.xlsx lock files behind while a user has a sample open.
+    on_disk = {
+        p.stem for p in EXAMPLE_DIR.glob("*.xlsx") if not p.name.startswith("~$")
+    }
     assert on_disk == set(EXAMPLES)
 
 

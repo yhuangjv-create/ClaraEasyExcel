@@ -852,6 +852,27 @@ def test_vba_form_without_columns_stays_single_column(app):
     win.close()
 
 
+def test_four_column_form_wraps_into_two_rows_of_two(app):
+    """「坐标距离/运费矩阵」声明了 4 列，只并排两列，其余落到下一行。"""
+    from PySide6.QtWidgets import QHBoxLayout
+
+    win = _new_window(app)
+    win._open_vba("DistanceMatrix")
+    app.processEvents()
+    setup = win.vba_setup
+    setup._rebuild_form("zh")
+
+    rows = [
+        setup.form_layout.itemAt(i).layout()
+        for i in range(setup.form_layout.count())
+        if isinstance(setup.form_layout.itemAt(i).layout(), QHBoxLayout)
+    ]
+    assert [row.count() for row in rows] == [2, 2]
+    assert setup._fields["sheet"] is not None
+    assert setup._fields["base_fee"] is not None
+    win.close()
+
+
 def test_reconcile_form_shows_a_and_b_side_by_side_english(app):
     win = _new_window(app)
     win._open_vba("ReconcileSheets")

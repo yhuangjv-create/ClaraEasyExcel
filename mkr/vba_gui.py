@@ -817,20 +817,22 @@ class VbaSetupScreen(QWidget):
         self._clear_form()
         self._fields = {}
         style = _ui().Style
-        # Templates may declare a side-by-side form (A table | B table): those
-        # keys go into two column layouts, everything else stays full width below.
+        # Templates may declare side-by-side columns (A table | B table). At
+        # most two fit across; extra columns wrap into rows below instead of
+        # stretching the form wider than the window.
         columns = [column for column in self.template.form_columns if column]
         column_of: dict[str, QVBoxLayout] = {}
         if len(columns) >= 2:
-            row = QHBoxLayout()
-            row.setSpacing(14)
-            for keys in columns:
-                box = QVBoxLayout()
-                box.setSpacing(6)
-                row.addLayout(box, 1)
-                for key in keys:
-                    column_of[key] = box
-            self.form_layout.addLayout(row)
+            for start in range(0, len(columns), 2):
+                row = QHBoxLayout()
+                row.setSpacing(14)
+                for keys in columns[start:start + 2]:
+                    box = QVBoxLayout()
+                    box.setSpacing(6)
+                    row.addLayout(box, 1)
+                    for key in keys:
+                        column_of[key] = box
+                self.form_layout.addLayout(row)
         for arg in self.template.args():
             layout = column_of.get(arg.key, self.form_layout)
             compact = arg.key in column_of
