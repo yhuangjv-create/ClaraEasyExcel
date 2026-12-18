@@ -223,6 +223,26 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "zh": "当前工作簿不能保存宏，请先另存为 .xlsm。",
         "en": "This workbook cannot store macros — save it as .xlsm first.",
     },
+    "vba_xlsm_autorun": {
+        "zh": "当前是 .xlsx 工作簿：点「直接运行」会自动生成 .xlsm 副本并在副本里运行，"
+              "原文件保持不变。",
+        "en": "This is an .xlsx workbook: Run now creates a macro-enabled .xlsm copy "
+              "and runs there, leaving the original file untouched.",
+    },
+    "vba_run_note_convert": {
+        "zh": "自动生成 .xlsm 副本后直接运行；原 .xlsx 不变，运行结果在副本里。",
+        "en": "Creates an .xlsm copy and runs there; the original .xlsx is untouched.",
+    },
+    "vba_run_converted": {
+        "zh": "当前工作簿是 .xlsx，已自动另存为：\n{path}\n并在副本中运行；原文件未改动。",
+        "en": "The workbook was .xlsx, so it was saved as:\n{path}\nand run there; "
+              "the original file is untouched.",
+    },
+    "vba_copy_failed": {
+        "zh": "无法生成 .xlsm 副本（文件可能被占用或文件夹只读），请另存为 .xlsm 后再运行。",
+        "en": "Could not create the .xlsm copy (file in use or folder read-only) — "
+              "save as .xlsm and run again.",
+    },
     "vba_save_as": {"zh": "另存为 .xlsm", "en": "Save as .xlsm"},
     "vba_save_as_steps": {
         "zh": "① 在弹出的「另存为」窗口中，保存类型选「Excel 启用宏的工作簿 (*.xlsm)」\n"

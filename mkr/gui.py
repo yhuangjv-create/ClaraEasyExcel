@@ -2400,6 +2400,7 @@ class SidecarWindow(QWidget):
             "excel_not_connected": "vba_no_excel",
             "excel_busy": "vba_excel_busy",
             "insert_failed": "vba_insert_failed",
+            "macro_copy_failed": "vba_copy_failed",
             "run_failed": "vba_run_failed",
             "save_failed": "vba_run_failed",
             "backup_failed": "vba_run_failed",
@@ -2502,6 +2503,9 @@ class SidecarWindow(QWidget):
             self.vba_preview.set_undo_available(self._vba_undo is not None)
             ok_key = "vba_run_ok_standalone" if standalone else "vba_run_ok"
             text = tr(ok_key, lang=lang, sec=data.get("elapsed", ""))
+            converted = str(data.get("converted") or "")
+            if converted:
+                text += "\n" + tr("vba_run_converted", lang=lang, path=converted)
             self.vba_preview.show_message(text)
             elapsed = str(data.get("elapsed", ""))
             self._set_status(lambda lang: tr(ok_key, lang=lang, sec=elapsed))

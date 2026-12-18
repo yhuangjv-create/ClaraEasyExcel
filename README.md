@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.32-blue)
+![Version](https://img.shields.io/badge/version-1.25.33-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.32 — twenty-six macros)
+### VBA automation (v1.25.33 — twenty-six macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -145,9 +145,9 @@ Safety: no `MsgBox`, `Shell`, external programs, or file deletion in any templat
 
 Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → Trust Center → Macro Settings → Trust access to the VBA project object model**. When that setting is off, insertion is disabled while **Copy code** remains available; the tool never edits the registry or lowers macro security.
 
-**Run now** saves the workbook, snapshots the saved file as an undo point, then inserts and runs the macro directly in the live workbook. An **Undo run** button appears beside it; it closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run.
+**Run now** saves the workbook, snapshots the saved file as an undo point, then inserts and runs the macro directly in the live workbook. An **Undo run** button appears beside it; it closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An `.xlsx` workbook is no longer a dead end**: Run now saves a same-named `.xlsm` copy next to it (or `name（宏运行）.xlsm` when that name is taken), inserts and runs there, and leaves the original `.xlsx` untouched — the result window is the copy. Only **Insert module** still needs a real `.xlsm`.
 
-### Bundled examples (v1.25.32 — all 43 formulas + 26 macros)
+### Bundled examples (v1.25.33 — all 43 formulas + 26 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
@@ -290,17 +290,16 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.32 (2026-12-18)
+### Latest — v1.25.33 (2026-12-18)
 
-- **Fixed the TieredCalc example that would not run and corrupted its own tier table**: the first 14 title/description rows are now excluded from the calculation range, so the tier table `A7:C11` and its rate column are no longer treated as sales rows. Corrected the progressive commission and difference values for Li Qiang and Wang Fang (13,000 / 32,500; differences 9,500 / 19,500).
-- **A failing macro no longer freezes Excel**: VBA run-time errors used to open a hidden VBE debug dialog, and an automated run had nobody to click "End", so the app waited forever. Every macro now writes `ClaraEasyExcel|ERROR|reason` to Excel's status bar and exits normally; the app reads it and reports the failure, so "Run now" can no longer hang.
-- **Seven single-sheet examples now run straight from the download**: Delete Blank Rows, Replace in Range, Deduplicate Rows, Unmerge & Fill, Fill Blanks, Clean Text and Split Cell Text now point at the real sheet name, range and header row (row 7) of the shipped workbook instead of fictional sheets such as "报名表" or "明细表".
-- **Split By Column gained a Header rows option**: it can skip the six title/description rows at the top of the example and split from row 8; the default stays 1 and leaves ordinary tables unchanged.
-- **Subtotal By Group no longer opens a file picker when the source is blank**: blank now means the current workbook, so the example runs with one click and writes `区域品类汇总.xlsx` beside it; a typed path still opens that file.
-- **Verification**: all 26 macros were run against their sample workbooks. Every single-workbook case now completes (merge sheets, rename sheets, split sheets/workbooks, dedupe, replace, tiered commission, distance matrix, Monte Carlo, payslips, sheet sort/index/PDF export and more). The five folder/two-file cases (merge folder, batch convert, folder pipeline, move columns across files, reconcile two files) still need the user's own folder or pair of files and now fail with a clear message instead of hanging.
-- Ruff and **579 tests** pass.
+- **The tiered-calculation example now runs correctly with the parameters it prints**: its "header rows" value was 1, so the macro started on row 2, read the tier table's upper bounds (50000/100000/200000/999999999) as sales figures and wrote results back into the rate column — the tier table was destroyed and the answers could not match. It is now 14 (rows 1–14 hold titles, the tier table and the data header), so only rows 15–18 are calculated; rates 0.03/0.08/0.15/0.20 survive and the results are 960 / 4540 / 13000 / 32500.
+- **Header rows for tiered calculation now accept 0–50** (every other macro stays at 0–10): the tier table usually sits above the data, so a ten-row ceiling could not even be filled in. Only this one template was widened.
+- **A second safety net: the rows occupied by the tier table are always skipped.** The macro reads the tier range's row span first and never scans or writes inside it, so even "header rows = 1" leaves the tier table intact (tested: 960 / 4540 / 13000 / 32500 with the rates untouched). Nothing is skipped when the tier table lives on another sheet.
+- **Wrong reference numbers in that example are fixed**: the preview listed 12900 / 28900 with differences 9600 / 23100, but "each band pays its own rate" gives **13000 / 32500** with differences **9500 / 19500**; the preview now matches the SUMPRODUCT formulas on the data sheet.
+- **Run now works on `.xlsx` workbooks**: previously the button was greyed out for the bundled examples (`.xlsx`) with "save it as .xlsm first". It now saves an `.xlsm` copy beside the original, runs there and reports the copy path; the original file is untouched. Only when the copy cannot be written (file locked, read-only folder) does it ask you to save as `.xlsm`.
+- **Insert module** still requires a real `.xlsm / .xlsb / .xls`, unchanged. Verified with `ruff` and **582 tests**.
 
-### Latest — v1.25.31 (2026-12-16)
+### v1.25.31 (2026-12-16)
 
 - **Output is highlighted everywhere**: in all 69 examples, every formula or macro output cell now wears a callout style — light-blue fill, bold navy text and a thick blue border — with an orange accent bar under the output-column header and a "▸" marker on the output table caption, so the answer is impossible to miss.
 - **When output lands in a new sheet, that sheet tab is highlighted too**: the 26 macro cases colour their 结果预览 tab blue, while the three tabs read orange (input 案例数据) / blue (output 结果预览) / purple (guide 怎么用); the 43 formula cases also mark their sheet tab blue.

@@ -67,6 +67,34 @@ def test_merge_branch_uses_literal_header_and_prefix_choices():
     assert "dst.Columns(c).ColumnWidth = ws.Columns" in kept
 
 
+def test_tiered_calc_skips_a_tall_title_and_tier_block():
+    # The bundled example keeps titles, the tier table and the data header in
+    # rows 1–14; header_rows must therefore accept more than ten rows, or the
+    # tier table would be scanned as data and overwritten.
+    template = get_template("TieredCalc")
+    values = {
+        "sheet": "案例数据",
+        "value_column": "B",
+        "header_rows": "14",
+        "tier_range": "A7:C11",
+        "result_column": "C",
+        "method": "progressive",
+        "decimals": "2",
+    }
+
+    assert template.validate(values) == []
+    code = template.build(**values)
+    assert "headerRows = 14" in code
+    # The tier rows are numbers too: they must never be read or overwritten,
+    # whatever the header count says.
+    assert "Set tierRange = ws.Range(tierAddress)" in code
+    assert "tierOnDataSheet" in code
+    assert "i >= tierFirstRow And i <= tierLastRow" in code
+    assert template.validate(dict(values, header_rows="50")) == []
+    assert template.validate(dict(values, header_rows="51"))
+    assert "headerRows = 1" in template.build(**dict(values, header_rows="x"))
+
+
 def test_split_column_and_rename_args_are_validated():
     split = get_template("SplitByColumn")
     rename = get_template("RenameSheets")
@@ -78,12 +106,10 @@ def test_split_column_and_rename_args_are_validated():
 
 
 def test_split_by_column_compiles_and_retries_conflicting_sheet_names():
-    code = get_template("SplitByColumn").build(column="J", header_rows="7")
+    code = get_template("SplitByColumn").build(column="J")
     # Worksheet has no Worksheet member; this used to break compilation at run time.
     assert "src.Worksheet" not in code
     assert 'src.Range(colLetter & "1").Column' in code
-    assert "headerRows = 7" in code
-    assert "firstRow = headerRows + 1" in code
     # Excel treats full-width and half-width sheet names as duplicates.
     assert "Clara_UniqueSheetName dst, baseName" in code
     assert "Paste:=xlPasteValuesAndNumberFormats" in code
@@ -504,10 +530,9 @@ def test_subtotal_builds_group_and_value_logic():
     assert "Clara_SubStyle" in code
     assert "src.Cells(srcTop + i - 1" in code
     assert ".ColumnWidth =" in code
-    # Blank source means the macro runs in the current workbook; a typed path
-    # still opens a separate file and saves a new .xlsx beside it.
-    assert template.needs_workbook is True
-    assert "Set srcWb = ThisWorkbook" in code
+    # No .xlsm needed: the macro opens the source file and saves a new .xlsx.
+    assert template.needs_workbook is False
+    assert "ThisWorkbook" not in code
     assert "Workbooks.Open" in code
     assert "Clara_SubFindOpen" in code
     assert "SaveAs FileName:=outDir" in code and "FileFormat:=51" in code

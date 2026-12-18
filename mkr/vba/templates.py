@@ -63,12 +63,12 @@ def _column_numbers(text: str) -> list[int] | None:
 
 
 def _header_rows(value) -> int:
-    """Header row count as an int in 0..50; anything odd falls back to 1."""
+    """Header row count as an int in 0..10; anything odd falls back to 1."""
     try:
         number = int(str(value).strip() or "1")
     except ValueError:
         return 1
-    return number if 0 <= number <= 50 else 1
+    return number if 0 <= number <= 10 else 1
 
 
 def _yes(values: dict[str, str], key: str, default: str = "yes") -> bool:
@@ -226,7 +226,7 @@ Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 513, "Clara_MergeSheets", message
 End Sub'''
         return module_code(
             subtitle_zh=f"把所有工作表汇总到「{target}」",
@@ -281,14 +281,6 @@ class SplitByColumn(VbaTemplate):
                 en_hint="Use a column letter such as A, B, or AB",
             ),
             VbaArg(
-                "header_rows",
-                "表头行数",
-                "Header rows",
-                default="1",
-                zh_hint="前几行是标题/表头，不参与拆分；通常填 1",
-                en_hint="Leading title/header rows excluded from the split; usually 1",
-            ),
-            VbaArg(
                 "keep_header",
                 "表头处理",
                 "Header handling",
@@ -310,15 +302,11 @@ class SplitByColumn(VbaTemplate):
         sheet = str(values.get("sheet", "")).strip()
         if sheet and not re.fullmatch(r"[^\\/?*\[\]:]{1,31}", sheet):
             errors.append("工作表名称不合法 / Invalid worksheet name")
-        header = str(values.get("header_rows", "1")).strip()
-        if not header.isdigit() or not 1 <= int(header) <= 10:
-            errors.append("表头行数请填 1–10 / Header rows must be 1-10")
         return errors
 
     def build(self, **kwargs) -> str:
         sheet = str(kwargs.get("sheet", "")).strip()
         column = str(kwargs.get("column", "")).strip().upper() or "A"
-        header = _header_rows(kwargs.get("header_rows", "1"))
         keep = _yes(kwargs, "keep_header")
         body = rf'''Public Sub Clara_SplitByColumn()
     Dim wb As Workbook
@@ -339,11 +327,9 @@ class SplitByColumn(VbaTemplate):
     Dim sourceName As String
     Dim colLetter As String
     Dim baseName As String
-    Dim headerRows As Long
 
     sourceName = {vba_literal(sheet)}
     colLetter = {vba_literal(column)}
-    headerRows = {header}
     keepHeader = {keep}
 
     On Error GoTo Failed
@@ -370,7 +356,7 @@ class SplitByColumn(VbaTemplate):
     End If
 
     Set dict = CreateObject("Scripting.Dictionary")
-    firstRow = headerRows + 1
+    firstRow = 2
     If Not keepHeader Then firstRow = 1
     If UBound(data, 1) < firstRow Then
         Err.Raise vbObjectError + 523, "Clara_SplitByColumn", "No data rows after the header"
@@ -422,7 +408,7 @@ Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 524, "Clara_SplitByColumn", message
 End Sub
 
 Private Function Clara_UniqueSheetName(ByVal dst As Worksheet, ByVal baseName As String) As String
@@ -564,7 +550,7 @@ Failed:
     message = Err.Description
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 530, "Clara_RenameSheets", message
 End Sub
 
 Private Function Clara_SheetExists(ByVal wb As Workbook, ByVal name As String) As Boolean
@@ -713,7 +699,7 @@ Failed:
     message = Err.Description
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 540, "Clara_DeleteBlankRows", message
 End Sub'''
         return module_code(
             subtitle_zh="删除空白行",
@@ -862,7 +848,7 @@ Failed:
     message = Err.Description
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 551, "Clara_ReplaceInRange", message
 End Sub'''
         return module_code(
             subtitle_zh=f"在 {address or '已用区域'} 中替换文本",
@@ -1032,7 +1018,7 @@ Failed:
     On Error GoTo 0
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 561, "Clara_ExportPdf", message
 End Sub
 
 Private Function Clara_PdfFindOpen(ByVal fullName As String) As Workbook
@@ -1398,7 +1384,7 @@ Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 572, "Clara_MergeFolderWorkbooks", message
 End Sub
 
 Private Sub Clara_MergeAppend(ByRef dst As Worksheet, ByVal styleSheet As Worksheet, _
@@ -1848,7 +1834,7 @@ Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 586, "Clara_SplitToWorkbooks", message
 End Sub
 
 Private Function Clara_SplitFindOpen(ByVal fullName As String) As Workbook
@@ -2279,7 +2265,7 @@ Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 595, "Clara_DedupeRows", message
 End Sub
 
 Private Function Clara_DedupeKey( _
@@ -2433,7 +2419,7 @@ Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 600, "Clara_UnmergeAndFill", message
 End Sub'''
         return module_code(
             subtitle_zh=f"取消合并并填充 {address or '已用区域'}",
@@ -2687,7 +2673,7 @@ Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 610, "Clara_FillBlanks", message
 End Sub
 
 Private Function Clara_FillBlank(ByVal value As Variant) As Boolean
@@ -2964,7 +2950,7 @@ Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 620, "Clara_CleanText", message
 End Sub
 
 Private Function Clara_CleanTextValue( _
@@ -3561,7 +3547,7 @@ class ReconcileSheets(VbaTemplate):
     outPath = Clara_ReconOutPath(pathA, targetName)
     outWb.SaveAs FileName:=outPath, FileFormat:=51
     If StrComp(outWb.FullName, outPath, vbTextCompare) <> 0 Then
-        Application.StatusBar = "ClaraEasyExcel|OK|Result saved to " & outWb.FullName
+        Err.Raise vbObjectError + 641, "Clara_ReconcileSheets", "Result was saved to " & outWb.FullName
     End If
     outWb.Activate
     If openedA Then srcA.Close SaveChanges:=False
@@ -3584,7 +3570,7 @@ Failed:
         If Not srcB Is Nothing Then srcB.Close SaveChanges:=False
     End If
     On Error GoTo 0
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 640, "Clara_ReconcileSheets", message
 End Sub
 
 Private Function Clara_ReconFindOpen(ByVal fullName As String) As Workbook
@@ -3698,7 +3684,7 @@ class SubtotalByGroup(VbaTemplate):
     popularity = 620
     zh_title = "按一列或多列分类汇总"
     en_title = "Subtotal by one or more columns"
-    needs_workbook = True  # blank source means the workbook the macro runs in
+    needs_workbook = False  # reads a source file and saves the result beside it
     zh_desc = (
         "按分组列汇总数值列，支持求和、平均值、计数、最小值和最大值；"
         "结果保存成源文件旁边的新 .xlsx 文件并自动打开，每个分组只占一行。"
@@ -3709,7 +3695,7 @@ class SubtotalByGroup(VbaTemplate):
         "beside the source workbook and opens automatically, one row per group."
     )
     zh_tips = [
-        "源 Excel 文件留空就用当前工作簿；结果仍保存到当前工作簿旁边的新 .xlsx 文件。",
+        "不用先另存为 .xlsm：填好源 Excel 文件后直接点「直接运行」即可。",
         "结果保存到源 Excel 所在的文件夹，默认文件名「汇总结果.xlsx」，重名自动加 _2。",
         "数值列中的文本和空白会被忽略（计数方式除外）。",
         "分组结果按数据中第一次出现的顺序排列；多级汇总把列字母用逗号连起来，如 A,B。",
@@ -3727,8 +3713,8 @@ class SubtotalByGroup(VbaTemplate):
                 "source",
                 "源 Excel 文件",
                 "Source Excel file",
-                zh_hint="留空表示当前工作簿，也可以填源 Excel 文件路径",
-                en_hint="Leave blank for the current workbook, or type a source file path",
+                zh_hint="打开了 Excel 时自动填入最前端的工作簿；留空会弹出选择文件",
+                en_hint="Auto-fills the frontmost open workbook; blank asks you to pick one",
                 role="source_file",
             ),
             VbaArg(
@@ -3885,18 +3871,18 @@ class SubtotalByGroup(VbaTemplate):
     Application.DisplayAlerts = False
     Application.EnableEvents = False
 
-    ' Blank means the workbook this macro lives in; a typed path opens that file.
+    ' The macro runs from a source file, so the workbook does not need to be
+    ' saved as .xlsm: a typed path is used, otherwise the user picks a file.
+    If Len(sourcePath) = 0 Then sourcePath = Clara_SubPickFile()
     If Len(sourcePath) = 0 Then
-        Set srcWb = ThisWorkbook
-        openedHere = False
-    Else
-        Set srcWb = Clara_SubFindOpen(sourcePath)
-        openedHere = srcWb Is Nothing
-        If openedHere Then
-            On Error Resume Next
-            Set srcWb = Workbooks.Open(FileName:=sourcePath, ReadOnly:=True, UpdateLinks:=0)
-            On Error GoTo Failed
-        End If
+        Err.Raise vbObjectError + 640, "Clara_SubtotalByGroup", "Please choose an Excel file"
+    End If
+    Set srcWb = Clara_SubFindOpen(sourcePath)
+    openedHere = srcWb Is Nothing
+    If openedHere Then
+        On Error Resume Next
+        Set srcWb = Workbooks.Open(FileName:=sourcePath, ReadOnly:=True, UpdateLinks:=0)
+        On Error GoTo Failed
     End If
     If srcWb Is Nothing Then
         Err.Raise vbObjectError + 641, "Clara_SubtotalByGroup", "Cannot open " & sourcePath
@@ -4060,7 +4046,7 @@ Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 648, "Clara_SubtotalByGroup", message
 End Sub
 
 Private Function Clara_SubCol(ByVal ws As Worksheet, ByVal letter As String) As Long
@@ -4417,7 +4403,7 @@ Failed:
     app.ScreenUpdating = True
     app.DisplayAlerts = True
     app.EnableEvents = True
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 653, "Clara_BatchConvertFormat", message
 End Sub'''
         return module_code(
             subtitle_zh=f"把「{folder or '所选文件夹'}」批量转换为 {target_format}",
@@ -4724,7 +4710,7 @@ Failed:
     app.DisplayAlerts = True
     app.EnableEvents = True
     On Error GoTo 0
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 669, "Clara_FolderPipeline", message
 End Sub
 
 Private Function Clara_PipelineReportPath(ByVal folder As String, ByVal baseName As String) As String
@@ -5150,7 +5136,7 @@ Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 679, "Clara_SheetManager", message
 End Sub
 
 Private Function Clara_SheetFindOpen(ByVal fullName As String) As Workbook
@@ -5327,7 +5313,7 @@ Failed:
     Application.DisplayAlerts = True
     Application.EnableEvents = True
     On Error GoTo 0
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 689, "Clara_FixTextNumbers", message
 End Sub
 
 Private Sub Clara_FixSheetText(ByVal ws As Worksheet, ByVal address As String, _
@@ -5632,7 +5618,7 @@ Failed:
     Application.DisplayAlerts = True
     Application.EnableEvents = True
     On Error GoTo 0
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 699, "Clara_ConditionalRows", message
 End Sub
 
 Private Function Clara_RowMatches(ByVal rawVal As Variant, ByVal opName As String, ByVal goal As String) As Boolean
@@ -5800,7 +5786,7 @@ Failed:
     Application.DisplayAlerts = True
     Application.EnableEvents = True
     On Error GoTo 0
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 709, "Clara_SheetIndex", message
 End Sub
 
 Private Function Clara_IndexSubAddress(ByVal sheetName As String) As String
@@ -5998,7 +5984,7 @@ Failed:
     Application.DisplayAlerts = True
     Application.EnableEvents = True
     On Error GoTo 0
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 719, "Clara_PaySlips", message
 End Sub'''
         return module_code(
             subtitle_zh=zh_subtitle,
@@ -6396,7 +6382,7 @@ Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 739, "Clara_MoveColumnsToSheet", message
 End Sub
 
 Private Function Clara_MoveFindOpen(ByVal fullName As String) As Workbook
@@ -6877,7 +6863,7 @@ Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 749, "Clara_SplitCellText", message
 End Sub
 
 Private Sub Clara_SplitTextWrite(ByVal cell As Range, ByVal text As String)
@@ -7101,8 +7087,8 @@ class TieredCalc(VbaTemplate):
                 "表头行数",
                 "Header rows",
                 default="1",
-                zh_hint="表头占几行，填 0 表示没有表头",
-                en_hint="How many header rows; 0 means no header",
+                zh_hint="数据前面有几行不参与计算（标题、档位表、表头都算），0–50",
+                en_hint="Rows before the data that must be skipped (titles, tier table, headers); 0-50",
             ),
             VbaArg(
                 "tier_range",
@@ -7188,7 +7174,10 @@ class TieredCalc(VbaTemplate):
         sheet = str(kwargs.get("sheet", "")).strip()
         value_column = str(kwargs.get("value_column", "B")).strip().upper() or "B"
         result_column = str(kwargs.get("result_column", "C")).strip().upper() or "C"
-        header = _header_rows(kwargs.get("header_rows", "1"))
+        # The tier sheet often carries a title block plus the tier table above
+        # the data, so this template allows a much taller header than others.
+        raw_header = str(kwargs.get("header_rows", "1")).strip() or "1"
+        header = int(raw_header) if raw_header.isdigit() and 0 <= int(raw_header) <= 50 else 1
         address = str(kwargs.get("tier_range", "F2:H6")).strip() or "F2:H6"
         method = str(kwargs.get("method", "progressive")).strip().lower()
         if method not in ("progressive", "flat"):
@@ -7210,6 +7199,10 @@ class TieredCalc(VbaTemplate):
     Dim lastRow As Long
     Dim tierRows As Long
     Dim tierCount As Long
+    Dim tierRange As Range
+    Dim tierFirstRow As Long
+    Dim tierLastRow As Long
+    Dim tierOnDataSheet As Boolean
     Dim lower() As Double
     Dim upper() As Double
     Dim rate() As Double
@@ -7245,6 +7238,10 @@ class TieredCalc(VbaTemplate):
     End If
 
     tiers = ws.Range(tierAddress).Value
+    Set tierRange = ws.Range(tierAddress)
+    tierFirstRow = tierRange.Row
+    tierLastRow = tierRange.Row + tierRange.Rows.Count - 1
+    tierOnDataSheet = (StrComp(tierRange.Worksheet.Name, ws.Name, vbTextCompare) = 0)
     If IsArray(tiers) Then
         tierRows = UBound(tiers, 1)
     Else
@@ -7285,32 +7282,36 @@ class TieredCalc(VbaTemplate):
     lastRow = ws.UsedRange.Row + ws.UsedRange.Rows.Count - 1
     rowsDone = 0
     For i = headerRows + 1 To lastRow
-        If IsNumeric(ws.Cells(i, valueCol).Value) And Not IsEmpty(ws.Cells(i, valueCol).Value) Then
-            value = CDbl(ws.Cells(i, valueCol).Value)
-            total = 0
-            matched = True
-            If methodName = "progressive" Then
-                For j = 1 To tierCount
-                    If value > lower(j) Then
-                        bandTop = upper(j)
-                        If value < bandTop Then bandTop = value
-                        part = bandTop - lower(j)
-                        If part > 0 Then total = total + part * rate(j)
-                    End If
-                Next j
-            Else
-                matched = False
-                For j = 1 To tierCount
-                    If value >= lower(j) And value <= upper(j) Then
-                        total = value * rate(j)
-                        matched = True
-                        Exit For
-                    End If
-                Next j
-            End If
-            If matched Then
-                ws.Cells(i, resultCol).Value = Application.WorksheetFunction.Round(total, decimals)
-                rowsDone = rowsDone + 1
+        ' The tier table usually sits above the data and its upper bounds are
+        ' numbers too: never read or overwrite the rows it occupies.
+        If Not (tierOnDataSheet And i >= tierFirstRow And i <= tierLastRow) Then
+            If IsNumeric(ws.Cells(i, valueCol).Value) And Not IsEmpty(ws.Cells(i, valueCol).Value) Then
+                value = CDbl(ws.Cells(i, valueCol).Value)
+                total = 0
+                matched = True
+                If methodName = "progressive" Then
+                    For j = 1 To tierCount
+                        If value > lower(j) Then
+                            bandTop = upper(j)
+                            If value < bandTop Then bandTop = value
+                            part = bandTop - lower(j)
+                            If part > 0 Then total = total + part * rate(j)
+                        End If
+                    Next j
+                Else
+                    matched = False
+                    For j = 1 To tierCount
+                        If value >= lower(j) And value <= upper(j) Then
+                            total = value * rate(j)
+                            matched = True
+                            Exit For
+                        End If
+                    Next j
+                End If
+                If matched Then
+                    ws.Cells(i, resultCol).Value = Application.WorksheetFunction.Round(total, decimals)
+                    rowsDone = rowsDone + 1
+                End If
             End If
         End If
     Next i
@@ -7328,7 +7329,7 @@ Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 759, "Clara_TieredCalc", message
 End Sub'''
 
         return module_code(
@@ -7649,7 +7650,7 @@ Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 769, "Clara_DistanceMatrix", message
 End Sub
 
 Private Function Clara_DistanceKm(ByVal lat1 As Double, ByVal lon1 As Double, _
@@ -8127,7 +8128,7 @@ Failed:
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
-    Application.StatusBar = "ClaraEasyExcel|ERROR|" & message
+    Err.Raise vbObjectError + 779, "Clara_MonteCarlo", message
 End Sub
 
 Private Function Clara_MonteTempSheet(ByVal book As Workbook, ByVal wanted As String) As Worksheet

@@ -1571,7 +1571,12 @@ class VbaPreviewScreen(QWidget):
         else:
             data = self._status.get("data") or {}
             if not data.get("macro_enabled"):
-                text = tr("vba_xlsm_required", lang=lang)
+                # .xlsx cannot store a module, but Run now still works: the run
+                # hops to a macro-enabled copy.  Only inserting a module needs
+                # a real .xlsm, hence the Save As hint stays visible.
+                text = tr("vba_xlsm_autorun", lang=lang)
+                if not blocking and data.get("saved"):
+                    run_enabled = True
             else:
                 text = tr("vba_status_ready", lang=lang)
                 if data.get("workbook"):
@@ -1585,6 +1590,8 @@ class VbaPreviewScreen(QWidget):
         self.btn_insert.setEnabled(enabled)
         self.btn_run.setEnabled(run_enabled)
         self.btn_run.setToolTip(tr("vba_run_note", lang=lang))
+        if need_macro:
+            self.btn_run.setToolTip(tr("vba_run_note_convert", lang=lang))
         if standalone:
             text = tr("vba_status_standalone", lang=lang)
             if blocking:

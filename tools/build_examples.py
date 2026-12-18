@@ -2408,37 +2408,6 @@ class VbaSpec:
 
 VBA_SPECS: list[VbaSpec] = []
 
-# Some cases describe a cleaner workbook than the one we ship (one data sheet
-# with a title block on top).  The 怎么用 sheet must show values that actually
-# work on the shipped workbook, otherwise the sample cannot be run as-is.
-VBA_PARAM_OVERRIDES: dict[str, dict[str, str]] = {
-    "SPLITBYCOLUMN": {"源工作表名称": "案例数据"},
-    "DELETEBLANKROWS": {"工作表名称": "案例数据"},
-    "REPLACEINRANGE": {"工作表名称": "案例数据", "限定区域": "B14:B17"},
-    "DEDUPEROWS": {"源工作表名称": "案例数据", "表头行数": "7"},
-    "UNMERGEANDFILL": {"工作表名称": "案例数据", "处理区域": "A8:A12"},
-    "FILLBLANKS": {"工作表名称": "案例数据", "处理区域": "B8:B12"},
-    "CLEANTEXT": {"工作表名称": "案例数据", "处理区域": "A8:A11"},
-    "SPLITCELLTEXT": {"表头行数": "7"},
-    "SPLITTOWORKBOOKS": {
-        "源工作表名称": "案例数据",
-        "表头行数": "7",
-        "输出文件夹": "（留空）",
-    },
-    "TIEREDCALC": {"表头行数": "14"},
-    "SUBTOTALBYGROUP": {"源工作表名称": "案例数据", "表头行数": "7"},
-    "FIXTEXTNUMBERS": {"工作表名称": "案例数据", "处理区域": "A8:B11"},
-    "CONDITIONALROWS": {"工作表名称": "案例数据", "表头行数": "7"},
-    "PAYSLIPS": {"工资表名称": "案例数据", "表头行数": "7"},
-    "SHEETMANAGER": {"Excel 文件": "（自动填入当前工作簿）"},
-}
-
-VBA_PARAM_EXTRA: dict[str, list[tuple[str, str, str]]] = {
-    "SPLITBYCOLUMN": [
-        ("表头行数", "7", "标题与说明占前 6 行，数据表头在第 7 行，第 8 行起才是数据。"),
-    ],
-}
-
 
 def _add_vba(spec: VbaSpec) -> None:
     VBA_SPECS.append(spec)
@@ -2529,7 +2498,18 @@ def build_vba(spec: VbaSpec) -> Path:
         ncols=ncols,
         legend=True,
     )
-    _write_tables(ws, spec.tables, 6)
+    row = _write_tables(ws, spec.tables, 6)
+    _write_notes(
+        ws,
+        row,
+        ncols,
+        "运行前请注意",
+        [
+            "宏只读取数据、不改动本表（去重、拆分、合并都会写到新表或新文件），所以可以放心先跑一遍看结果。",
+            f"打开「{spec.key}」的参数页，按『怎么用』工作表里的取值逐项填好，再执行即可。",
+        ],
+        ORANGE_LIGHT,
+    )
     ws.freeze_panes = "A6"
     ws.sheet_view.showGridLines = False
     ws.sheet_properties.tabColor = TAB_INPUT
@@ -2587,10 +2567,7 @@ def build_vba(spec: VbaSpec) -> Path:
         font_size=HEADER_FONT.sz or 10,
         minimum=26,
     )
-    fixes = VBA_PARAM_OVERRIDES.get(spec.key, {})
-    params = [(label, fixes.get(label, value), note) for label, value, note in spec.params]
-    params.extend(VBA_PARAM_EXTRA.get(spec.key, []))
-    for offset, (label, value, note) in enumerate(params):
+    for offset, (label, value, note) in enumerate(spec.params):
         row = header_row + 1 + offset
         spans: list[tuple[object, float]] = []
         for col, text in enumerate((label, value, note), start=1):
@@ -2601,7 +2578,7 @@ def build_vba(spec: VbaSpec) -> Path:
             cell.alignment = Alignment(vertical="center", wrap_text=True)
             spans.append((text, _col_units(howto, col) - 1.5))
         _fit_row(howto, row, spans, font_size=BODY_FONT.sz or 10, minimum=MIN_ROW)
-    notes_row = header_row + len(params) + 2
+    notes_row = header_row + len(spec.params) + 2
     _write_notes(howto, notes_row, 3, "为什么这样设置", spec.why, PURPLE_LIGHT)
     howto.sheet_view.showGridLines = False
     howto.sheet_properties.tabColor = TAB_GUIDE
@@ -3432,9 +3409,17 @@ _add_vba(
         params=[
             ("工作表", "案例数据", "档位表和业绩表都在「案例数据」这一张表里；用自己的表就填自己的表名。"),
             ("要计算的数值列", "B", "销售额所在列。"),
-            ("表头行数", "1", "第一行是表头。"),
+            (
+                "表头行数",
+                "14",
+                "数据从第 15 行开始：前 14 行是标题、档位表和数据表头，全部跳过；填小了也不会写坏档位表，因为宏会跳过档位表占用的行。",
+            ),
             ("档位表区域", "A7:C11", "包含表头也可以，宏会自动识别下限/上限/费率三列。"),
-            ("结果列", "C", "结果写在这一列，右侧相邻列放另一种口径即可对比。"),
+            (
+                "结果列",
+                "C",
+                "结果写在这一列；C 列原有的公式会被同值覆盖，想保留公式就把结果列改成空列 F。",
+            ),
             ("计算方式", "累进（分段）", "要“达到某档全额按该档”就选整笔。"),
             ("保留小数位", "2", "提成按分保留两位。"),
         ],
@@ -3442,6 +3427,7 @@ _add_vba(
             "累进的本质是“把金额沿档位边界切开，每段乘本段费率再相加”；整笔是“命中档的费率乘全部金额”。",
             "档位表必须按下限从小到大排列，宏靠下限定位；顺序乱了结果会静默出错。",
             "最后一档上限填 999999999 表示无上限，不要留空，否则落不进任何一档。",
+            "「表头行数」本案例填 14：数据从第 15 行才真正开始；宏同时会跳过档位表占用的行，所以填错了也不会把档位表算坏。",
             "跨档时整笔口径会突然跳高一截，报给业务前先确认合同写的是哪一种，避免争议。",
         ],
         widths=[12, 14, 14, 14, 12],

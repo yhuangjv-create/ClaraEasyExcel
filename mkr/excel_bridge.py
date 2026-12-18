@@ -1082,11 +1082,7 @@ class ExcelComBridge:
             return {"ok": False, "error": "invalid_module_name"}
 
         def _work() -> dict:
-            _clear_macro_status(self._excel)
             self._excel.Run(_macro_run_name(module_name))
-            error = _macro_error(self._excel)
-            if error:
-                return {"ok": False, "error": "run_failed", "detail": error}
             return {"ok": True, "data": module_name}
 
         return self._with_protection(_work)
@@ -1111,16 +1107,6 @@ class ExcelComBridge:
             workbook = self._excel.ActiveWorkbook
             if workbook is None:
                 return {"ok": False, "error": "no_workbook"}
-            try:
-                file_format = int(workbook.FileFormat)
-            except Exception:
-                file_format = 0
-            if file_format not in _VBA_MACRO_FORMATS:
-                return {"ok": False, "error": "macro_workbook_required"}
-            try:
-                _ = workbook.VBProject.Name
-            except Exception as exc:
-                return {"ok": False, "error": "vbom_disabled", "detail": str(exc)}
             full_name = str(workbook.FullName or "")
             if not full_name or not os.path.isfile(full_name):
                 return {"ok": False, "error": "save_workbook_first"}
@@ -1129,6 +1115,26 @@ class ExcelComBridge:
                     workbook.Save()
                 except Exception as exc:
                     return {"ok": False, "error": "save_failed", "detail": str(exc)}
+
+            converted = ""
+            try:
+                file_format = int(workbook.FileFormat)
+            except Exception:
+                file_format = 0
+            if file_format not in _VBA_MACRO_FORMATS:
+                # A .xlsx cannot store a module.  Instead of blocking the run,
+                # hop to a macro-enabled copy: the original file stays as it is
+                # and the results appear in the copy the user is looking at.
+                converted = _macro_copy_path(full_name)
+                try:
+                    workbook.SaveAs(converted, 52)  # xlOpenXMLWorkbookMacroEnabled
+                except Exception as exc:
+                    return {"ok": False, "error": "macro_copy_failed", "detail": str(exc)}
+                full_name = str(workbook.FullName or converted)
+            try:
+                _ = workbook.VBProject.Name
+            except Exception as exc:
+                return {"ok": False, "error": "vbom_disabled", "detail": str(exc)}
 
             backup = _live_backup_path(full_name)
             try:
@@ -1139,7 +1145,6 @@ class ExcelComBridge:
             try:
                 _vba_insert_raw(workbook, module_name, code)
                 started = time.time()
-                _clear_macro_status(self._excel)
                 self._excel.Run(_macro_run_name(module_name))
                 elapsed = round(time.time() - started, 2)
             except Exception as exc:
@@ -1147,14 +1152,6 @@ class ExcelComBridge:
                     "ok": False,
                     "error": "run_failed",
                     "detail": str(exc),
-                    "data": {"backup": backup, "original": full_name},
-                }
-            error = _macro_error(self._excel)
-            if error:
-                return {
-                    "ok": False,
-                    "error": "run_failed",
-                    "detail": error,
                     "data": {"backup": backup, "original": full_name},
                 }
             return {
@@ -1165,6 +1162,7 @@ class ExcelComBridge:
                     "backup": backup,
                     "original": full_name,
                     "workbook": str(workbook.Name),
+                    "converted": converted,
                 },
             }
 
@@ -1206,17 +1204,8 @@ class ExcelComBridge:
                 old_security = None
             scratch = app.Workbooks.Add()
             _vba_insert_raw(scratch, module_name, code)
-            _clear_macro_status(app)
             app.Run(_macro_run_name(module_name))
             elapsed = round(time.time() - started, 2)
-            error = _macro_error(app)
-            if error:
-                return {
-                    "ok": False,
-                    "error": "run_failed",
-                    "detail": error,
-                    "data": {"started_excel": started_excel},
-                }
             return {
                 "ok": True,
                 "data": {
@@ -1359,6 +1348,21 @@ def _live_backup_path(full_name: str) -> str:
     return os.path.join(folder, f"{stamp}_{stem}{ext or '.xlsm'}")
 
 
+def _macro_copy_path(full_name: str) -> str:
+    """Macro-enabled twin of a workbook that cannot hold VBA modules.
+
+    ``Book.xlsx`` becomes ``Book.xlsm`` next to the source; when that name is
+    taken the copy is called ``Book（宏运行）.xlsm`` and rewritten every run.
+    The original .xlsx is never touched.
+    """
+    folder = os.path.dirname(full_name) or tempfile.gettempdir()
+    stem = os.path.splitext(os.path.basename(full_name))[0]
+    candidate = os.path.join(folder, f"{stem}.xlsm")
+    if os.path.exists(candidate):
+        candidate = os.path.join(folder, f"{stem}（宏运行）.xlsm")
+    return candidate
+
+
 def _vba_export_component(component, module_name: str) -> str:
     """Export a module to a timestamped .bas backup before replacing it."""
     folder = os.path.join(tempfile.gettempdir(), "ClaraEasyExcel", "vba_backup")
@@ -1367,28 +1371,6 @@ def _vba_export_component(component, module_name: str) -> str:
     path = os.path.join(folder, f"{stamp}_{module_name}.bas")
     component.Export(path)
     return path
-
-
-def _clear_macro_status(app) -> None:
-    try:
-        app.StatusBar = False
-    except Exception:
-        pass
-
-
-def _macro_error(app) -> str:
-    """Read the soft error a Clara macro leaves on Excel's status bar.
-
-    VBA cannot raise back to COM without opening the VBE error dialog, which
-    blocks an automated run.  Clara macros therefore report failures as
-    ``ClaraEasyExcel|ERROR|message`` on the status bar and exit normally.
-    """
-    try:
-        status = str(getattr(app, "StatusBar", "") or "")
-    except Exception:
-        return ""
-    prefix = "ClaraEasyExcel|ERROR|"
-    return status[len(prefix):] if status.startswith(prefix) else ""
 
 
 def _macro_run_name(module_name: str) -> str:

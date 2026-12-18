@@ -1,22 +1,14 @@
 """Bridge guards that must reject bad input without touching Excel."""
 
+import os
+
 from mkr import excel_bridge
 from mkr.excel_bridge import ExcelComBridge
 
 
-def test_macro_soft_error_is_read_from_the_status_bar():
-    class FakeApp:
-        StatusBar = "ClaraEasyExcel|ERROR|下标越界"
-
-    assert excel_bridge._macro_error(FakeApp()) == "下标越界"
-    FakeApp.StatusBar = "ClaraEasyExcel: 12 row(s) calculated"
-    assert excel_bridge._macro_error(FakeApp()) == ""
-    FakeApp.StatusBar = False
-    assert excel_bridge._macro_error(FakeApp()) == ""
-
-
 def test_invalid_module_names_are_rejected_before_com():
     bridge = ExcelComBridge()
+
     bad_name = bridge.insert_vba_module("Bad Name", "Option Explicit")
     no_prefix = bridge.insert_vba_module("Other_Module", "Option Explicit")
     assert bad_name["error"] == "invalid_module_name"
@@ -159,6 +151,110 @@ def test_run_vba_macro_uses_module_qualified_name(monkeypatch):
 
     assert result == {"ok": True, "data": "Clara_Test"}
     assert calls == ["Clara_Test.Clara_Test"]
+
+
+def test_live_run_saves_an_xlsx_as_a_macro_copy_first(monkeypatch, tmp_path):
+    # A .xlsx cannot store a module, so Run now hops to a .xlsm copy instead of
+    # refusing; the original file stays untouched.
+    source = tmp_path / "案例.xlsx"
+    source.write_bytes(b"xlsx")
+    events = []
+
+    class FakeBook:
+        def __init__(self):
+            self.FileFormat = 51
+            self.FullName = str(source)
+            self.Saved = True
+
+        @property
+        def Name(self):
+            return os.path.basename(self.FullName)
+
+        @property
+        def VBProject(self):
+            return type("Project", (), {"Name": "VBAProject"})()
+
+        def SaveAs(self, path, fmt):
+            events.append(("saveas", path, fmt))
+            with open(path, "wb") as handle:
+                handle.write(b"converted")
+            self.FullName = path
+
+    class FakeApp:
+        def __init__(self, book):
+            self.ActiveWorkbook = book
+
+        def Run(self, name):
+            events.append(("run", name))
+
+    book = FakeBook()
+    bridge = ExcelComBridge()
+    bridge._excel = FakeApp(book)
+    monkeypatch.setattr(bridge, "_rebind", lambda: True)
+    monkeypatch.setattr(ExcelComBridge, "_with_protection", lambda self, work: work())
+    monkeypatch.setattr(
+        excel_bridge, "_vba_insert_raw", lambda b, name, body: ("inserted", None)
+    )
+
+    result = bridge.run_vba_module_live("Clara_Test", "Option Explicit")
+
+    assert result["ok"] is True
+    assert events[0] == ("saveas", str(tmp_path / "案例.xlsm"), 52)
+    assert events[-1] == ("run", "Clara_Test.Clara_Test")
+    assert result["data"]["converted"] == str(tmp_path / "案例.xlsm")
+    assert result["data"]["original"] == str(tmp_path / "案例.xlsm")
+
+
+def test_live_run_keeps_a_macro_workbook_in_place(monkeypatch, tmp_path):
+    source = tmp_path / "账目.xlsm"
+    source.write_bytes(b"xlsm")
+    events = []
+
+    class FakeBook:
+        FileFormat = 52
+        FullName = str(source)
+        Saved = True
+
+        @property
+        def Name(self):
+            return os.path.basename(self.FullName)
+
+        @property
+        def VBProject(self):
+            return type("Project", (), {"Name": "VBAProject"})()
+
+        def SaveAs(self, path, fmt):  # pragma: no cover - must never run
+            events.append("saveas")
+
+    class FakeApp:
+        ActiveWorkbook = FakeBook()
+
+        def Run(self, name):
+            events.append(("run", name))
+
+    bridge = ExcelComBridge()
+    bridge._excel = FakeApp()
+    monkeypatch.setattr(bridge, "_rebind", lambda: True)
+    monkeypatch.setattr(ExcelComBridge, "_with_protection", lambda self, work: work())
+    monkeypatch.setattr(
+        excel_bridge, "_vba_insert_raw", lambda b, name, body: ("inserted", None)
+    )
+
+    result = bridge.run_vba_module_live("Clara_Test", "Option Explicit")
+
+    assert result["ok"] is True
+    assert result["data"]["converted"] == ""
+    assert "saveas" not in events
+
+
+def test_macro_copy_path_never_overwrites_the_source(monkeypatch, tmp_path):
+    xlsx = tmp_path / "报表.xlsx"
+    xlsx.write_bytes(b"xlsx")
+
+    assert excel_bridge._macro_copy_path(str(xlsx)) == str(tmp_path / "报表.xlsm")
+
+    (tmp_path / "报表.xlsm").write_bytes(b"old")
+    assert excel_bridge._macro_copy_path(str(xlsx)) == str(tmp_path / "报表（宏运行）.xlsm")
 
 
 def test_vba_status_reports_disconnected_instead_of_spawning(monkeypatch):
