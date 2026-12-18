@@ -7106,8 +7106,9 @@ class TieredCalc(VbaTemplate):
                 "Result column",
                 default="C",
                 required=True,
-                zh_hint="填列字母，如 C；不能和数据列相同",
-                en_hint="A column letter such as C; it must differ from the value column",
+                zh_hint="填列字母，如 C：先点这个框，再到 Excel 里点一个单元格或框选一列即自动识别；不能和数据列相同",
+                en_hint="A column letter such as C: click this box, then click a cell or drag a column in "
+                        "Excel; it must differ from the value column",
             ),
             VbaArg(
                 "method",

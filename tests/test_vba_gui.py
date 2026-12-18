@@ -482,6 +482,18 @@ def test_tier_range_box_takes_the_dragged_tier_table(app, monkeypatch):
 
     # The address itself, not the value of the first cell in the selection.
     assert tier_box.text() == "G2:I5"
+
+    # 结果列 takes the column of the selection, or of a single clicked cell.
+    result_box = setup._fields["result_column"]
+    setup._on_focus_changed(None, result_box)
+    bridge.selection = {**bridge.selection, "address": "C15:C18", "ref": "Sheet1!C15:C18"}
+    setup._poll_excel_pick()
+    assert result_box.text() == "C"
+
+    setup._on_focus_changed(None, result_box)
+    bridge.selection = {**bridge.selection, "address": "J7", "ref": "Sheet1!J7"}
+    setup._poll_excel_pick()
+    assert result_box.text() == "J"
     win.close()
 
 
