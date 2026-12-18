@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QRadioButton,
     QScrollArea,
     QStyle,
     QStyledItemDelegate,
@@ -181,6 +182,37 @@ class _CheckItemDelegate(_ComboItemDelegate):
             str(index.data(Qt.DisplayRole) or ""),
         )
         painter.restore()
+
+
+class _ChoiceRadios(QWidget):
+    """Two-option choice as side-by-side radio buttons instead of a dropdown."""
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(16)
+        self._buttons: list[tuple[str, QRadioButton]] = []
+        self._row = row
+
+    def add_item(self, value: str, text: str) -> None:
+        button = QRadioButton(text)
+        button.setStyleSheet(_ui().Style.LABEL_TIP)
+        button.setCursor(Qt.PointingHandCursor)
+        if not self._buttons:
+            button.setChecked(True)
+        self._row.addWidget(button)
+        self._buttons.append((value, button))
+
+    def value(self) -> str:
+        for value, button in self._buttons:
+            if button.isChecked():
+                return value
+        return ""
+
+    def set_value(self, value: str) -> None:
+        for item_value, button in self._buttons:
+            button.setChecked(item_value == value)
 
 
 class _MultiCheckComboBox(_WidePopupComboBox):
@@ -810,6 +842,13 @@ class VbaSetupScreen(QWidget):
                 for value, zh_label, en_label in arg.choices:
                     widget.add_check_item(value, zh_label if lang == "zh" else en_label)
                 widget.set_checked(previous.get(arg.key, arg.default))
+            elif arg.kind == "choice" and len(arg.choices) == 2 and arg.key != "keep":
+                # Two options are one click away on a radio row; a dropdown
+                # would hide the second one behind another click.
+                widget = _ChoiceRadios()
+                for value, zh_label, en_label in arg.choices:
+                    widget.add_item(value, zh_label if lang == "zh" else en_label)
+                widget.set_value(previous.get(arg.key, arg.default))
             elif arg.kind == "choice":
                 widget = _WidePopupComboBox()
                 widget.setStyleSheet(style.INPUT)
@@ -947,6 +986,8 @@ class VbaSetupScreen(QWidget):
         for key, widget in self._fields.items():
             if isinstance(widget, _MultiCheckComboBox):
                 result[key] = ",".join(widget.checked_values())
+            elif isinstance(widget, _ChoiceRadios):
+                result[key] = widget.value()
             elif isinstance(widget, QComboBox):
                 if key == "keep":
                     keep_value, occurrence = _split_keep_choice(widget.currentText())
@@ -997,6 +1038,8 @@ class VbaSetupScreen(QWidget):
             raw = str(values[arg.key])
             if isinstance(widget, _MultiCheckComboBox):
                 widget.set_checked([part for part in raw.split(",") if part])
+            elif isinstance(widget, _ChoiceRadios):
+                widget.set_value(raw)
             elif isinstance(widget, QComboBox):
                 index = widget.findData(raw)
                 if index >= 0:

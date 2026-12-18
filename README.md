@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.37-blue)
+![Version](https://img.shields.io/badge/version-1.25.38-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.37 — twenty-six macros)
+### VBA automation (v1.25.38 — twenty-six macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -147,7 +147,7 @@ Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → 
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts and runs the macro directly in the live workbook. An **Undo run** button appears beside it; it closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An `.xlsx` workbook is no longer a dead end**: Run now saves a same-named `.xlsm` copy next to it (or `name（宏运行）.xlsm` when that name is taken), inserts and runs there, and leaves the original `.xlsx` untouched — the result window is the copy. Only **Insert module** still needs a real `.xlsm`.
 
-### Bundled examples (v1.25.37 — all 43 formulas + 26 macros)
+### Bundled examples (v1.25.38 — all 43 formulas + 26 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
@@ -290,7 +290,12 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.37 (2026-12-18)
+### Latest — v1.25.38 (2026-12-18)
+
+- **Two-option choices are now side-by-side radios, not dropdowns**: 计算方式 (progressive / flat), formatting and write-mode style parameters show both options in the form, one click to switch.
+- Choices with three or more options and multi-select fields are unchanged; config import/export and value collection behave the same. `ruff` clean, **585 tests pass**.
+
+### v1.25.37 (2026-12-18)
 
 - **The result column can be pointed at in Excel too**: click the box, then click any cell (or drag a whole column, C15:C18) — the column letter (`C`) is filled in automatically.
 - It also joined the auto-fill queue: without clicking the box, a plain Excel selection lands on the next untouched column box.

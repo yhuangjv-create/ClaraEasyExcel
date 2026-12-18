@@ -463,6 +463,29 @@ def test_xlsx_workbook_requires_macro_format(app):
     win.close()
 
 
+def test_two_option_choice_is_a_radio_row(app):
+    import mkr.vba_gui as vba_gui
+
+    win = _new_window(app)
+    win._open_vba("ReplaceInRange")
+    app.processEvents()
+    setup = win.vba_setup
+    setup.start("TieredCalc")
+    app.processEvents()
+
+    method = setup._fields["method"]
+    # Two options are laid out side by side; no dropdown click needed.
+    assert not isinstance(method, vba_gui.QComboBox)
+    assert [button.text() for _value, button in method._buttons] == [
+        "分段累进（每段各按本段费率）",
+        "整笔按所在档费率",
+    ]
+    assert method.value() == "progressive"
+    method.set_value("flat")
+    assert setup.values()["method"] == "flat"
+    win.close()
+
+
 def test_tier_range_box_takes_the_dragged_tier_table(app, monkeypatch):
     import mkr.vba_gui as vba_gui
 
@@ -913,8 +936,8 @@ def test_move_columns_settings_round_trip(app, tmp_path, monkeypatch):
     setup._fields["columns_a"].setText("B:D")
     setup._fields["file_b"].setText(r"C:\数据\B表.xlsx")
     setup._fields["columns_b"].setText("F,G,H")
-    setup._fields["keep_format"].setCurrentIndex(1)
-    setup._fields["write_mode"].setCurrentIndex(0)
+    setup._fields["keep_format"].set_value("keep_b")
+    setup._fields["write_mode"].set_value("new_file")
 
     target = tmp_path / "移动设置.json"
     monkeypatch.setattr(
@@ -933,8 +956,8 @@ def test_move_columns_settings_round_trip(app, tmp_path, monkeypatch):
 
     setup._fields["file_a"].setText("")
     setup._fields["columns_a"].setText("")
-    setup._fields["keep_format"].setCurrentIndex(0)
-    setup._fields["write_mode"].setCurrentIndex(1)
+    setup._fields["keep_format"].set_value("keep_a")
+    setup._fields["write_mode"].set_value("direct_b")
     monkeypatch.setattr(
         QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(target), ""))
     )
@@ -942,8 +965,8 @@ def test_move_columns_settings_round_trip(app, tmp_path, monkeypatch):
     assert setup._fields["file_a"].text() == r"C:\数据\A表.xlsx"
     assert setup._fields["columns_a"].text() == "B:D"
     assert setup._fields["columns_b"].text() == "F,G,H"
-    assert setup._fields["keep_format"].currentData() == "keep_b"
-    assert setup._fields["write_mode"].currentData() == "new_file"
+    assert setup._fields["keep_format"].value() == "keep_b"
+    assert setup._fields["write_mode"].value() == "new_file"
 
     bad = tmp_path / "坏文件.json"
     bad.write_text("not json", encoding="utf-8")
