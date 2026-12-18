@@ -230,6 +230,7 @@ class Style:
     LABEL_STEP = ""
     LABEL_TIP = ""
     LABEL_WARN = ""
+    RADIO = ""
     LIST = ""
     PREVIEW_BOX = ""
     STATUS = ""
@@ -346,6 +347,21 @@ def _rebuild_style() -> None:
         }}
     """
     Style.LABEL = f"color: {_TEXT_DIM}; font-size: 11px;"
+    # Two-option choices: an 18px dot that turns into a solid gold disc when
+    # picked, so the current option is obvious at a glance.
+    Style.RADIO = f"""
+        QRadioButton {{ color: {_TEXT_DIM}; font-size: 12px; spacing: 10px; padding: 3px 0px; }}
+        QRadioButton:hover {{ color: {_TEXT}; }}
+        QRadioButton::indicator {{
+            width: 18px; height: 18px; border-radius: 10px;
+            border: 2px solid {_BORDER_SOFT}; background: {_BG_DEEP};
+        }}
+        QRadioButton::indicator:hover {{ border: 2px solid {_WARN}; }}
+        QRadioButton::indicator:checked {{
+            border: 2px solid #FFE9B8; background: {_WARN};
+        }}
+        QRadioButton:checked {{ color: {_TEXT}; font-weight: 600; }}
+    """
     Style.LABEL_TITLE = f"color: {_TEXT}; font-size: 15px; font-weight: bold;"
     Style.LABEL_STEP = f"color: {_TEXT}; font-size: 13px; font-weight: bold;"
     Style.LABEL_TIP = f"color: {_TEXT_DIM}; font-size: 11px; padding: 1px 2px;"

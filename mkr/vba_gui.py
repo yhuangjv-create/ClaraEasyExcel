@@ -185,24 +185,29 @@ class _CheckItemDelegate(_ComboItemDelegate):
 
 
 class _ChoiceRadios(QWidget):
-    """Two-option choice as side-by-side radio buttons instead of a dropdown."""
+    """Two-option choice as one radio per line, with a big coloured dot."""
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        row = QHBoxLayout(self)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(16)
+        column = QVBoxLayout(self)
+        column.setContentsMargins(2, 0, 0, 0)
+        column.setSpacing(2)
         self._buttons: list[tuple[str, QRadioButton]] = []
-        self._row = row
+        self._row = column
+        self.setStyleSheet(_ui().Style.RADIO)
 
     def add_item(self, value: str, text: str) -> None:
         button = QRadioButton(text)
-        button.setStyleSheet(_ui().Style.LABEL_TIP)
         button.setCursor(Qt.PointingHandCursor)
         if not self._buttons:
             button.setChecked(True)
         self._row.addWidget(button)
         self._buttons.append((value, button))
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        # Re-applied on show so a theme rebuild is picked up.
+        self.setStyleSheet(_ui().Style.RADIO)
 
     def value(self) -> str:
         for value, button in self._buttons:

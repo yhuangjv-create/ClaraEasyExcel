@@ -481,6 +481,11 @@ def test_two_option_choice_is_a_radio_row(app):
         "整笔按所在档费率",
     ]
     assert method.value() == "progressive"
+
+    # One option per line, with a large coloured dot instead of a tiny one.
+    assert isinstance(method.layout(), vba_gui.QVBoxLayout)
+    assert "18px" in method.styleSheet()
+
     method.set_value("flat")
     assert setup.values()["method"] == "flat"
     win.close()
