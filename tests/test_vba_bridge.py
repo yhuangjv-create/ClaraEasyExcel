@@ -180,6 +180,9 @@ def test_live_run_saves_an_xlsx_as_a_macro_copy_first(monkeypatch, tmp_path):
                 handle.write(b"converted")
             self.FullName = path
 
+        def Save(self):
+            events.append("save")
+
     class FakeApp:
         def __init__(self, book):
             self.ActiveWorkbook = book
@@ -200,7 +203,8 @@ def test_live_run_saves_an_xlsx_as_a_macro_copy_first(monkeypatch, tmp_path):
 
     assert result["ok"] is True
     assert events[0] == ("saveas", str(tmp_path / "案例.xlsm"), 52)
-    assert events[-1] == ("run", "Clara_Test.Clara_Test")
+    assert events[-1] == "save"
+    assert ("run", "Clara_Test.Clara_Test") in events
     assert result["data"]["converted"] == str(tmp_path / "案例.xlsm")
     assert result["data"]["original"] == str(tmp_path / "案例.xlsm")
 

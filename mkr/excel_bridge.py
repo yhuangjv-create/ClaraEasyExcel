@@ -1154,6 +1154,13 @@ class ExcelComBridge:
                     "detail": str(exc),
                     "data": {"backup": backup, "original": full_name},
                 }
+            if converted:
+                # The copy only exists to carry the results: without a save the
+                # file on disk would still look exactly like the source .xlsx.
+                try:
+                    workbook.Save()
+                except Exception:
+                    pass
             return {
                 "ok": True,
                 "data": {

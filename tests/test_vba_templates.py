@@ -89,7 +89,13 @@ def test_tiered_calc_skips_a_tall_title_and_tier_block():
     # whatever the header count says.
     assert "Set tierRange = ws.Range(tierAddress)" in code
     assert "tierOnDataSheet" in code
+    assert "tierHitsColumns" in code
     assert "i >= tierFirstRow And i <= tierLastRow" in code
+    # A tier table parked beside the data (G2:I5 next to B/C) must not hide
+    # the data rows: protection only applies when the columns overlap.
+    side_by_side = template.build(**dict(values, value_column="B", result_column="C",
+                                         tier_range="G2:I5"))
+    assert "Or tierRange.Column > 3" in side_by_side
     assert template.validate(dict(values, header_rows="50")) == []
     assert template.validate(dict(values, header_rows="51"))
     assert "headerRows = 1" in template.build(**dict(values, header_rows="x"))

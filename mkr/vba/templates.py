@@ -7184,6 +7184,10 @@ class TieredCalc(VbaTemplate):
             method = "progressive"
         raw_decimals = str(kwargs.get("decimals", "2")).strip() or "2"
         decimals = int(raw_decimals) if raw_decimals.isdigit() and 0 <= int(raw_decimals) <= 6 else 2
+        value_col_num = _column_number(value_column)
+        result_col_num = _column_number(result_column)
+        scan_left = min(value_col_num, result_col_num)
+        scan_right = max(value_col_num, result_col_num)
 
         body = f'''Public Sub Clara_TieredCalc()
     Dim wb As Workbook
@@ -7203,6 +7207,7 @@ class TieredCalc(VbaTemplate):
     Dim tierFirstRow As Long
     Dim tierLastRow As Long
     Dim tierOnDataSheet As Boolean
+    Dim tierHitsColumns As Boolean
     Dim lower() As Double
     Dim upper() As Double
     Dim rate() As Double
@@ -7241,6 +7246,11 @@ class TieredCalc(VbaTemplate):
     Set tierRange = ws.Range(tierAddress)
     tierFirstRow = tierRange.Row
     tierLastRow = tierRange.Row + tierRange.Rows.Count - 1
+    ' Only rows that really sit in the value/result columns are protected: a
+    ' tier table parked to the side (G2:I5 next to data in A2:E5) must not
+    ' hide the data rows from the calculation.
+    tierHitsColumns = Not (tierRange.Column + tierRange.Columns.Count - 1 < {scan_left} _
+        Or tierRange.Column > {scan_right})
     tierOnDataSheet = (StrComp(tierRange.Worksheet.Name, ws.Name, vbTextCompare) = 0)
     If IsArray(tiers) Then
         tierRows = UBound(tiers, 1)
@@ -7282,9 +7292,9 @@ class TieredCalc(VbaTemplate):
     lastRow = ws.UsedRange.Row + ws.UsedRange.Rows.Count - 1
     rowsDone = 0
     For i = headerRows + 1 To lastRow
-        ' The tier table usually sits above the data and its upper bounds are
-        ' numbers too: never read or overwrite the rows it occupies.
-        If Not (tierOnDataSheet And i >= tierFirstRow And i <= tierLastRow) Then
+        ' The tier table usually sits above the data and its bounds are numbers
+        ' too: never read or overwrite the cells it actually occupies.
+        If Not (tierOnDataSheet And tierHitsColumns And i >= tierFirstRow And i <= tierLastRow) Then
             If IsNumeric(ws.Cells(i, valueCol).Value) And Not IsEmpty(ws.Cells(i, valueCol).Value) Then
                 value = CDbl(ws.Cells(i, valueCol).Value)
                 total = 0
