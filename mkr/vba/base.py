@@ -59,6 +59,9 @@ class VbaTemplate:
     # False for folder-level templates that build their own output file:
     # "Run now" then works without any workbook open in Excel.
     needs_workbook: bool = True
+    # Argument keys that must not be auto-filled from an Excel selection,
+    # e.g. an optional column filter that is usually left blank.
+    no_pick: frozenset[str] = frozenset()
     # False when the result is a set of files the user does not need to look at
     # right away (batch conversion): Excel is closed again after a successful
     # standalone run instead of being left open on an empty window.

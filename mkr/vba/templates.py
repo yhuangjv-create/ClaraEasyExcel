@@ -7745,6 +7745,8 @@ class SearchRows(VbaTemplate):
     name = "SearchRows"
     level = "simple"
     popularity = 45
+    # Most people search every column, so never fill this box from a selection.
+    no_pick = frozenset({"column"})
     zh_title = "跨表查找：把命中的整行连表头抄到新表"
     en_title = "Search every sheet and collect the matching rows"
     zh_desc = (
@@ -7794,8 +7796,8 @@ class SearchRows(VbaTemplate):
                 "只在哪一列找",
                 "Only in column",
                 default="",
-                zh_hint="留空＝每一列都扫；填 A 就只看 A 列（可点这个框后到 Excel 里点一列）",
-                en_hint="Blank scans every column; A checks column A only",
+                zh_hint="留空＝每一列都找；确实要限定时才手填，如 A",
+                en_hint="Blank searches every column; type a letter only to narrow it",
             ),
             VbaArg(
                 "skip",

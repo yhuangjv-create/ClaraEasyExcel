@@ -852,6 +852,29 @@ def test_vba_form_without_columns_stays_single_column(app):
     win.close()
 
 
+def test_search_rows_column_box_stays_empty_when_a_column_is_selected(app, monkeypatch):
+    """「只在哪一列找」默认所有列，选中一列不应该自动填进去。"""
+    import mkr.vba_gui as vba_gui
+
+    monkeypatch.setattr(vba_gui, "_excel_is_foreground", lambda: True)
+    win = _new_window(app)
+    win._open_vba("SearchRows")
+    app.processEvents()
+    setup = win.vba_setup
+
+    box = setup._fields["column"]
+    setup._on_focus_changed(None, box)
+    win.bridge.selection = {
+        **win.bridge.selection,
+        "address": "A5:A9",
+        "ref": "案例数据!A5:A9",
+    }
+    setup._poll_excel_pick()
+
+    assert box.text() == ""
+    win.close()
+
+
 def test_point_range_box_takes_the_dragged_point_table(app, monkeypatch):
     import mkr.vba_gui as vba_gui
 

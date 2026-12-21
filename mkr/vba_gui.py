@@ -907,7 +907,7 @@ class VbaSetupScreen(QWidget):
                         if lang == "zh"
                         else "Drag an Excel file here"
                     )
-                if arg.key in _AUTO_PICK_KEYS and arg.key not in previous:
+                if arg.key in self._pick_keys() and arg.key not in previous:
                     # A pristine default (e.g. column "A") may still be replaced
                     # by a live Excel selection; user-typed text may not.
                     self._auto_values[arg.key] = widget.text()
@@ -1164,7 +1164,7 @@ class VbaSetupScreen(QWidget):
         # A dragged region belongs in the area box even when some other text
         # box happens to hold focus — otherwise the pick is swallowed by, say,
         # the 工作表名称 box and 处理区域 stays empty.
-        if self._pick_key and (":" not in address or self._pick_key in _AUTO_PICK_KEYS):
+        if self._pick_key and (":" not in address or self._pick_key in self._pick_keys()):
             self._pick_filled = True
             self._apply_pick(snap, bridge)
         else:
@@ -1193,8 +1193,13 @@ class VbaSetupScreen(QWidget):
         self._auto_values[target] = value
         self.error.setText("")
 
+    def _pick_keys(self) -> tuple[str, ...]:
+        """Auto-pick keys for this template, minus any it opts out of."""
+        skipped = getattr(self.template, "no_pick", frozenset())
+        return tuple(key for key in _AUTO_PICK_KEYS if key not in skipped)
+
     def _next_auto_target(self) -> str:
-        keys = [k for k in _AUTO_PICK_KEYS if isinstance(self._fields.get(k), QLineEdit)]
+        keys = [k for k in self._pick_keys() if isinstance(self._fields.get(k), QLineEdit)]
         if not keys:
             return ""
         # Stay on the last box once every box has been filled.
