@@ -598,6 +598,14 @@ EXAMPLES: dict[str, Example] = _spec(
         "工资表一人一行，发到员工手里要变成“表头 + 本人一行 + 空行”，原表完全不动。",
         "Each payroll row expands into header, data and a spacer row in a new sheet.",
     ),
+    (
+        "SEARCHROWS",
+        "学校",
+        "跨表查找：一个学号，两个工作表的记录一起捞出来",
+        "Search every sheet: one student ID, both sheets collected",
+        "学籍与选课分在两页，查一个学号要来回翻；宏一次扫完，命中行连表头抄到新表并按来源分块。",
+        "Student records and course picks live on separate sheets; the macro collects every hit with its header.",
+    ),
 )
 
 

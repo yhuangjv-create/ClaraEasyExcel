@@ -7,6 +7,7 @@ EXPECTED_ORDER = [
     "SPLITBYCOLUMN",
     "RENAMESHEETS",
     "DELETEBLANKROWS",
+    "SEARCHROWS",
     "REPLACEINRANGE",
     "EXPORTPDF",
     "DEDUPEROWS",
@@ -986,6 +987,35 @@ def test_distance_matrix_builds_distance_and_freight_modes():
     assert template.validate({**ok, "decimals": "4"})
     assert template.validate({**ok, "target": "坏/名字"})
     assert template.validate({**ok, "sheet": "坏/名字"})
+
+
+def test_search_rows_skips_sheets_and_copies_the_real_header():
+    template = get_template("SEARCHROWS")
+    code = template.build(
+        keyword="2023001",
+        match="contains",
+        column="A",
+        skip="结果预览, 怎么用",
+        header_rows="7",
+        copy_rows="1",
+        target="查找结果",
+    )
+    assert 'skipNames = ",结果预览,怎么用,"' in code
+    assert "For hr = firstRow - copyRows To firstRow - 1" in code
+    assert 'targetName = "查找结果"' in code
+
+    errors = template.validate(
+        {
+            "keyword": "",
+            "match": "contains",
+            "column": "",
+            "skip": "",
+            "header_rows": "1",
+            "copy_rows": "1",
+            "target": "查找结果",
+        }
+    )
+    assert errors
 
 
 def test_monte_carlo_samples_both_distributions_and_reports_percentiles():

@@ -71,6 +71,12 @@ def _header_rows(value) -> int:
     return number if 0 <= number <= 10 else 1
 
 
+def _skip_names(value) -> list[str]:
+    """'汇总, 说明' → ['汇总', '说明']; blanks are dropped."""
+    parts = re.split(r"[,，;；、\s]+", str(value or "").strip())
+    return [part for part in parts if part]
+
+
 def _yes(values: dict[str, str], key: str, default: str = "yes") -> bool:
     return str(values.get(key, default)).strip().lower() == "yes"
 
@@ -7730,6 +7736,460 @@ End Function'''
             subtitle_zh="按点位坐标算 N×N 距离或运费矩阵",
             subtitle_en="Build an N×N distance or freight matrix from coordinates",
             procedure="Clara_DistanceMatrix",
+            body=body,
+        )
+
+
+@register("SearchRows")
+class SearchRows(VbaTemplate):
+    name = "SearchRows"
+    level = "simple"
+    popularity = 45
+    zh_title = "跨表查找：把命中的整行连表头抄到新表"
+    en_title = "Search every sheet and collect the matching rows"
+    zh_desc = (
+        "在本工作簿的所有工作表里找某个值（如学号），把命中的整行连同表头"
+        "抄到一张新工作表：按来源工作表分块，命中的格子用金色标出来。"
+    )
+    en_desc = (
+        "Looks for a value such as a student ID in every worksheet, then copies each "
+        "matching row plus its header into a new sheet, grouped by source and highlighted."
+    )
+    zh_tips = [
+        "表头行数按每个工作表分别算，例如 1 表示首行是表头、从第 2 行开始比较。",
+        "「包含即可」查 2023001 也会命中 20230011；要精确请选「完全一致」。",
+        "结果写在新工作表里，原表不动；同名结果表会先删掉再重建。",
+    ]
+    en_tips = [
+        "Header rows apply to each sheet separately, e.g. 1 means compare from row 2.",
+        "Contains mode also finds 20230011 when searching 2023001; pick Exact to avoid that.",
+        "The result goes to a new sheet; the sources are not touched. An old result is rebuilt.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "keyword",
+                "查找内容",
+                "Search for",
+                required=True,
+                zh_hint="如学号 2023001；数字和文字都能查",
+                en_hint="A student ID such as 2023001; numbers and text both work",
+            ),
+            VbaArg(
+                "match",
+                "匹配方式",
+                "Match",
+                kind="choice",
+                default="contains",
+                choices=[
+                    ("contains", "包含即可", "Contains"),
+                    ("exact", "完全一致", "Exact"),
+                ],
+                zh_hint="包含更宽松；完全一致要求整格相同",
+                en_hint="Contains is looser; Exact needs the whole cell to match",
+            ),
+            VbaArg(
+                "column",
+                "只在哪一列找",
+                "Only in column",
+                default="",
+                zh_hint="留空＝每一列都扫；填 A 就只看 A 列（可点这个框后到 Excel 里点一列）",
+                en_hint="Blank scans every column; A checks column A only",
+            ),
+            VbaArg(
+                "skip",
+                "跳过的工作表",
+                "Skip sheets",
+                default="",
+                zh_hint="可留空；多个用逗号分隔，如 汇总,说明",
+                en_hint="Optional; separate several names with commas, e.g. 汇总,说明",
+            ),
+            VbaArg(
+                "header_rows",
+                "表头行数",
+                "Header rows",
+                default="1",
+                zh_hint="每个工作表最前面几行是表头，不参与比较，如 1 或 7",
+                en_hint="Leading header rows in each sheet are skipped, e.g. 1 or 7",
+            ),
+            VbaArg(
+                "copy_rows",
+                "表头抄几行",
+                "Header rows to copy",
+                default="1",
+                zh_hint="从表头块的最后一行往前数，通常 1；标题、说明那种装饰行不想抄就留 1",
+                en_hint="Counted back from the last header row; usually 1 so title banners stay out",
+            ),
+            VbaArg(
+                "target",
+                "结果工作表名",
+                "Result sheet",
+                default="查找结果",
+                zh_hint="不存在会新建，已存在会先删掉重建",
+                en_hint="Created when missing, rebuilt when it already exists",
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        if not str(values.get("keyword", "")).strip():
+            errors.append("请填写要查找的内容 / Provide what to search for")
+        match = str(values.get("match", "contains")).strip().lower()
+        if match not in ("contains", "exact"):
+            errors.append("请选择有效的匹配方式 / Choose a valid match mode")
+        column = str(values.get("column", "")).strip()
+        if column:
+            column_error = _column_error(column)
+            if column_error:
+                errors.append(column_error)
+        header = str(values.get("header_rows", "1")).strip() or "1"
+        if not header.isdigit() or not 0 <= int(header) <= 10:
+            errors.append("表头行数请填 0–10 / Header rows must be 0-10")
+        copy_rows = str(values.get("copy_rows", "1")).strip() or "0"
+        if not copy_rows.isdigit() or not 0 <= int(copy_rows) <= 10:
+            errors.append("表头抄几行请填 0–10 / Header rows to copy must be 0-10")
+        for name in _skip_names(values.get("skip", "")):
+            if _bad_sheet_name(name):
+                errors.append(
+                    f"跳过的工作表名不合法：{name} / Invalid sheet name to skip: {name}"
+                )
+        target = str(values.get("target", "")).strip()
+        if not target:
+            errors.append("请填写结果工作表名 / Provide a result sheet name")
+        elif _bad_sheet_name(target):
+            errors.append(
+                "结果工作表名不能含 \\ / ? * [ ] :，且不超过 28 个字符 / "
+                "Use a result sheet name without \\ / ? * [ ] : and no more than 28 characters"
+            )
+        return errors
+
+    def build(self, **kwargs) -> str:
+        keyword = str(kwargs.get("keyword", "")).strip()
+        match = str(kwargs.get("match", "contains")).strip().lower()
+        if match not in ("contains", "exact"):
+            match = "contains"
+        column = str(kwargs.get("column", "")).strip().upper()
+        header_rows = _header_rows(kwargs.get("header_rows", "1"))
+        copy_rows = str(kwargs.get("copy_rows", "1")).strip() or "0"
+        copy_rows = copy_rows if copy_rows.isdigit() else "1"
+        if int(copy_rows) > header_rows:
+            copy_rows = str(header_rows)
+        target = str(kwargs.get("target", "查找结果")).strip() or "查找结果"
+        skip_csv = "," + ",".join(_skip_names(kwargs.get("skip", ""))) + ","
+        if skip_csv == ",,":
+            skip_csv = ","
+        zh_action = f"在所有工作表里找「{keyword}」，命中行连表头抄到「{target}」"
+        en_action = f"Find {keyword} in every sheet and copy the rows to {target}"
+        body = rf'''Public Sub Clara_SearchRows()
+    Dim wb As Workbook
+    Dim ws As Worksheet
+    Dim oldWs As Worksheet
+    Dim outWs As Worksheet
+    Dim keyText As String
+    Dim matchMode As String
+    Dim colLetter As String
+    Dim skipNames As String
+    Dim headerRows As Long
+    Dim copyRows As Long
+    Dim targetName As String
+    Dim outRow As Long
+    Dim outCols As Long
+    Dim sheetHits As Long
+    Dim totalHits As Long
+    Dim sheetCount As Long
+    Dim lastRow As Long
+    Dim lastCol As Long
+    Dim firstRow As Long
+    Dim r As Long
+    Dim c As Long
+    Dim hr As Long
+    Dim colIndex As Long
+    Dim hitRow As Boolean
+    Dim rowValues As Variant
+    Dim paint As Range
+    Dim titleText As String
+    Dim subText As String
+    Dim message As String
+    Dim fillTitle As Long
+    Dim fillBand As Long
+    Dim fillHead As Long
+    Dim fillAlt As Long
+    Dim fillHit As Long
+    Dim inkLight As Long
+    Dim lineColor As Long
+
+    keyText = {vba_literal(keyword)}
+    matchMode = {vba_literal(match)}
+    colLetter = {vba_literal(column)}
+    skipNames = {vba_literal(skip_csv)}
+    headerRows = {header_rows}
+    copyRows = {copy_rows}
+    targetName = {vba_literal(target)}
+
+    fillTitle = RGB(59, 31, 92)
+    fillBand = RGB(107, 63, 160)
+    fillHead = RGB(78, 37, 120)
+    fillAlt = RGB(247, 242, 255)
+    fillHit = RGB(255, 210, 122)
+    inkLight = RGB(255, 255, 255)
+    lineColor = RGB(201, 182, 228)
+
+    On Error GoTo Failed
+    Set wb = ThisWorkbook
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+
+    If Len(keyText) = 0 Then
+        Err.Raise vbObjectError + 800, "Clara_SearchRows", "Type what to look for"
+    End If
+    Application.StatusBar = "ClaraEasyExcel: searching " & keyText & "..."
+
+    ' Start from a clean result sheet so reruns never pile up.
+    On Error Resume Next
+    Set oldWs = wb.Worksheets(targetName)
+    On Error GoTo Failed
+    If Not oldWs Is Nothing Then
+        If wb.Worksheets.Count > 1 Then oldWs.Delete
+        Set oldWs = Nothing
+    End If
+
+    Set outWs = wb.Worksheets.Add(After:=wb.Worksheets(wb.Worksheets.Count))
+    outWs.Name = targetName
+
+    outRow = 4
+    outCols = 3
+    totalHits = 0
+    sheetCount = 0
+
+    For Each ws In wb.Worksheets
+        If ws.Name <> targetName Then
+            If InStr(1, skipNames, "," & ws.Name & ",", vbTextCompare) = 0 Then
+                If ws.Type = xlWorksheet Then
+                lastRow = Clara_LastRow(ws)
+                lastCol = Clara_LastCol(ws)
+                firstRow = headerRows + 1
+                If lastRow >= firstRow And lastCol >= 1 Then
+                    colIndex = 0
+                    If Len(colLetter) > 0 Then
+                        colIndex = ws.Range(colLetter & "1").Column
+                        If colIndex > lastCol Then colIndex = 0
+                    End If
+                    sheetHits = 0
+                    For r = firstRow To lastRow
+                        hitRow = False
+                        If colIndex > 0 Then
+                            If Clara_HasKey(ws.Cells(r, colIndex).Value, keyText, matchMode) Then
+                                hitRow = True
+                            End If
+                        Else
+                            For c = 1 To lastCol
+                                If Clara_HasKey(ws.Cells(r, c).Value, keyText, matchMode) Then
+                                    hitRow = True
+                                    Exit For
+                                End If
+                            Next c
+                        End If
+                        If hitRow Then
+                            If sheetHits = 0 Then
+                                ' Section band: which sheet these rows came from.
+                                Set paint = outWs.Range(outWs.Cells(outRow, 1), _
+                                    outWs.Cells(outRow, lastCol))
+                                paint.Merge
+                                outWs.Cells(outRow, 1).Value = ws.Name
+                                With paint
+                                    .Font.Bold = True
+                                    .Font.Size = 11
+                                    .Font.Color = inkLight
+                                    .Interior.Color = fillBand
+                                    .HorizontalAlignment = xlLeft
+                                    .VerticalAlignment = xlCenter
+                                End With
+                                outWs.Rows(outRow).RowHeight = 22
+                                outRow = outRow + 1
+                                ' Header rows, copied verbatim so each block reads alone.
+                                For hr = firstRow - copyRows To firstRow - 1
+                                    Clara_WriteRow outWs, outRow, ws, hr, lastCol, rowValues
+                                    Set paint = outWs.Range(outWs.Cells(outRow, 1), _
+                                        outWs.Cells(outRow, lastCol))
+                                    With paint
+                                        .Font.Bold = True
+                                        .Font.Color = inkLight
+                                        .Interior.Color = fillHead
+                                        .VerticalAlignment = xlCenter
+                                    End With
+                                    Clara_Box paint, lineColor, xlThin
+                                    outRow = outRow + 1
+                                Next hr
+                            End If
+                            Clara_WriteRow outWs, outRow, ws, r, lastCol, rowValues
+                            Set paint = outWs.Range(outWs.Cells(outRow, 1), _
+                                outWs.Cells(outRow, lastCol))
+                            If sheetHits Mod 2 = 1 Then
+                                paint.Interior.Color = fillAlt
+                            End If
+                            Clara_Box paint, lineColor, xlThin
+                            ' Gold mark on the cells that actually matched.
+                            If colIndex > 0 Then
+                                With outWs.Cells(outRow, colIndex)
+                                    .Interior.Color = fillHit
+                                    .Font.Bold = True
+                                    .Font.Color = fillTitle
+                                End With
+                            Else
+                                For c = 1 To lastCol
+                                    If Clara_HasKey(ws.Cells(r, c).Value, keyText, matchMode) Then
+                                        With outWs.Cells(outRow, c)
+                                            .Interior.Color = fillHit
+                                            .Font.Bold = True
+                                            .Font.Color = fillTitle
+                                        End With
+                                    End If
+                                Next c
+                            End If
+                            sheetHits = sheetHits + 1
+                            totalHits = totalHits + 1
+                            outRow = outRow + 1
+                        End If
+                    Next r
+                    If sheetHits > 0 Then
+                        sheetCount = sheetCount + 1
+                        If lastCol > outCols Then outCols = lastCol
+                        outRow = outRow + 1
+                    End If
+                End If
+            End If
+        End If
+    End If
+    Next ws
+
+    If totalHits = 0 Then
+        titleText = "查找「" & keyText & "」：没有找到"
+        subText = "换个关键词试试；若编号前后可能带文字，用「包含即可」更宽松。"
+    Else
+        titleText = "查找「" & keyText & "」：" & CStr(totalHits) & " 行，来自 " & _
+            CStr(sheetCount) & " 个工作表"
+        subText = "每块上方一行是来源工作表，金色的格子就是命中的位置。"
+    End If
+    Set paint = outWs.Range(outWs.Cells(1, 1), outWs.Cells(1, outCols))
+    paint.Merge
+    outWs.Cells(1, 1).Value = titleText
+    With paint
+        .Font.Bold = True
+        .Font.Size = 14
+        .Font.Color = inkLight
+        .Interior.Color = fillTitle
+        .HorizontalAlignment = xlLeft
+        .VerticalAlignment = xlCenter
+    End With
+    outWs.Rows(1).RowHeight = 32
+
+    Set paint = outWs.Range(outWs.Cells(2, 1), outWs.Cells(2, outCols))
+    paint.Merge
+    outWs.Cells(2, 1).Value = subText
+    With paint
+        .Font.Size = 10
+        .Font.Color = fillTitle
+        .Interior.Color = fillHit
+        .HorizontalAlignment = xlLeft
+        .VerticalAlignment = xlCenter
+    End With
+    outWs.Rows(2).RowHeight = 20
+
+    outWs.Columns(1).ColumnWidth = 16
+    If outCols > 1 Then
+        outWs.Columns(2).Resize(, outCols - 1).ColumnWidth = 14
+    End If
+    outWs.Columns(outCols + 1).Resize(, 12).ColumnWidth = 2
+
+    outWs.Activate
+    ActiveWindow.DisplayGridlines = False
+    On Error Resume Next
+    ActiveWindow.FreezePanes = False
+    outWs.Range("A4").Select
+    ActiveWindow.FreezePanes = True
+    On Error GoTo 0
+    outWs.Range("A1").Select
+
+    If totalHits = 0 Then
+        message = "No match for " & keyText
+    Else
+        message = CStr(totalHits) & " row(s) from " & CStr(sheetCount) & " sheet(s) copied to " & targetName
+    End If
+    Application.StatusBar = "ClaraEasyExcel: " & message
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    On Error Resume Next
+    If Not outWs Is Nothing Then
+        If wb.Worksheets.Count > 1 Then outWs.Delete
+    End If
+    On Error GoTo 0
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Err.Raise vbObjectError + 809, "Clara_SearchRows", message
+End Sub
+
+Private Function Clara_LastRow(ByVal ws As Worksheet) As Long
+    Dim found As Range
+    Set found = ws.Cells.Find(What:="*", LookIn:=xlFormulas, LookAt:=xlPart, _
+        SearchOrder:=xlByRows, SearchDirection:=xlPrevious)
+    If found Is Nothing Then
+        Clara_LastRow = 0
+    Else
+        Clara_LastRow = found.Row
+    End If
+End Function
+
+Private Function Clara_LastCol(ByVal ws As Worksheet) As Long
+    Dim found As Range
+    Set found = ws.Cells.Find(What:="*", LookIn:=xlFormulas, LookAt:=xlPart, _
+        SearchOrder:=xlByColumns, SearchDirection:=xlPrevious)
+    If found Is Nothing Then
+        Clara_LastCol = 0
+    Else
+        Clara_LastCol = found.Column
+    End If
+End Function
+
+Private Function Clara_HasKey(ByVal rawVal As Variant, ByVal goal As String, _
+    ByVal mode As String) As Boolean
+    Dim text As String
+    If IsError(rawVal) Then Exit Function
+    If IsEmpty(rawVal) Then Exit Function
+    text = Trim$(CStr(rawVal))
+    If Len(text) = 0 Then Exit Function
+    If mode = "exact" Then
+        Clara_HasKey = (StrComp(text, goal, vbTextCompare) = 0)
+    Else
+        Clara_HasKey = (InStr(1, text, goal, vbTextCompare) > 0)
+    End If
+End Function
+
+Private Sub Clara_WriteRow(ByVal outWs As Worksheet, ByVal outRow As Long, _
+    ByVal ws As Worksheet, ByVal srcRow As Long, ByVal lastCol As Long, _
+    ByRef values As Variant)
+    values = ws.Range(ws.Cells(srcRow, 1), ws.Cells(srcRow, lastCol)).Value
+    outWs.Range(outWs.Cells(outRow, 1), outWs.Cells(outRow, lastCol)).Value = values
+End Sub
+
+Private Sub Clara_Box(ByVal target As Range, ByVal lineColor As Long, ByVal weight As Long)
+    With target.Borders
+        .LineStyle = xlContinuous
+        .Color = lineColor
+        .Weight = weight
+    End With
+End Sub'''
+        return module_code(
+            subtitle_zh=zh_action,
+            subtitle_en=en_action,
+            procedure="Clara_SearchRows",
             body=body,
         )
 

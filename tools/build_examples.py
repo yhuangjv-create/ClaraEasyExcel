@@ -2404,6 +2404,8 @@ class VbaSpec:
     why: list[str]
     widths: list[int] = field(default_factory=list)
     result_widths: list[int] = field(default_factory=list)
+    # Extra source sheets for macros that read more than one worksheet.
+    extra_sheets: list[tuple[str, list[TableSpec]]] = field(default_factory=list)
 
 
 VBA_SPECS: list[VbaSpec] = []
@@ -2513,6 +2515,24 @@ def build_vba(spec: VbaSpec) -> Path:
     ws.freeze_panes = "A6"
     ws.sheet_view.showGridLines = False
     ws.sheet_properties.tabColor = TAB_INPUT
+
+    for extra_name, extra_tables in spec.extra_sheets:
+        extra = wb.create_sheet(extra_name)
+        xcols = max(len(t.headers) for t in extra_tables)
+        for idx, width in enumerate(spec.widths[:xcols], start=1):
+            extra.column_dimensions[get_column_letter(idx)].width = width
+        _write_header(
+            extra,
+            title=f"{spec.title}　—　{extra_name}",
+            sub=f"场景：{spec.scene}　|　对应宏：{spec.key}　|　第二个数据工作表（黄色格子）",
+            intro="同一个工作簿里的另一张表：宏会把它一起扫，命中的行也一并抄出来。",
+            ncols=xcols,
+            legend=True,
+        )
+        _write_tables(extra, extra_tables, 6)
+        extra.freeze_panes = "A6"
+        extra.sheet_view.showGridLines = False
+        extra.sheet_properties.tabColor = TAB_INPUT
 
     preview = wb.create_sheet("结果预览")
     pcols = max(len(t.headers) for t in spec.result_tables)
@@ -4128,6 +4148,84 @@ _add_vba(
         ],
         widths=[10, 10, 12, 12, 12, 12],
         result_widths=[10, 10, 12, 12, 12, 12],
+    )
+)
+
+
+_add_vba(
+    VbaSpec(
+        key="SEARCHROWS",
+        title="跨表查找：一个学号，两个工作表的记录一起捞出来",
+        scene="学校",
+        intro=(
+            "学籍在「案例数据」，选课在第二张表「选课记录」。要查 2023001 的全部信息，"
+            "过去得一张表一张表地翻；宏一次扫完本工作簿，把命中的整行连同表头抄到新表，"
+            "按来源工作表分块，命中的格子标金。"
+        ),
+        tables=[
+            TableSpec(
+                caption="学籍总表（工作表「案例数据」）",
+                headers=["学号", "姓名", "班级", "专业"],
+                rows=[
+                    ["2023001", "张伟", "高一(3)班", "计算机"],
+                    ["2023002", "李娜", "高一(1)班", "会计"],
+                    ["2023003", "王强", "高一(3)班", "计算机"],
+                    ["2023004", "赵敏", "高一(2)班", "市场营销"],
+                ],
+                input_cols={0, 1, 2, 3},
+            )
+        ],
+        extra_sheets=[
+            (
+                "选课记录",
+                [
+                    TableSpec(
+                        caption="选课记录（工作表「选课记录」）",
+                        headers=["学号", "课程", "成绩"],
+                        rows=[
+                            ["2023001", "数据结构", 92],
+                            ["2023002", "数据库", 85],
+                            ["2023001", "操作系统", 88],
+                            ["2023003", "计算机网络", 76],
+                        ],
+                        input_cols={0, 1, 2},
+                    )
+                ],
+            )
+        ],
+        result_intro=(
+            "新工作表「查找结果」：先一块「案例数据」的学籍行，再一块「选课记录」的选课行，"
+            "每块都带自己的表头，命中的学号用金色底标出；标题栏写明共几行、来自几个工作表。"
+        ),
+        result_tables=[
+            TableSpec(
+                caption="案例数据 ｜ 命中 1 行",
+                headers=["学号", "姓名", "班级", "专业"],
+                rows=[["2023001", "张伟", "高一(3)班", "计算机"]],
+            ),
+            TableSpec(
+                caption="选课记录 ｜ 命中 2 行",
+                headers=["学号", "课程", "成绩"],
+                rows=[["2023001", "数据结构", 92], ["2023001", "操作系统", 88]],
+            ),
+        ],
+        params=[
+            ("查找内容", "2023001", "编号用「包含即可」最省心；怕误命中就选「完全一致」。"),
+            ("匹配方式", "包含即可", "包含＝格子里出现这段字就算；完全一致＝整格相同。"),
+            ("只在哪一列找", "A", "留空会扫每一列；学号都在 A 列，填 A 更快也更准。"),
+            ("跳过的工作表", "结果预览,怎么用", "示例的说明页不必搜；正式用时留空即可。"),
+            ("表头行数", "7", "两张表都是标题占 6 行，第 7 行是表头，第 8 行起才是数据。"),
+            ("表头抄几行", "1", "只抄第 7 行那块真表头；上面的标题、说明留在原表，不搬过去。"),
+            ("结果工作表名", "查找结果", "新表按来源分块，块头一行写着工作表名。"),
+        ],
+        why=[
+            "学号散在学籍、选课、成绩多个工作表里，逐张翻最怕漏，宏一次扫完本工作簿。",
+            "每块都带表头，抄出来的每一段都能单独看懂，不用回头对原表。",
+            "命中的格子用金色标出，一屏就能定位到是哪一格对上了。",
+            "只读原表、结果另存一张新表，原数据不会被改坏；同名的旧结果会先删掉重建。",
+        ],
+        widths=[14, 12, 14, 14],
+        result_widths=[14, 12, 14, 14],
     )
 )
 

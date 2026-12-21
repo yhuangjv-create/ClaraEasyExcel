@@ -21,11 +21,13 @@ from mkr.examples import (
 from mkr.formulas.base import all_formula_names
 from mkr.vba import all_template_names
 
-EXPECTED_COUNT = 69
+EXPECTED_COUNT = 70
 
 FORMULA_KEYS = [key for key in all_example_keys() if key in set(all_formula_names())]
 VBA_KEYS = [key for key in all_example_keys() if key in set(all_template_names())]
 VBA_SHEETS = ["案例数据", "结果预览", "怎么用"]
+# Macros that read more than one source sheet ship extra sheets before the preview.
+EXTRA_SHEETS = {"SEARCHROWS": ["选课记录"]}
 
 
 def _greenish(argb: str | None) -> bool:
@@ -89,7 +91,8 @@ def test_workbook_contains_formulas(key: str) -> None:
 @pytest.mark.parametrize("key", VBA_KEYS)
 def test_vba_workbook_has_three_sheets(key: str) -> None:
     workbook = load_workbook(example_path(key))
-    assert workbook.sheetnames == VBA_SHEETS
+    expected = ["案例数据"] + EXTRA_SHEETS.get(key, []) + ["结果预览", "怎么用"]
+    assert workbook.sheetnames == expected
     guide = workbook["怎么用"]
     assert "参数" in str(guide["A6"].value)
 
