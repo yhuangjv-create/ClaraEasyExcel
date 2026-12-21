@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.46-blue)
+![Version](https://img.shields.io/badge/version-1.25.47-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.46 — twenty-seven macros)
+### VBA automation (v1.25.47 — twenty-seven macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -147,7 +147,7 @@ Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → 
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts and runs the macro directly in the live workbook. An **Undo run** button appears beside it; it closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An `.xlsx` workbook is no longer a dead end**: Run now saves a same-named `.xlsm` copy next to it (or `name（宏运行）.xlsm` when that name is taken), inserts and runs there, and leaves the original `.xlsx` untouched — the result window is the copy. Only **Insert module** still needs a real `.xlsm`.
 
-### Bundled examples (v1.25.46 — all 43 formulas + 27 macros)
+### Bundled examples (v1.25.47 — all 43 formulas + 27 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
@@ -290,14 +290,14 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.46 (2026-12-21)
+### Latest — v1.25.47 (2026-12-21)
 
-- **Blank cells inside a matched row no longer show up in the search result**: the copy stops at the row's last filled column, so empty columns at the end are cut off, and blank cells in the middle get neither the alternating fill nor a border — only cells that really hold something appear.
-- The sheet band and the title band now end at the last filled header column instead of the sheet's used width, so a stray cell in a far corner can't stretch the result.
-- A row with nothing in it writes nothing, and an all-blank header row draws no dark band.
-- The how-to sheet gained a line about this; the `SEARCHROWS` sample was rebuilt.
-- Verified in real Excel: row 2023001 with 班级/专业 empty and a filled 备注 shows only 学号/姓名/备注, the middle gaps stay white with no border; row 2023002 with an empty 备注 stops after 专业. Band and title stop at column E while the source has an unrelated cell in column H.
-- `ruff` clean, **594 tests pass**.
+- **Blank cells of a matched row are really gone now**: the macro first learns which columns hold anything in the matching rows, then keeps only those columns — a column that stays empty (e.g. the whole 备注 column, or a `=TEXTJOIN(...)` formula returning empty text) disappears together with its header, and the remaining columns shift left while still lining up.
+- Stray blank cells inside a row are not copied either; blank rows and all-blank headers leave no trace.
+- The sheet band and the title band follow the number of columns actually kept.
+- **Replaces the withdrawn v1.25.46**, which only skipped the fill and still left the empty cells in place.
+- Verified on a copy of the user's live `明细.xlsm`: searching `2023301174` hits 2 sheets; the 明细 row now has 29 filled cells with the 备注 and 全部验证结果 columns gone (`$A$1:$AC$10`).
+- `ruff` clean, **594 tests pass**; the `SEARCHROWS` sample was rebuilt.
 
 ### v1.25.45 (2026-12-21)
 

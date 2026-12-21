@@ -7758,14 +7758,14 @@ class SearchRows(VbaTemplate):
         "表头行数按每个工作表分别算，例如 1 表示首行是表头、从第 2 行开始比较。",
         "「包含即可」查 2023001 也会命中 20230011；要精确请选「完全一致」。",
         "结果写在新工作表里，原表不动；同名结果表会先删掉再重建。",
-        "源表里空白的单元格不会出现在结果里：空白处不吃色块、不加边框，行末的空列直接截掉。",
+        "命中的行里，凡是空白（含公式算出空文本）的单元格都不搬过去：整列都空的列直接不出现。",
     ]
     en_tips = [
         "Header rows apply to each sheet separately, e.g. 1 means compare from row 2.",
         "Contains mode also finds 20230011 when searching 2023001; pick Exact to avoid that.",
         "The result goes to a new sheet; the sources are not touched. An old result is rebuilt.",
-        "Blank source cells stay out of the result: no fill, no border, and empty "
-        "columns at the end of a row are cut off.",
+        "Blank cells of a matched row are left out (including formulas that return empty "
+        "text), and a column that stays blank is dropped from the result.",
     ]
 
     def args(self) -> list[VbaArg]:
@@ -7897,7 +7897,6 @@ class SearchRows(VbaTemplate):
     Dim targetName As String
     Dim outRow As Long
     Dim outCols As Long
-    Dim sheetHits As Long
     Dim totalHits As Long
     Dim sheetCount As Long
     Dim lastRow As Long
@@ -7908,8 +7907,12 @@ class SearchRows(VbaTemplate):
     Dim hr As Long
     Dim colIndex As Long
     Dim hitRow As Boolean
-    Dim rowLast As Long
-    Dim blockW As Long
+    Dim hitRows() As Long
+    Dim keepCol() As Boolean
+    Dim mapCol() As Long
+    Dim hitCount As Long
+    Dim keepCount As Long
+    Dim i As Long
     Dim paint As Range
     Dim titleText As String
     Dim subText As String
@@ -7979,7 +7982,11 @@ class SearchRows(VbaTemplate):
                         colIndex = ws.Range(colLetter & "1").Column
                         If colIndex > lastCol Then colIndex = 0
                     End If
-                    sheetHits = 0
+                    ' Pass 1: which rows match, and which columns hold anything at all.
+                    ReDim hitRows(1 To lastRow - firstRow + 1)
+                    ReDim keepCol(1 To lastCol)
+                    ReDim mapCol(1 To lastCol)
+                    hitCount = 0
                     For r = firstRow To lastRow
                         hitRow = False
                         If colIndex > 0 Then
@@ -7995,80 +8002,96 @@ class SearchRows(VbaTemplate):
                             Next c
                         End If
                         If hitRow Then
-                            If sheetHits = 0 Then
-                                ' Section band: which sheet these rows came from. It stops
-                                ' at the last filled header column, not the sheet width.
-                                blockW = Clara_LastFilled(ws, firstRow - 1, lastCol)
-                                If blockW < 1 Then blockW = lastCol
-                                Set paint = outWs.Range(outWs.Cells(outRow, 1), _
-                                    outWs.Cells(outRow, blockW))
-                                paint.Merge
-                                outWs.Cells(outRow, 1).Value = ws.Name
-                                With paint
-                                    .Font.Bold = True
-                                    .Font.Size = 11
-                                    .Font.Color = inkLight
-                                    .Interior.Color = fillBand
-                                    .HorizontalAlignment = xlLeft
-                                    .VerticalAlignment = xlCenter
-                                End With
-                                outWs.Rows(outRow).RowHeight = 22
-                                outRow = outRow + 1
-                                ' Header rows, copied verbatim so each block reads alone.
-                                For hr = firstRow - copyRows To firstRow - 1
-                                    rowLast = Clara_WriteRow(outWs, outRow, ws, hr, lastCol)
-                                    If rowLast > 0 Then
-                                        Set paint = outWs.Range(outWs.Cells(outRow, 1), _
-                                            outWs.Cells(outRow, rowLast))
-                                        With paint
-                                            .Font.Bold = True
-                                            .Font.Color = inkLight
-                                            .Interior.Color = fillHead
-                                            .VerticalAlignment = xlCenter
-                                        End With
-                                        Clara_Box paint, lineColor, xlThin
-                                        outRow = outRow + 1
-                                    End If
-                                Next hr
-                            End If
-                            rowLast = Clara_WriteRow(outWs, outRow, ws, r, lastCol)
-                            ' Band and border go only on filled cells, so the blanks of
-                            ' the source never show up as empty boxes in the result.
-                            For c = 1 To rowLast
-                                If Clara_HasContent(ws.Cells(r, c)) Then
-                                    If sheetHits Mod 2 = 1 Then
-                                        outWs.Cells(outRow, c).Interior.Color = fillAlt
-                                    End If
-                                    Clara_Box outWs.Cells(outRow, c), lineColor, xlThin
+                            hitCount = hitCount + 1
+                            hitRows(hitCount) = r
+                            For c = 1 To lastCol
+                                If Not keepCol(c) Then
+                                    If Clara_HasContent(ws.Cells(r, c)) Then keepCol(c) = True
                                 End If
                             Next c
-                            If rowLast > outCols Then outCols = rowLast
+                        End If
+                    Next r
+                    If hitCount > 0 Then
+                        ' Pass 2: a column that stays blank in every matching row is
+                        ' dropped, so the empty cells never show up in the result.
+                        keepCount = 0
+                        For c = 1 To lastCol
+                            If keepCol(c) Then
+                                keepCount = keepCount + 1
+                                mapCol(c) = keepCount
+                            End If
+                        Next c
+                        ' Section band: which sheet these rows came from.
+                        Set paint = outWs.Range(outWs.Cells(outRow, 1), _
+                            outWs.Cells(outRow, keepCount))
+                        paint.Merge
+                        outWs.Cells(outRow, 1).Value = ws.Name
+                        With paint
+                            .Font.Bold = True
+                            .Font.Size = 11
+                            .Font.Color = inkLight
+                            .Interior.Color = fillBand
+                            .HorizontalAlignment = xlLeft
+                            .VerticalAlignment = xlCenter
+                        End With
+                        outWs.Rows(outRow).RowHeight = 22
+                        outRow = outRow + 1
+                        ' Header rows, copied verbatim so each block reads alone.
+                        For hr = firstRow - copyRows To firstRow - 1
+                            If Clara_RowFilled(ws, hr, lastCol, keepCol) Then
+                                Clara_WriteRow outWs, outRow, ws, hr, lastCol, keepCol, mapCol
+                                Set paint = outWs.Range(outWs.Cells(outRow, 1), _
+                                    outWs.Cells(outRow, keepCount))
+                                With paint
+                                    .Font.Bold = True
+                                    .Font.Color = inkLight
+                                    .Interior.Color = fillHead
+                                    .VerticalAlignment = xlCenter
+                                End With
+                                Clara_Box paint, lineColor, xlThin
+                                outRow = outRow + 1
+                            End If
+                        Next hr
+                        For i = 1 To hitCount
+                            r = hitRows(i)
+                            Clara_WriteRow outWs, outRow, ws, r, lastCol, keepCol, mapCol
+                            ' Band and border only on filled cells: blanks stay invisible.
+                            For c = 1 To lastCol
+                                If keepCol(c) Then
+                                    If Clara_HasContent(ws.Cells(r, c)) Then
+                                        Set paint = outWs.Cells(outRow, mapCol(c))
+                                        If i Mod 2 = 0 Then paint.Interior.Color = fillAlt
+                                        Clara_Box paint, lineColor, xlThin
+                                    End If
+                                End If
+                            Next c
                             ' Gold mark on the cells that actually matched.
                             If colIndex > 0 Then
-                                With outWs.Cells(outRow, colIndex)
-                                    .Interior.Color = fillHit
-                                    .Font.Bold = True
-                                    .Font.Color = fillTitle
-                                End With
+                                If keepCol(colIndex) Then
+                                    With outWs.Cells(outRow, mapCol(colIndex))
+                                        .Interior.Color = fillHit
+                                        .Font.Bold = True
+                                        .Font.Color = fillTitle
+                                    End With
+                                End If
                             Else
-                                For c = 1 To rowLast
-                                    If Clara_HasKey(ws.Cells(r, c).Value, keyText, matchMode) Then
-                                        With outWs.Cells(outRow, c)
-                                            .Interior.Color = fillHit
-                                            .Font.Bold = True
-                                            .Font.Color = fillTitle
-                                        End With
+                                For c = 1 To lastCol
+                                    If keepCol(c) Then
+                                        If Clara_HasKey(ws.Cells(r, c).Value, keyText, matchMode) Then
+                                            With outWs.Cells(outRow, mapCol(c))
+                                                .Interior.Color = fillHit
+                                                .Font.Bold = True
+                                                .Font.Color = fillTitle
+                                            End With
+                                        End If
                                     End If
                                 Next c
                             End If
-                            sheetHits = sheetHits + 1
-                            totalHits = totalHits + 1
                             outRow = outRow + 1
-                        End If
-                    Next r
-                    If sheetHits > 0 Then
+                        Next i
                         sheetCount = sheetCount + 1
-                        If blockW > outCols Then outCols = blockW
+                        totalHits = totalHits + hitCount
+                        If keepCount > outCols Then outCols = keepCount
                         outRow = outRow + 1
                     End If
                 End If
@@ -8197,49 +8220,47 @@ Private Function Clara_HasContent(ByVal cell As Range) As Boolean
     End If
 End Function
 
-Private Function Clara_LastFilled(ByVal ws As Worksheet, ByVal srcRow As Long, _
-    ByVal lastCol As Long) As Long
+Private Function Clara_RowFilled(ByVal ws As Worksheet, ByVal srcRow As Long, _
+    ByVal lastCol As Long, ByRef keepCol As Variant) As Boolean
     Dim c As Long
-    For c = lastCol To 1 Step -1
-        If Clara_HasContent(ws.Cells(srcRow, c)) Then
-            Clara_LastFilled = c
-            Exit Function
+    For c = 1 To lastCol
+        If keepCol(c) Then
+            If Clara_HasContent(ws.Cells(srcRow, c)) Then
+                Clara_RowFilled = True
+                Exit Function
+            End If
         End If
     Next c
-    Clara_LastFilled = 0
 End Function
 
-Private Function Clara_WriteRow(ByVal outWs As Worksheet, ByVal outRow As Long, _
-    ByVal ws As Worksheet, ByVal srcRow As Long, ByVal lastCol As Long) As Long
+Private Sub Clara_WriteRow(ByVal outWs As Worksheet, ByVal outRow As Long, _
+    ByVal ws As Worksheet, ByVal srcRow As Long, ByVal lastCol As Long, _
+    ByRef keepCol As Variant, ByRef mapCol As Variant)
     Dim srcCell As Range
     Dim c As Long
-    Dim rowLast As Long
-    ' Stop at the last filled cell: blank cells at the end of the row never reach
-    ' the result, so the copy shows what the source actually holds.
-    rowLast = Clara_LastFilled(ws, srcRow, lastCol)
-    If rowLast < 1 Then Exit Function
     ' Cell by cell, so mixed formats inside one row survive: IDs keep their leading
     ' zeros, dates stay dates, money keeps its decimals and the alignment matches.
     ' Formats go in first, otherwise "00123" would be stored as the number 123.
-    For c = 1 To rowLast
-        If Clara_HasContent(ws.Cells(srcRow, c)) Then
-            Set srcCell = ws.Cells(srcRow, c)
-            With outWs.Cells(outRow, c)
-                .NumberFormat = srcCell.NumberFormat
-                .HorizontalAlignment = srcCell.HorizontalAlignment
-                .VerticalAlignment = srcCell.VerticalAlignment
-                .IndentLevel = srcCell.IndentLevel
-                .WrapText = srcCell.WrapText
-                .Font.Name = srcCell.Font.Name
-                .Font.Size = srcCell.Font.Size
-                .Font.Bold = srcCell.Font.Bold
-                .Font.Italic = srcCell.Font.Italic
-                .Value = srcCell.Value
-            End With
+    For c = 1 To lastCol
+        If keepCol(c) Then
+            If Clara_HasContent(ws.Cells(srcRow, c)) Then
+                Set srcCell = ws.Cells(srcRow, c)
+                With outWs.Cells(outRow, mapCol(c))
+                    .NumberFormat = srcCell.NumberFormat
+                    .HorizontalAlignment = srcCell.HorizontalAlignment
+                    .VerticalAlignment = srcCell.VerticalAlignment
+                    .IndentLevel = srcCell.IndentLevel
+                    .WrapText = srcCell.WrapText
+                    .Font.Name = srcCell.Font.Name
+                    .Font.Size = srcCell.Font.Size
+                    .Font.Bold = srcCell.Font.Bold
+                    .Font.Italic = srcCell.Font.Italic
+                    .Value = srcCell.Value
+                End With
+            End If
         End If
     Next c
-    Clara_WriteRow = rowLast
-End Function
+End Sub
 
 Private Sub Clara_Box(ByVal target As Range, ByVal lineColor As Long, ByVal weight As Long)
     With target.Borders
