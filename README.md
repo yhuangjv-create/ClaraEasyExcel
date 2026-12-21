@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.41-blue)
+![Version](https://img.shields.io/badge/version-1.25.42-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.41 — twenty-six macros)
+### VBA automation (v1.25.42 — twenty-six macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -147,7 +147,7 @@ Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → 
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts and runs the macro directly in the live workbook. An **Undo run** button appears beside it; it closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An `.xlsx` workbook is no longer a dead end**: Run now saves a same-named `.xlsm` copy next to it (or `name（宏运行）.xlsm` when that name is taken), inserts and runs there, and leaves the original `.xlsx` untouched — the result window is the copy. Only **Insert module** still needs a real `.xlsm`.
 
-### Bundled examples (v1.25.41 — all 43 formulas + 26 macros)
+### Bundled examples (v1.25.42 — all 43 formulas + 26 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
@@ -290,7 +290,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.41 (2026-12-18)
+### Latest — v1.25.42 (2026-12-19)
+
+- **Freight matrix diagonal now charges the base fee**: a point to itself had a distance of 0, which incorrectly priced the trip at 0. The diagonal now holds the base fee (50 in the sample) while the distance matrix stays 0. The bundled sample text says so too.
+- Verified in Excel: four warehouses, base 50, 1.2 per km → diagonal 50.0, off-diagonal 1505.6 / 1330.4 / 2042.0 unchanged; distance matrix diagonal still 0.0.
+- `ruff` clean, **587 tests pass**, all 69 samples rebuilt.
+
+### v1.25.41 (2026-12-18)
 
 - **The point table range can be dragged in Excel**: in 坐标距离/运费矩阵, click the 点位表区域 box, drag over the point table, release — the address (e.g. `A2:C11`) is filled in.
 - Like the tier range it also sits in the auto-fill queue, so a plain drag lands there too. Hint text updated. `ruff` clean, **587 tests pass**.

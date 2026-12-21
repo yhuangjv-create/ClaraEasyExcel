@@ -971,6 +971,8 @@ def test_distance_matrix_builds_distance_and_freight_modes():
     assert 'outMode = "fee"' in fee
     assert 'unitName = "mile"' in fee
     assert "value = baseFee + unitFee * dist" in fee
+    # the diagonal of the freight matrix is the base fee, not zero
+    assert "Application.WorksheetFunction.Round(baseFee, decimals)" in fee
     assert "'点位'!$A$2:$C$9" in fee
 
     ok = {"sheet": "", "point_range": "A2:C6", "output": "distance", "unit": "km",

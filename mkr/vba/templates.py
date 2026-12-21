@@ -7621,7 +7621,13 @@ class DistanceMatrix(VbaTemplate):
     Next i
 
     For i = 1 To n
-        outWs.Cells(i + 1, i + 1).Value = 0
+        If outMode = "fee" Then
+            ' Same place: no distance to charge, but the base fee still applies.
+            outWs.Cells(i + 1, i + 1).Value = _
+                Application.WorksheetFunction.Round(baseFee, decimals)
+        Else
+            outWs.Cells(i + 1, i + 1).Value = 0
+        End If
         For j = i + 1 To n
             dist = Clara_DistanceKm(latArr(i), lonArr(i), latArr(j), lonArr(j))
             If unitName = "mile" Then dist = dist * 0.621371
