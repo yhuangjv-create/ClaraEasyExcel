@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.52-blue)
+![Version](https://img.shields.io/badge/version-1.25.53-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.52 — twenty-seven macros)
+### VBA automation (v1.25.53 — twenty-seven macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -147,7 +147,7 @@ Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → 
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts and runs the macro directly in the live workbook. An **Undo run** button appears beside it; it closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An `.xlsx` workbook is no longer a dead end**: Run now saves a same-named `.xlsm` copy next to it (or `name（宏运行）.xlsm` when that name is taken), inserts and runs there, and leaves the original `.xlsx` untouched — the result window is the copy. Only **Insert module** still needs a real `.xlsm`.
 
-### Bundled examples (v1.25.52 — all 43 formulas + 27 macros)
+### Bundled examples (v1.25.53 — all 43 formulas + 27 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
@@ -265,6 +265,28 @@ pyinstaller --onefile --windowed --name ClaraEasyExcel entry.py
 # output: dist\ClaraEasyExcel.exe
 ```
 
+### Standalone tool: 跨表查找.exe
+
+跨表查找 ships as its own EXE: **any Windows 10 / 11 machine with Microsoft Office installed can double-click it** — no Python, no ClaraEasyExcel install needed.
+
+Open Excel with the workbook you want to search → launch `跨表查找.exe` → type what to find → click 直接运行. The hits land in a new sheet (原表不动); 撤销运行 restores the pre-run file. First run needs "Trust access to the VBA project object model" enabled in Excel's Trust Center.
+
+Build it from the repo root (`search_exe_launcher.py` is the entry point):
+
+```powershell
+pyinstaller --noconfirm --onefile --windowed --name "跨表查找" ^
+  --collect-submodules win32com --hidden-import win32com.client ^
+  --hidden-import pythoncom --hidden-import pywintypes ^
+  search_exe_launcher.py
+```
+
+Headless self-check of the packed bundle:
+
+```powershell
+dist\跨表查找.exe --selftest
+# report: %TEMP%\clara_search_selftest.json
+```
+
 ### Dev checks
 
 ```powershell
@@ -290,7 +312,15 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.52 (2026-12-21)
+### Latest — v1.25.53 (2026-12-21)
+
+- **跨表查找 now ships as a standalone `跨表查找.exe`** (single file, ~61 MB): any Windows 10 / 11 machine with Microsoft Office can double-click it — no Python, no ClaraEasyExcel install.
+- The window is deliberately minimal: search text, match mode, optional column, sheets to skip, header rows, header rows to copy and the result sheet name, with 退出 / 直接运行 at the bottom and 撤销运行 once a run happened; the top line shows the Excel workbook it is connected to.
+- It reuses the main app's pipeline: `.xlsx` is copied to `.xlsm` before running, a backup is taken, and the result sheet is written and brought to front.
+- Adds a `--selftest` headless check (template, COM bridge, Qt window inside the frozen bundle) plus three unit tests.
+- `ruff` clean, **600 tests pass**.
+
+### v1.25.52 (2026-12-21)
 
 - 直接运行 on the 跨表查找 setup form **keeps you on the form** instead of jumping to the code screen; the outcome (elapsed time, or the failure reason) appears as one line above the buttons and in the status bar.
 - 撤销运行 from the form behaves the same: you stay put and its result lands in that line.

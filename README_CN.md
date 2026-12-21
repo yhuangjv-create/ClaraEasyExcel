@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.25.52-blue)
+![版本](https://img.shields.io/badge/version-1.25.53-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -101,7 +101,7 @@ Excel 新手快速编写常用内部公式和常用 VBA 宏：
 [Ablebits](https://www.ablebits.com/office-addins-blog/useful-excel-functions-examples/)。
 这不是对全球精确调用次数的虚构声明。完整函数名的意图匹配优先于子串匹配，通用 IFERROR 修复仍固定最后。
 
-### VBA 自动化（v1.25.52 — 27 个宏模板）
+### VBA 自动化（v1.25.53 — 27 个宏模板）
 
 首页顶部可在「公式」与「VBA 自动化」之间切换。每个宏都走同一条链路：填写少量参数 → 生成可读代码 → 静态检查 → 插入 `Clara_*` 模块 → 可直接运行并一键撤销。
 
@@ -145,7 +145,7 @@ Excel 新手快速编写常用内部公式和常用 VBA 宏：
 
 「直接运行」会先保存当前工作簿并自动创建备份，然后把模块写入真实工作簿并立即运行；旁边的「撤销运行」会关闭工作簿、恢复备份并重新打开，运行失败时同样保留撤销入口。未保存的工作簿不能直接运行。**当前工作簿是 `.xlsx` 时不再拦着不让跑**：点「直接运行」会自动在同目录生成同名的 `.xlsm` 副本（重名时叫 `名字（宏运行）.xlsm`），在副本里插入并运行，原 `.xlsx` 一个字节都不改，结果窗口就是副本窗口；只有「插入模块」仍需要一个真正的 `.xlsm`。
 
-### 内置示例库（v1.25.52 — 43 个公式案例 + 27 个宏案例）
+### 内置示例库（v1.25.53 — 43 个公式案例 + 27 个宏案例）
 
 每个公式向导页和宏参数页底部都有「示例 ▾」按钮：**预览示例**直接打开随软件打包的 `.xlsx`，**下载示例**另存到你选择的位置。
 
@@ -260,6 +260,28 @@ pyinstaller --onefile --windowed --name ClaraEasyExcel entry.py
 # 输出：dist\ClaraEasyExcel.exe
 ```
 
+### 独立小工具：跨表查找.exe
+
+「跨表查找」单独打成了一个 EXE，**对方机器只要 Win10 / Win11 + 已安装 Microsoft Office 就能双击使用**，不用装 Python、不用装本软件。
+
+使用步骤：先打开 Excel 和要查的工作簿 → 双击 `跨表查找.exe` → 填查找内容 → 点「直接运行」→ 结果写进新工作表「查找结果」（原表不动），跑完可点「撤销运行」还原。首次运行需在 Excel 的「信任中心 → 宏设置」里勾选「信任对 VBA 工程对象模型的访问」。
+
+打包命令（在仓库根目录执行，`search_exe_launcher.py` 是 EXE 入口）：
+
+```powershell
+pyinstaller --noconfirm --onefile --windowed --name "跨表查找" ^
+  --collect-submodules win32com --hidden-import win32com.client ^
+  --hidden-import pythoncom --hidden-import pywintypes ^
+  search_exe_launcher.py
+```
+
+自检（不开界面，确认打包后的依赖、模板与 Qt 窗口都正常）：
+
+```powershell
+dist\跨表查找.exe --selftest
+# 结果写在 %TEMP%\clara_search_selftest.json
+```
+
 ### 开发检查
 
 ```powershell
@@ -285,7 +307,15 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.25.52（2026-12-21）
+### 最新 — v1.25.53（2026-12-21）
+
+- **「跨表查找」独立打包成 `跨表查找.exe`**（单文件，约 61 MB）：对方机器只要 Win10 / Win11 + Microsoft Office 就能双击使用，不需要 Python，也不需要装本软件。
+- 该 EXE 是专门的极简界面：查找内容、匹配方式、只在哪一列找、跳过的工作表、表头行数、表头抄几行、结果工作表名，底部「退出 / 直接运行」，跑过之后出现「撤销运行」；顶部实时显示当前连接的 Excel 工作簿。
+- 复用主程序同一条链路：自动把 `.xlsx` 另存为 `.xlsm` 副本再运行、运行前自动备份、写入结果表并弹出预览。
+- 新增 `--selftest` 无界面自检（检查模板、COM 桥接与 Qt 窗口能否在打包环境里正常创建），并补 3 项单元测试。
+- `ruff` 通过，**600 项测试通过**。
+
+### v1.25.52（2026-12-21）
 
 - 「跨表查找」填写界面点「直接运行」后**停在填写界面**，不再跳到生成代码那一页；结果（成功用时、或失败原因）以一行提示显示在按钮上方，底部状态栏同步更新。
 - 从填写界面点「撤销运行」同理：留在原页面，撤销结果也在这行提示里。
