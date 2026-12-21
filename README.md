@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.53-blue)
+![Version](https://img.shields.io/badge/version-1.25.54-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.53 — twenty-seven macros)
+### VBA automation (v1.25.54 — twenty-seven macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -147,7 +147,7 @@ Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → 
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts and runs the macro directly in the live workbook. An **Undo run** button appears beside it; it closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An `.xlsx` workbook is no longer a dead end**: Run now saves a same-named `.xlsm` copy next to it (or `name（宏运行）.xlsm` when that name is taken), inserts and runs there, and leaves the original `.xlsx` untouched — the result window is the copy. Only **Insert module** still needs a real `.xlsm`.
 
-### Bundled examples (v1.25.53 — all 43 formulas + 27 macros)
+### Bundled examples (v1.25.54 — all 43 formulas + 27 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
@@ -271,6 +271,9 @@ pyinstaller --onefile --windowed --name ClaraEasyExcel entry.py
 
 Open Excel with the workbook you want to search → launch `跨表查找.exe` → type what to find → click 直接运行. The hits land in a new sheet (原表不动); 撤销运行 restores the pre-run file. First run needs "Trust access to the VBA project object model" enabled in Excel's Trust Center.
 
+- **使用的工作簿**: leave it empty to use the active Excel window, or **drag an Excel file onto the window** (onto the box or anywhere in the window). The run then switches to that workbook, so multiple open files can't confuse it; if Excel is not running yet it opens the file for you and waits until it is ready.
+- **Excel window untouched**: when the result workbook is brought to the front, its previous size and maximised state are restored afterwards.
+
 Build it from the repo root (`search_exe_launcher.py` is the entry point):
 
 ```powershell
@@ -312,7 +315,15 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.53 (2026-12-21)
+### Latest — v1.25.54 (2026-12-21)
+
+- **The run no longer touches the Excel window**: its previous state (maximised / normal) and size are remembered and restored after the result workbook is raised; a minimised window only comes back at its own normal size.
+- **New 使用的工作簿 box in the standalone tool**: empty means the active Excel window; **drag an Excel file onto the window** (the box or anywhere) to pick it, and the run switches to that workbook first, so several open files can't be mixed up.
+- **More reliable Excel detection**: connection is retried; when a file is given and Excel is not running yet, the tool opens it for you and waits until it is ready.
+- Four new tests (window state kept, normal size restored, dropped file recognised, missing file reported).
+- `ruff` clean, **604 tests pass**.
+
+### v1.25.53 (2026-12-21)
 
 - **跨表查找 now ships as a standalone `跨表查找.exe`** (single file, ~61 MB): any Windows 10 / 11 machine with Microsoft Office can double-click it — no Python, no ClaraEasyExcel install.
 - The window is deliberately minimal: search text, match mode, optional column, sheets to skip, header rows, header rows to copy and the result sheet name, with 退出 / 直接运行 at the bottom and 撤销运行 once a run happened; the top line shows the Excel workbook it is connected to.

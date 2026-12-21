@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import traceback
 
 from PySide6.QtCore import QTimer
@@ -37,6 +38,47 @@ LINE = "#6B3FA0"
 GOLD = "#FFD27A"
 INK = "#F3ECFF"
 MUTED = "#C9B6E4"
+EXCEL_SUFFIXES = (".xlsx", ".xlsm", ".xlsb", ".xls", ".xltx", ".xltm")
+
+
+def _excel_path(mime) -> str:
+    if not mime.hasUrls():
+        return ""
+    for url in mime.urls():
+        path = url.toLocalFile()
+        if path and path.lower().endswith(EXCEL_SUFFIXES):
+            return path
+    return ""
+
+
+class BookEdit(QLineEdit):
+    """工作簿输入框：把 Excel 文件拖进来即填入路径。"""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setAcceptDrops(True)
+        self.setPlaceholderText("把 Excel 文件拖到这里；留空 = 当前活动的 Excel")
+
+    def dragEnterEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        if _excel_path(event.mimeData()):
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event) -> None:  # noqa: N802
+        if _excel_path(event.mimeData()):
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dropEvent(self, event) -> None:  # noqa: N802
+        path = _excel_path(event.mimeData())
+        if path:
+            self.setText(path)
+            event.acceptProposedAction()
+        else:
+            super().dropEvent(event)
+
 
 STYLE = f"""
 QWidget {{ background: {BG}; color: {INK}; font-family: "Microsoft YaHei UI", "Segoe UI"; }}
@@ -68,6 +110,7 @@ class SearchWindow(QWidget):
         self._undo: tuple[str, str] | None = None
         self.setWindowTitle("跨表查找")
         self.setMinimumWidth(560)
+        self.setAcceptDrops(True)
         self.setStyleSheet(STYLE)
         self._build()
         self._timer = QTimer(self)
@@ -97,6 +140,10 @@ class SearchWindow(QWidget):
         self.conn = QLabel("")
         self.conn.setObjectName("sub")
         v.addWidget(self.conn)
+
+        v.addWidget(self._label("使用的工作簿"))
+        self.ed_book = BookEdit()
+        v.addWidget(self.ed_book)
 
         grid = QGridLayout()
         grid.setHorizontalSpacing(12)
@@ -169,19 +216,64 @@ class SearchWindow(QWidget):
         row.addStretch(1)
         return host
 
+    # 窗口任意位置都能接住拖进来的 Excel 文件
+    def dragEnterEvent(self, event) -> None:  # noqa: N802
+        if _excel_path(event.mimeData()):
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dropEvent(self, event) -> None:  # noqa: N802
+        path = _excel_path(event.mimeData())
+        if path:
+            self.ed_book.setText(path)
+            event.acceptProposedAction()
+        else:
+            super().dropEvent(event)
+
     # ---------- excel ----------
+    def _try_connect(self) -> bool:
+        for _ in range(2):
+            if self.bridge.is_connected():
+                return True
+            self.bridge.connect()
+        return self.bridge.is_connected()
+
+    def _ensure_excel(self, book: str) -> bool:
+        """接上 Excel；只给了文件时，必要时替用户双击打开它。"""
+        if self._try_connect():
+            return True
+        if not book:
+            return False
+        try:
+            os.startfile(book)  # noqa: S606 (Windows shell open)
+        except OSError:
+            return False
+        for _ in range(25):
+            time.sleep(0.4)
+            if self._try_connect():
+                return True
+        return False
     def _refresh_connection(self) -> None:
         try:
-            if not self.bridge.is_connected():
-                self.bridge.connect()
+            if not self._try_connect():
+                self.conn.setText("未连接 Excel —— 请先打开 Excel 和要查的工作簿。")
+                return
         except Exception:
-            pass
+            self.conn.setText("未连接 Excel —— 请先打开 Excel 和要查的工作簿。")
+            return
         try:
             name = self.bridge.workbook_name() if self.bridge.is_connected() else ""
         except Exception:
             name = ""
+        book = self.ed_book.text().strip()
         if name:
-            self.conn.setText(f"已连接：{name}")
+            if book and os.path.basename(book) and os.path.basename(book) not in name:
+                self.conn.setText(
+                    f"当前活动：{name}（已指定 {os.path.basename(book)}，运行时切过去）"
+                )
+            else:
+                self.conn.setText(f"已连接：{name}")
         else:
             self.conn.setText("未连接 Excel —— 请先打开 Excel 和要查的工作簿。")
 
@@ -205,12 +297,25 @@ class SearchWindow(QWidget):
         if errors:
             self._set_note("\n".join(errors))
             return
-        self._refresh_connection()
-        if not self.bridge.is_connected():
+        book = self.ed_book.text().strip()
+        if book and not os.path.isfile(book):
+            self._set_note(f"找不到这个文件：{book}")
+            return
+        self._set_note("正在连接 Excel……")
+        self.btn_run.setEnabled(False)
+        QApplication.processEvents()
+        if not self._ensure_excel(book):
+            self.btn_run.setEnabled(True)
             self._set_note("没有找到 Excel：请先打开 Excel 并打开要查的工作簿。")
             return
+        if book:
+            focus = self.bridge.focus_workbook(book)
+            if not focus.get("ok"):
+                self.btn_run.setEnabled(True)
+                self._set_note(self._error_text(focus))
+                return
+            self.conn.setText(f"已连接：{os.path.basename(book)}")
         self._set_note("正在运行……")
-        self.btn_run.setEnabled(False)
         QApplication.processEvents()
         try:
             code = self.template.build(**values)
@@ -264,6 +369,8 @@ class SearchWindow(QWidget):
             "excel_not_connected": "没有找到 Excel：请先打开 Excel 和要查的工作簿。",
             "no_workbook": "Excel 里没有打开的工作簿。",
             "save_workbook_first": "请先把工作簿保存成文件，再来运行。",
+            "file_not_found": "找不到这个文件，请重新拖一次。",
+            "open_failed": "这个工作簿打不开，请先在 Excel 里打开它。",
             "vbom_disabled": (
                 "Excel 的「信任对 VBA 工程对象模型的访问」未开启："
                 "文件 → 选项 → 信任中心 → 宏设置，勾选后重试。"

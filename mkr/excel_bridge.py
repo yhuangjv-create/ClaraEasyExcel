@@ -1305,14 +1305,25 @@ class ExcelComBridge:
             workbook = app.ActiveWorkbook
             if workbook is None:
                 return {"ok": False, "error": "no_workbook"}
+            # Remember the user's window: raising the result must not resize Excel.
+            state = width = height = top = left = None
+            try:
+                state = int(app.WindowState)
+                width = int(app.Width)
+                height = int(app.Height)
+                top = int(app.Top)
+                left = int(app.Left)
+            except Exception:
+                state = None
             try:
                 app.Visible = True
             except Exception:
                 pass
-            try:
-                app.WindowState = -4143  # xlNormal, also un-minimises
-            except Exception:
-                pass
+            if state == -4140:  # xlMinimized: un-minimise, Excel keeps its own size
+                try:
+                    app.WindowState = -4143
+                except Exception:
+                    pass
             try:
                 workbook.Activate()
             except Exception:
@@ -1321,9 +1332,67 @@ class ExcelComBridge:
                 app.ActiveWindow.Activate()
             except Exception:
                 pass
+            if state is not None:
+                try:
+                    if state == -4132:  # xlMaximized
+                        app.WindowState = -4132
+                    elif state == -4140:
+                        pass
+                    elif width and height:
+                        app.Width = width
+                        app.Height = height
+                        if top is not None and left is not None:
+                            app.Top = top
+                            app.Left = left
+                except Exception:
+                    pass
             return {"ok": True, "data": {"workbook": str(workbook.Name)}}
         except Exception as exc:
             return {"ok": False, "error": "preview_failed", "detail": str(exc)}
+
+    def focus_workbook(self, path: str) -> dict:
+        """Activate the given workbook (opening it if needed) for a live run.
+
+        A workbook picked by the user must run even when several files are open,
+        so later steps act on this one instead of whatever happens to be active.
+        """
+        if win32com is None or pythoncom is None:
+            return {"ok": False, "error": "pywin32 not installed"}
+        if not path or not os.path.isfile(path):
+            return {"ok": False, "error": "file_not_found"}
+
+        def _work() -> dict:
+            app = self._excel
+            if app is None:
+                return {"ok": False, "error": "excel_not_connected"}
+            target = os.path.normcase(os.path.abspath(path))
+            workbook = None
+            try:
+                for book in app.Workbooks:
+                    full = str(book.FullName or "")
+                    if full and os.path.normcase(os.path.abspath(full)) == target:
+                        workbook = book
+                        break
+            except Exception:
+                workbook = None
+            if workbook is None:
+                try:
+                    workbook = app.Workbooks.Open(os.path.abspath(path))
+                except Exception as exc:
+                    return {"ok": False, "error": "open_failed", "detail": str(exc)}
+            try:
+                workbook.Activate()
+            except Exception:
+                pass
+            return {
+                "ok": True,
+                "data": {
+                    "name": str(workbook.Name),
+                    "path": str(workbook.FullName or path),
+                },
+            }
+
+        return self._with_protection(_work)
 
     def undo_vba_run(self, backup_path: str, original_path: str) -> dict:
         """Restore the pre-run file copy, then reopen the workbook.
