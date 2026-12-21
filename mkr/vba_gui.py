@@ -713,6 +713,12 @@ class VbaSetupScreen(QWidget):
         self.error.setWordWrap(True)
         v.addWidget(self.error)
 
+        self.note = QLabel()
+        self.note.setStyleSheet(style.LABEL)
+        self.note.setWordWrap(True)
+        self.note.setVisible(False)
+        v.addWidget(self.note)
+
         bottom = QHBoxLayout()
         self.btn_cancel = QPushButton()
         self.btn_cancel.setStyleSheet(style.BTN_GHOST)
@@ -758,6 +764,7 @@ class VbaSetupScreen(QWidget):
             self._template_name = name
         self._auto_pick_index = 0
         self.error.setText("")
+        self.show_note("")
         self._pick_key = None
         self._pick_last_ref = ""
         # Restored session values (or {} for the normal, default-filled form).
@@ -1390,6 +1397,13 @@ class VbaSetupScreen(QWidget):
         """Show 撤销运行 on the form only while a direct run can be reverted."""
         self.btn_undo_now.setVisible(available)
 
+    def show_note(self, text: str, *, warn: bool = False) -> None:
+        """Run feedback straight on the form, since 直接运行 stays here."""
+        style = _ui().Style
+        self.note.setStyleSheet(style.LABEL_WARN if warn else style.LABEL)
+        self.note.setText(text)
+        self.note.setVisible(bool(text))
+
     def apply_style(self) -> None:
         style = _ui().Style
         self.title.setStyleSheet(style.LABEL_TITLE)
@@ -1421,6 +1435,7 @@ class VbaPreviewScreen(QWidget):
         self._issues = []
         self._status: dict | None = None
         self._result = ""
+        self.result_warn = False
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -1562,6 +1577,7 @@ class VbaPreviewScreen(QWidget):
 
     def show_message(self, text: str, *, warn: bool = False) -> None:
         self._result = text
+        self.result_warn = warn
         style = _ui().Style
         self.result_label.setStyleSheet(style.LABEL_WARN if warn else style.LABEL)
         self.result_label.setText(text)

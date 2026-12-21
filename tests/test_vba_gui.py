@@ -1002,6 +1002,25 @@ def test_setup_form_offers_run_and_undo_like_the_last_step(app):
     win.close()
 
 
+def test_direct_run_on_the_form_stays_on_the_form(app, monkeypatch):
+    """点填写界面的「直接运行」后仍停在填写界面，结果用一行提示带回来。"""
+    monkeypatch.setattr(
+        "mkr.gui.QMessageBox.question",
+        lambda *args, **kwargs: QMessageBox.StandardButton.Yes,
+    )
+    win = _new_window(app)
+    win._open_vba("SearchRows")
+    win.vba_setup._fields["keyword"].setText("2023001")
+    win.vba_setup.btn_run_now.click()
+    app.processEvents()
+
+    assert win.bridge.run_calls
+    assert win.stack.currentWidget() is win.vba_setup
+    assert not win.vba_setup.note.isHidden()
+    assert win.vba_setup.note.text()
+    win.close()
+
+
 def test_reconcile_file_boxes_accept_dropped_excel_files(app, tmp_path):
     from PySide6.QtCore import QMimeData, QPointF, QUrl
     from PySide6.QtGui import QDropEvent

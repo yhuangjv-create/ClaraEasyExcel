@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.51-blue)
+![Version](https://img.shields.io/badge/version-1.25.52-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.51 — twenty-seven macros)
+### VBA automation (v1.25.52 — twenty-seven macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -147,7 +147,7 @@ Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → 
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts and runs the macro directly in the live workbook. An **Undo run** button appears beside it; it closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An `.xlsx` workbook is no longer a dead end**: Run now saves a same-named `.xlsm` copy next to it (or `name（宏运行）.xlsm` when that name is taken), inserts and runs there, and leaves the original `.xlsx` untouched — the result window is the copy. Only **Insert module** still needs a real `.xlsm`.
 
-### Bundled examples (v1.25.51 — all 43 formulas + 27 macros)
+### Bundled examples (v1.25.52 — all 43 formulas + 27 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
@@ -290,7 +290,14 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.51 (2026-12-21)
+### Latest — v1.25.52 (2026-12-21)
+
+- 直接运行 on the 跨表查找 setup form **keeps you on the form** instead of jumping to the code screen; the outcome (elapsed time, or the failure reason) appears as one line above the buttons and in the status bar.
+- 撤销运行 from the form behaves the same: you stay put and its result lands in that line.
+- New test pins both the staying put and the returned message.
+- `ruff` clean, **597 tests pass**.
+
+### v1.25.51 (2026-12-21)
 
 - The 跨表查找 setup form gets a second button row: the first row stays 取消 / 实例 / 生成代码, while **撤销运行 moves to the bottom-left and 直接运行 to the bottom-right** of the new row.
 - When undo is not available the slot stays empty, so 直接运行 keeps its place at the bottom-right instead of jumping around.

@@ -2407,10 +2407,23 @@ class SidecarWindow(QWidget):
         self.stack.setCurrentWidget(self.vba_preview)
 
     def _run_vba_from_setup(self) -> None:
-        """直接运行 straight from the filled-in form, skipping the code screen."""
+        """直接运行 straight from the filled-in form, staying on that form."""
         self._show_vba_preview()
-        if self.stack.currentWidget() is self.vba_preview:
-            self._run_vba_direct()
+        if self.stack.currentWidget() is not self.vba_preview:
+            return
+        self.stack.setCurrentWidget(self.vba_setup)
+        before = self.vba_preview.result_label.text()
+        self._run_vba_direct()
+        # The result text lives on the code screen; mirror it so nobody misses a
+        # failure while the form is still on top.
+        if self.vba_preview.result_label.text() != before:
+            self._mirror_vba_note()
+
+    def _mirror_vba_note(self) -> None:
+        if self.stack.currentWidget() is self.vba_setup:
+            self.vba_setup.show_note(
+                self.vba_preview.result_label.text(), warn=self.vba_preview.result_warn
+            )
 
     def _back_to_vba_setup(self) -> None:
         self.stack.setCurrentWidget(self.vba_setup)
@@ -2587,6 +2600,7 @@ class SidecarWindow(QWidget):
             self.vba_preview.show_message(
                 f"{tr('vba_undo_failed', lang=lang)}\n{text}", warn=True
             )
+        self._mirror_vba_note()
 
     def _copy_vba(self) -> None:
         QApplication.clipboard().setText(self.vba_preview.code)
