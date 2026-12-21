@@ -852,6 +852,28 @@ def test_vba_form_without_columns_stays_single_column(app):
     win.close()
 
 
+def test_point_range_box_takes_the_dragged_point_table(app, monkeypatch):
+    import mkr.vba_gui as vba_gui
+
+    monkeypatch.setattr(vba_gui, "_excel_is_foreground", lambda: True)
+    win = _new_window(app)
+    win._open_vba("DistanceMatrix")
+    app.processEvents()
+    setup = win.vba_setup
+
+    box = setup._fields["point_range"]
+    setup._on_focus_changed(None, box)
+    win.bridge.selection = {
+        **win.bridge.selection,
+        "address": "A2:C11",
+        "ref": "Sheet1!A2:C11",
+    }
+    setup._poll_excel_pick()
+
+    assert box.text() == "A2:C11"
+    win.close()
+
+
 def test_four_column_form_wraps_into_two_rows_of_two(app):
     """「坐标距离/运费矩阵」声明了 4 列，只并排两列，其余落到下一行。"""
     from PySide6.QtWidgets import QHBoxLayout

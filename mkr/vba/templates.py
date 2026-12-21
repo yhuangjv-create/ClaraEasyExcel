@@ -7407,8 +7407,9 @@ class DistanceMatrix(VbaTemplate):
                 "Point table range",
                 default="A2:C11",
                 required=True,
-                zh_hint="三列：名称、纬度、经度；可带表名，如 点位!A2:C11",
-                en_hint="Three columns: name, latitude, longitude; may be sheet-qualified",
+                zh_hint="先点这个框，再到 Excel 里框选点位表即可自动识别；三列：名称、纬度、经度，可带表名",
+                en_hint="Click this box, then drag over the point table in Excel; "
+                        "three columns: name, latitude, longitude",
             ),
             VbaArg(
                 "output",
