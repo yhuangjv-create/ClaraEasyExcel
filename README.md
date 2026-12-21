@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.45-blue)
+![Version](https://img.shields.io/badge/version-1.25.46-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.45 — twenty-seven macros)
+### VBA automation (v1.25.46 — twenty-seven macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -147,7 +147,7 @@ Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → 
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts and runs the macro directly in the live workbook. An **Undo run** button appears beside it; it closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An `.xlsx` workbook is no longer a dead end**: Run now saves a same-named `.xlsm` copy next to it (or `name（宏运行）.xlsm` when that name is taken), inserts and runs there, and leaves the original `.xlsx` untouched — the result window is the copy. Only **Insert module** still needs a real `.xlsm`.
 
-### Bundled examples (v1.25.45 — all 43 formulas + 27 macros)
+### Bundled examples (v1.25.46 — all 43 formulas + 27 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
@@ -290,7 +290,16 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.45 (2026-12-21)
+### Latest — v1.25.46 (2026-12-21)
+
+- **Blank cells inside a matched row no longer show up in the search result**: the copy stops at the row's last filled column, so empty columns at the end are cut off, and blank cells in the middle get neither the alternating fill nor a border — only cells that really hold something appear.
+- The sheet band and the title band now end at the last filled header column instead of the sheet's used width, so a stray cell in a far corner can't stretch the result.
+- A row with nothing in it writes nothing, and an all-blank header row draws no dark band.
+- The how-to sheet gained a line about this; the `SEARCHROWS` sample was rebuilt.
+- Verified in real Excel: row 2023001 with 班级/专业 empty and a filled 备注 shows only 学号/姓名/备注, the middle gaps stay white with no border; row 2023002 with an empty 备注 stops after 专业. Band and title stop at column E while the source has an unrelated cell in column H.
+- `ruff` clean, **594 tests pass**.
+
+### v1.25.45 (2026-12-21)
 
 - **Search-across-sheets output now matches the source format cell for cell**: every result cell carries the source's number format, date format, text (IDs like `00123` stay text), horizontal/vertical alignment, indent, wrap and font name/size/bold/italic — not just the value.
 - Formatting is applied before the value is written, so `00123` is no longer coerced into the number `123` and dates keep their display instead of turning into serials.

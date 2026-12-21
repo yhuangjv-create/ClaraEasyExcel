@@ -7758,11 +7758,14 @@ class SearchRows(VbaTemplate):
         "表头行数按每个工作表分别算，例如 1 表示首行是表头、从第 2 行开始比较。",
         "「包含即可」查 2023001 也会命中 20230011；要精确请选「完全一致」。",
         "结果写在新工作表里，原表不动；同名结果表会先删掉再重建。",
+        "源表里空白的单元格不会出现在结果里：空白处不吃色块、不加边框，行末的空列直接截掉。",
     ]
     en_tips = [
         "Header rows apply to each sheet separately, e.g. 1 means compare from row 2.",
         "Contains mode also finds 20230011 when searching 2023001; pick Exact to avoid that.",
         "The result goes to a new sheet; the sources are not touched. An old result is rebuilt.",
+        "Blank source cells stay out of the result: no fill, no border, and empty "
+        "columns at the end of a row are cut off.",
     ]
 
     def args(self) -> list[VbaArg]:
@@ -7905,7 +7908,8 @@ class SearchRows(VbaTemplate):
     Dim hr As Long
     Dim colIndex As Long
     Dim hitRow As Boolean
-    Dim rowValues As Variant
+    Dim rowLast As Long
+    Dim blockW As Long
     Dim paint As Range
     Dim titleText As String
     Dim subText As String
@@ -7992,9 +7996,12 @@ class SearchRows(VbaTemplate):
                         End If
                         If hitRow Then
                             If sheetHits = 0 Then
-                                ' Section band: which sheet these rows came from.
+                                ' Section band: which sheet these rows came from. It stops
+                                ' at the last filled header column, not the sheet width.
+                                blockW = Clara_LastFilled(ws, firstRow - 1, lastCol)
+                                If blockW < 1 Then blockW = lastCol
                                 Set paint = outWs.Range(outWs.Cells(outRow, 1), _
-                                    outWs.Cells(outRow, lastCol))
+                                    outWs.Cells(outRow, blockW))
                                 paint.Merge
                                 outWs.Cells(outRow, 1).Value = ws.Name
                                 With paint
@@ -8009,26 +8016,33 @@ class SearchRows(VbaTemplate):
                                 outRow = outRow + 1
                                 ' Header rows, copied verbatim so each block reads alone.
                                 For hr = firstRow - copyRows To firstRow - 1
-                                    Clara_WriteRow outWs, outRow, ws, hr, lastCol, rowValues
-                                    Set paint = outWs.Range(outWs.Cells(outRow, 1), _
-                                        outWs.Cells(outRow, lastCol))
-                                    With paint
-                                        .Font.Bold = True
-                                        .Font.Color = inkLight
-                                        .Interior.Color = fillHead
-                                        .VerticalAlignment = xlCenter
-                                    End With
-                                    Clara_Box paint, lineColor, xlThin
-                                    outRow = outRow + 1
+                                    rowLast = Clara_WriteRow(outWs, outRow, ws, hr, lastCol)
+                                    If rowLast > 0 Then
+                                        Set paint = outWs.Range(outWs.Cells(outRow, 1), _
+                                            outWs.Cells(outRow, rowLast))
+                                        With paint
+                                            .Font.Bold = True
+                                            .Font.Color = inkLight
+                                            .Interior.Color = fillHead
+                                            .VerticalAlignment = xlCenter
+                                        End With
+                                        Clara_Box paint, lineColor, xlThin
+                                        outRow = outRow + 1
+                                    End If
                                 Next hr
                             End If
-                            Clara_WriteRow outWs, outRow, ws, r, lastCol, rowValues
-                            Set paint = outWs.Range(outWs.Cells(outRow, 1), _
-                                outWs.Cells(outRow, lastCol))
-                            If sheetHits Mod 2 = 1 Then
-                                paint.Interior.Color = fillAlt
-                            End If
-                            Clara_Box paint, lineColor, xlThin
+                            rowLast = Clara_WriteRow(outWs, outRow, ws, r, lastCol)
+                            ' Band and border go only on filled cells, so the blanks of
+                            ' the source never show up as empty boxes in the result.
+                            For c = 1 To rowLast
+                                If Clara_HasContent(ws.Cells(r, c)) Then
+                                    If sheetHits Mod 2 = 1 Then
+                                        outWs.Cells(outRow, c).Interior.Color = fillAlt
+                                    End If
+                                    Clara_Box outWs.Cells(outRow, c), lineColor, xlThin
+                                End If
+                            Next c
+                            If rowLast > outCols Then outCols = rowLast
                             ' Gold mark on the cells that actually matched.
                             If colIndex > 0 Then
                                 With outWs.Cells(outRow, colIndex)
@@ -8037,7 +8051,7 @@ class SearchRows(VbaTemplate):
                                     .Font.Color = fillTitle
                                 End With
                             Else
-                                For c = 1 To lastCol
+                                For c = 1 To rowLast
                                     If Clara_HasKey(ws.Cells(r, c).Value, keyText, matchMode) Then
                                         With outWs.Cells(outRow, c)
                                             .Interior.Color = fillHit
@@ -8054,7 +8068,7 @@ class SearchRows(VbaTemplate):
                     Next r
                     If sheetHits > 0 Then
                         sheetCount = sheetCount + 1
-                        If lastCol > outCols Then outCols = lastCol
+                        If blockW > outCols Then outCols = blockW
                         outRow = outRow + 1
                     End If
                 End If
@@ -8171,31 +8185,61 @@ Private Function Clara_HasKey(ByVal rawVal As Variant, ByVal goal As String, _
     End If
 End Function
 
-Private Sub Clara_WriteRow(ByVal outWs As Worksheet, ByVal outRow As Long, _
-    ByVal ws As Worksheet, ByVal srcRow As Long, ByVal lastCol As Long, _
-    ByRef values As Variant)
+Private Function Clara_HasContent(ByVal cell As Range) As Boolean
+    Dim rawVal As Variant
+    rawVal = cell.Value
+    If IsError(rawVal) Then Exit Function
+    If IsEmpty(rawVal) Then Exit Function
+    If VarType(rawVal) = vbString Then
+        Clara_HasContent = (Len(Trim$(CStr(rawVal))) > 0)
+    Else
+        Clara_HasContent = True
+    End If
+End Function
+
+Private Function Clara_LastFilled(ByVal ws As Worksheet, ByVal srcRow As Long, _
+    ByVal lastCol As Long) As Long
+    Dim c As Long
+    For c = lastCol To 1 Step -1
+        If Clara_HasContent(ws.Cells(srcRow, c)) Then
+            Clara_LastFilled = c
+            Exit Function
+        End If
+    Next c
+    Clara_LastFilled = 0
+End Function
+
+Private Function Clara_WriteRow(ByVal outWs As Worksheet, ByVal outRow As Long, _
+    ByVal ws As Worksheet, ByVal srcRow As Long, ByVal lastCol As Long) As Long
     Dim srcCell As Range
     Dim c As Long
+    Dim rowLast As Long
+    ' Stop at the last filled cell: blank cells at the end of the row never reach
+    ' the result, so the copy shows what the source actually holds.
+    rowLast = Clara_LastFilled(ws, srcRow, lastCol)
+    If rowLast < 1 Then Exit Function
     ' Cell by cell, so mixed formats inside one row survive: IDs keep their leading
     ' zeros, dates stay dates, money keeps its decimals and the alignment matches.
     ' Formats go in first, otherwise "00123" would be stored as the number 123.
-    For c = 1 To lastCol
-        Set srcCell = ws.Cells(srcRow, c)
-        With outWs.Cells(outRow, c)
-            .NumberFormat = srcCell.NumberFormat
-            .HorizontalAlignment = srcCell.HorizontalAlignment
-            .VerticalAlignment = srcCell.VerticalAlignment
-            .IndentLevel = srcCell.IndentLevel
-            .WrapText = srcCell.WrapText
-            .Font.Name = srcCell.Font.Name
-            .Font.Size = srcCell.Font.Size
-            .Font.Bold = srcCell.Font.Bold
-            .Font.Italic = srcCell.Font.Italic
-        End With
+    For c = 1 To rowLast
+        If Clara_HasContent(ws.Cells(srcRow, c)) Then
+            Set srcCell = ws.Cells(srcRow, c)
+            With outWs.Cells(outRow, c)
+                .NumberFormat = srcCell.NumberFormat
+                .HorizontalAlignment = srcCell.HorizontalAlignment
+                .VerticalAlignment = srcCell.VerticalAlignment
+                .IndentLevel = srcCell.IndentLevel
+                .WrapText = srcCell.WrapText
+                .Font.Name = srcCell.Font.Name
+                .Font.Size = srcCell.Font.Size
+                .Font.Bold = srcCell.Font.Bold
+                .Font.Italic = srcCell.Font.Italic
+                .Value = srcCell.Value
+            End With
+        End If
     Next c
-    values = ws.Range(ws.Cells(srcRow, 1), ws.Cells(srcRow, lastCol)).Value
-    outWs.Range(outWs.Cells(outRow, 1), outWs.Cells(outRow, lastCol)).Value = values
-End Sub
+    Clara_WriteRow = rowLast
+End Function
 
 Private Sub Clara_Box(ByVal target As Range, ByVal lineColor As Long, ByVal weight As Long)
     With target.Borders

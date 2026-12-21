@@ -1010,6 +1010,13 @@ def test_search_rows_skips_sheets_and_copies_the_real_header():
     assert ".HorizontalAlignment = srcCell.HorizontalAlignment" in code
     assert ".WrapText = srcCell.WrapText" in code
     assert ".Font.Name = srcCell.Font.Name" in code
+    assert ".Value = srcCell.Value" in code
+    # Blank cells never reach the result: the row stops at its last filled cell and
+    # only filled cells get the band and the border.
+    assert "rowLast = Clara_LastFilled(ws, srcRow, lastCol)" in code
+    assert "rowLast = Clara_WriteRow(outWs, outRow, ws, r, lastCol)" in code
+    assert "If Clara_HasContent(ws.Cells(r, c)) Then" in code
+    assert "blockW = Clara_LastFilled(ws, firstRow - 1, lastCol)" in code
 
     errors = template.validate(
         {
