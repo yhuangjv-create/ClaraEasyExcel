@@ -7934,7 +7934,7 @@ class SearchRows(VbaTemplate):
     targetName = {vba_literal(target)}
 
     fillTitle = RGB(59, 31, 92)
-    fillBand = RGB(107, 63, 160)
+    fillBand = RGB(31, 78, 121)
     fillHead = RGB(78, 37, 120)
     fillAlt = RGB(247, 242, 255)
     fillHit = RGB(255, 210, 122)
