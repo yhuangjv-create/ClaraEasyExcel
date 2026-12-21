@@ -494,8 +494,10 @@ def test_reconcile_opens_two_files_and_validates_pairing(tmp_path):
     # Output cells keep the source look: font, fill, alignment, number format, borders.
     assert "Private Sub Clara_ReconStyle" in code
     assert "dst.NumberFormat = src.NumberFormat" in code
-    assert "Call Clara_ReconStyle(wsA.Cells(i, colKeyA), dst.Cells(outRow, 2))" in code
-    assert "Call Clara_ReconStyle(wsB.Cells(j, colValB), dst.Cells(outRow, 4))" in code
+    # Style is applied before the value, so a text key like "00123" stays text.
+    assert "Call Clara_ReconStyle(src, dst)\n    dst.Value = cellValue" in code
+    assert "Call Clara_ReconPut(wsA.Cells(i, colKeyA), dst.Cells(outRow, 2), dataA(i, colKeyA))" in code
+    assert "Call Clara_ReconPut(wsB.Cells(j, colValB), dst.Cells(outRow, 4), dataB(j, colValB))" in code
 
     # Paths dropped from Explorer carry forward slashes; the macro must still
     # work out A's folder and write the file there.
@@ -1003,6 +1005,11 @@ def test_search_rows_skips_sheets_and_copies_the_real_header():
     assert 'skipNames = ",结果预览,怎么用,"' in code
     assert "For hr = firstRow - copyRows To firstRow - 1" in code
     assert 'targetName = "查找结果"' in code
+    # Every copied cell keeps the source's display format, not just its value.
+    assert ".NumberFormat = srcCell.NumberFormat" in code
+    assert ".HorizontalAlignment = srcCell.HorizontalAlignment" in code
+    assert ".WrapText = srcCell.WrapText" in code
+    assert ".Font.Name = srcCell.Font.Name" in code
 
     errors = template.validate(
         {

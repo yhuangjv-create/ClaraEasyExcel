@@ -3505,26 +3505,19 @@ class ReconcileSheets(VbaTemplate):
                     End If
                 End If
                 If showAll Or status <> "相同" Then
-                    dst.Cells(outRow, 1).Value = status
-                    dst.Cells(outRow, 2).Value = dataA(i, colKeyA)
-                    Call Clara_ReconStyle(wsA.Cells(i, colKeyA), dst.Cells(outRow, 1))
-                    Call Clara_ReconStyle(wsA.Cells(i, colKeyA), dst.Cells(outRow, 2))
+                    Call Clara_ReconPut(wsA.Cells(i, colKeyA), dst.Cells(outRow, 1), status)
+                    Call Clara_ReconPut(wsA.Cells(i, colKeyA), dst.Cells(outRow, 2), dataA(i, colKeyA))
                     If colValA > 0 Then
-                        dst.Cells(outRow, 3).Value = dataA(i, colValA)
-                        dst.Cells(outRow, 4).Value = dataB(j, colValB)
-                        Call Clara_ReconStyle(wsA.Cells(i, colValA), dst.Cells(outRow, 3))
-                        Call Clara_ReconStyle(wsB.Cells(j, colValB), dst.Cells(outRow, 4))
+                        Call Clara_ReconPut(wsA.Cells(i, colValA), dst.Cells(outRow, 3), dataA(i, colValA))
+                        Call Clara_ReconPut(wsB.Cells(j, colValB), dst.Cells(outRow, 4), dataB(j, colValB))
                     End If
                     outRow = outRow + 1
                 End If
             Else
-                dst.Cells(outRow, 1).Value = "仅A表有"
-                dst.Cells(outRow, 2).Value = dataA(i, colKeyA)
-                Call Clara_ReconStyle(wsA.Cells(i, colKeyA), dst.Cells(outRow, 1))
-                Call Clara_ReconStyle(wsA.Cells(i, colKeyA), dst.Cells(outRow, 2))
+                Call Clara_ReconPut(wsA.Cells(i, colKeyA), dst.Cells(outRow, 1), "仅A表有")
+                Call Clara_ReconPut(wsA.Cells(i, colKeyA), dst.Cells(outRow, 2), dataA(i, colKeyA))
                 If colValA > 0 Then
-                    dst.Cells(outRow, 3).Value = dataA(i, colValA)
-                    Call Clara_ReconStyle(wsA.Cells(i, colValA), dst.Cells(outRow, 3))
+                    Call Clara_ReconPut(wsA.Cells(i, colValA), dst.Cells(outRow, 3), dataA(i, colValA))
                 End If
                 outRow = outRow + 1
             End If
@@ -3536,13 +3529,10 @@ class ReconcileSheets(VbaTemplate):
         If Len(keyText) > 0 Then
             If Not seenB(keyText) Then
                 seenB(keyText) = True
-                dst.Cells(outRow, 1).Value = "仅B表有"
-                dst.Cells(outRow, 2).Value = dataB(j, colKeyB)
-                Call Clara_ReconStyle(wsB.Cells(j, colKeyB), dst.Cells(outRow, 1))
-                Call Clara_ReconStyle(wsB.Cells(j, colKeyB), dst.Cells(outRow, 2))
+                Call Clara_ReconPut(wsB.Cells(j, colKeyB), dst.Cells(outRow, 1), "仅B表有")
+                Call Clara_ReconPut(wsB.Cells(j, colKeyB), dst.Cells(outRow, 2), dataB(j, colKeyB))
                 If colValA > 0 Then
-                    dst.Cells(outRow, 4).Value = dataB(j, colValB)
-                    Call Clara_ReconStyle(wsB.Cells(j, colValB), dst.Cells(outRow, 4))
+                    Call Clara_ReconPut(wsB.Cells(j, colValB), dst.Cells(outRow, 4), dataB(j, colValB))
                 End If
                 outRow = outRow + 1
             End If
@@ -3660,6 +3650,13 @@ Private Sub Clara_ReconStyle(ByVal src As Range, ByVal dst As Range)
     dst.Borders.LineStyle = src.Borders.LineStyle
     dst.Borders.Color = src.Borders.Color
     On Error GoTo 0
+End Sub
+
+Private Sub Clara_ReconPut(ByVal src As Range, ByVal dst As Range, ByVal cellValue As Variant)
+    ' Style first, value second: a key such as "00123" must stay text and keep the
+    ' source's number format, otherwise Excel turns it into the number 123.
+    Call Clara_ReconStyle(src, dst)
+    dst.Value = cellValue
 End Sub
 
 Private Function Clara_ReconText(ByVal value As Variant) As String
@@ -8177,6 +8174,25 @@ End Function
 Private Sub Clara_WriteRow(ByVal outWs As Worksheet, ByVal outRow As Long, _
     ByVal ws As Worksheet, ByVal srcRow As Long, ByVal lastCol As Long, _
     ByRef values As Variant)
+    Dim srcCell As Range
+    Dim c As Long
+    ' Cell by cell, so mixed formats inside one row survive: IDs keep their leading
+    ' zeros, dates stay dates, money keeps its decimals and the alignment matches.
+    ' Formats go in first, otherwise "00123" would be stored as the number 123.
+    For c = 1 To lastCol
+        Set srcCell = ws.Cells(srcRow, c)
+        With outWs.Cells(outRow, c)
+            .NumberFormat = srcCell.NumberFormat
+            .HorizontalAlignment = srcCell.HorizontalAlignment
+            .VerticalAlignment = srcCell.VerticalAlignment
+            .IndentLevel = srcCell.IndentLevel
+            .WrapText = srcCell.WrapText
+            .Font.Name = srcCell.Font.Name
+            .Font.Size = srcCell.Font.Size
+            .Font.Bold = srcCell.Font.Bold
+            .Font.Italic = srcCell.Font.Italic
+        End With
+    Next c
     values = ws.Range(ws.Cells(srcRow, 1), ws.Cells(srcRow, lastCol)).Value
     outWs.Range(outWs.Cells(outRow, 1), outWs.Cells(outRow, lastCol)).Value = values
 End Sub

@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.44-blue)
+![Version](https://img.shields.io/badge/version-1.25.45-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.44 — twenty-seven macros)
+### VBA automation (v1.25.45 — twenty-seven macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -147,7 +147,7 @@ Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → 
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts and runs the macro directly in the live workbook. An **Undo run** button appears beside it; it closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An `.xlsx` workbook is no longer a dead end**: Run now saves a same-named `.xlsm` copy next to it (or `name（宏运行）.xlsm` when that name is taken), inserts and runs there, and leaves the original `.xlsx` untouched — the result window is the copy. Only **Insert module** still needs a real `.xlsm`.
 
-### Bundled examples (v1.25.44 — all 43 formulas + 27 macros)
+### Bundled examples (v1.25.45 — all 43 formulas + 27 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
@@ -290,7 +290,16 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.44 (2026-12-19)
+### Latest — v1.25.45 (2026-12-21)
+
+- **Search-across-sheets output now matches the source format cell for cell**: every result cell carries the source's number format, date format, text (IDs like `00123` stay text), horizontal/vertical alignment, indent, wrap and font name/size/bold/italic — not just the value.
+- Formatting is applied before the value is written, so `00123` is no longer coerced into the number `123` and dates keep their display instead of turning into serials.
+- The macro's own decoration stays: block bands, dark header row, alternating light fill, gold hit cells, borders and frozen panes (hit cells still bold); only the content format comes from the source.
+- The reconcile result (`对账结果.xlsx`) uses the same style-then-value order, so text keys keep their leading zeros there too.
+- Verified in real Excel: source with text `00123`, date `2024年3月4日`, `1,234.50`, an indented wrapped note → 5 result columns, 0 mismatches; reconcile keeps `00123 / 00456 / 00789` as text and money as `#,##0.00`.
+- `ruff` clean, **594 tests pass** (the reconcile and search assertions now cover the new write order).
+
+### v1.25.44 (2026-12-19)
 
 - **The search column box no longer fills itself from a selection**: most searches cover every column, so picking a column in Excel leaves this box untouched (blank means all columns); type a letter only to narrow it. Other column pickers (value, result, group columns) behave as before.
 - The field hint now reads 留空＝每一列都找; templates gained a `no_pick` flag to opt a parameter out of Excel auto-fill, reusable for similar optional filters.
