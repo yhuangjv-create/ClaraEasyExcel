@@ -7768,6 +7768,11 @@ class SearchRows(VbaTemplate):
         "text), and a column that stays blank is dropped from the result.",
     ]
 
+    form_columns = [
+        ["keyword", "match", "column"],
+        ["skip", "header_rows", "copy_rows", "target"],
+    ]
+
     def args(self) -> list[VbaArg]:
         return [
             VbaArg(

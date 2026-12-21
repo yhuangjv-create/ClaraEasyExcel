@@ -947,6 +947,36 @@ def test_reconcile_form_shows_a_and_b_side_by_side_english(app):
     win.close()
 
 
+def test_search_rows_form_splits_into_two_columns(app):
+    """「跨表查找」的表单左右两列：左边找什么，右边怎么抄。"""
+    from PySide6.QtWidgets import QHBoxLayout, QLabel
+
+    win = _new_window(app)
+    win._open_vba("SearchRows")
+    app.processEvents()
+    setup = win.vba_setup
+    setup._rebuild_form("zh")
+
+    rows = [
+        setup.form_layout.itemAt(i).layout()
+        for i in range(setup.form_layout.count())
+        if isinstance(setup.form_layout.itemAt(i).layout(), QHBoxLayout)
+    ]
+    assert [row.count() for row in rows] == [2]
+
+    def labels(layout):
+        return [
+            layout.itemAt(i).widget().text()
+            for i in range(layout.count())
+            if isinstance(layout.itemAt(i).widget(), QLabel)
+        ]
+
+    left, right = rows[0].itemAt(0).layout(), rows[0].itemAt(1).layout()
+    assert labels(left) == ["查找内容 *", "匹配方式", "只在哪一列找"]
+    assert labels(right) == ["跳过的工作表", "表头行数", "表头抄几行", "结果工作表名"]
+    win.close()
+
+
 def test_reconcile_file_boxes_accept_dropped_excel_files(app, tmp_path):
     from PySide6.QtCore import QMimeData, QPointF, QUrl
     from PySide6.QtGui import QDropEvent
