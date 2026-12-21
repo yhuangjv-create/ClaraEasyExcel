@@ -977,6 +977,31 @@ def test_search_rows_form_splits_into_two_columns(app):
     win.close()
 
 
+def test_setup_form_offers_run_and_undo_like_the_last_step(app):
+    """填写界面也放一份「直接运行」「撤销运行」。"""
+    win = _new_window(app)
+    win._open_vba("SearchRows")
+    app.processEvents()
+    setup = win.vba_setup
+
+    assert setup.btn_run_now.text() == "直接运行"
+    assert setup.btn_undo_now.text() == "撤销运行"
+    assert not setup.btn_undo_now.isVisible()
+
+    setup.set_undo_available(True)
+    assert setup.btn_undo_now.isVisible()
+    setup.set_undo_available(False)
+    assert not setup.btn_undo_now.isVisible()
+
+    # 查找内容为空时留在填写界面并给出原因，而不是直接跑。
+    setup._fields["keyword"].setText("")
+    setup.btn_run_now.click()
+    app.processEvents()
+    assert win.stack.currentWidget() is setup
+    assert setup.error.text()
+    win.close()
+
+
 def test_reconcile_file_boxes_accept_dropped_excel_files(app, tmp_path):
     from PySide6.QtCore import QMimeData, QPointF, QUrl
     from PySide6.QtGui import QDropEvent

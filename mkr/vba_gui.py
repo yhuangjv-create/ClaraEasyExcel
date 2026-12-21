@@ -628,6 +628,9 @@ class FlowLayout(QLayout):
 class VbaSetupScreen(QWidget):
     generated = Signal()
     cancelled = Signal()
+    # Same actions as the last screen, so a filled-in form can run right away.
+    run_requested = Signal()
+    undo_requested = Signal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -726,6 +729,15 @@ class VbaSetupScreen(QWidget):
         self.btn_example.setMenu(self._example_menu)
         bottom.addWidget(self.btn_example)
         bottom.addStretch(1)
+        self.btn_run_now = QPushButton()
+        self.btn_run_now.setStyleSheet(style.BTN_GHOST)
+        self.btn_run_now.clicked.connect(self._on_run_now)
+        bottom.addWidget(self.btn_run_now)
+        self.btn_undo_now = QPushButton()
+        self.btn_undo_now.setStyleSheet(style.BTN_GHOST)
+        self.btn_undo_now.clicked.connect(self.undo_requested.emit)
+        self.btn_undo_now.setVisible(False)
+        bottom.addWidget(self.btn_undo_now)
         self.btn_generate = QPushButton()
         self.btn_generate.setStyleSheet(style.BTN)
         self.btn_generate.clicked.connect(self._on_generate)
@@ -752,6 +764,9 @@ class VbaSetupScreen(QWidget):
         self.hint.setText(tr("vba_setup_hint", lang=lang))
         self.btn_cancel.setText(tr("vba_cancel", lang=lang))
         self.btn_generate.setText(tr("vba_generate", lang=lang))
+        self.btn_run_now.setText(tr("vba_run", lang=lang))
+        self.btn_run_now.setToolTip(tr("vba_run_note", lang=lang))
+        self.btn_undo_now.setText(tr("vba_undo", lang=lang))
         self.btn_config_import.setText(tr("vba_config_import", lang=lang))
         self.btn_config_export.setText(tr("vba_config_export", lang=lang))
         self.config_row.setVisible(bool(self.template and self.template.supports_config))
@@ -1356,6 +1371,20 @@ class VbaSetupScreen(QWidget):
         self.error.setText("")
         self.generated.emit()
 
+    def _on_run_now(self) -> None:
+        if self.template is None:
+            return
+        errors = self.template.validate(self.values())
+        if errors:
+            self.error.setText("\n".join(errors))
+            return
+        self.error.setText("")
+        self.run_requested.emit()
+
+    def set_undo_available(self, available: bool) -> None:
+        """Show 撤销运行 on the form only while a direct run can be reverted."""
+        self.btn_undo_now.setVisible(available)
+
     def apply_style(self) -> None:
         style = _ui().Style
         self.title.setStyleSheet(style.LABEL_TITLE)
@@ -1363,6 +1392,8 @@ class VbaSetupScreen(QWidget):
         self.hint.setStyleSheet(style.LABEL_TIP)
         self.error.setStyleSheet(style.LABEL_WARN)
         self.btn_cancel.setStyleSheet(style.BTN_GHOST)
+        self.btn_run_now.setStyleSheet(style.BTN_GHOST)
+        self.btn_undo_now.setStyleSheet(style.BTN_GHOST)
         self.btn_generate.setStyleSheet(style.BTN)
 
 

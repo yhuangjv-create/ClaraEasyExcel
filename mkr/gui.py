@@ -2240,6 +2240,8 @@ class SidecarWindow(QWidget):
         self.preview.copy_requested.connect(self._copy_formula)
         self.vba_setup.generated.connect(self._show_vba_preview)
         self.vba_setup.cancelled.connect(self._go_home)
+        self.vba_setup.run_requested.connect(self._run_vba_from_setup)
+        self.vba_setup.undo_requested.connect(self._undo_vba)
         self.vba_preview.go_home.connect(self._go_home)
         self.vba_preview.back_requested.connect(self._back_to_vba_setup)
         self.vba_preview.insert_requested.connect(self._insert_vba)
@@ -2401,7 +2403,14 @@ class SidecarWindow(QWidget):
         status = self.bridge.vba_status() if self.bridge.is_connected() else None
         self.vba_preview.set_content(template, code, issues, status)
         self.vba_preview.set_undo_available(self._vba_undo is not None)
+        self.vba_setup.set_undo_available(self._vba_undo is not None)
         self.stack.setCurrentWidget(self.vba_preview)
+
+    def _run_vba_from_setup(self) -> None:
+        """直接运行 straight from the filled-in form, skipping the code screen."""
+        self._show_vba_preview()
+        if self.stack.currentWidget() is self.vba_preview:
+            self._run_vba_direct()
 
     def _back_to_vba_setup(self) -> None:
         self.stack.setCurrentWidget(self.vba_setup)
@@ -2517,6 +2526,7 @@ class SidecarWindow(QWidget):
                 else None
             )
             self.vba_preview.set_undo_available(self._vba_undo is not None)
+            self.vba_setup.set_undo_available(self._vba_undo is not None)
             ok_key = "vba_run_ok_standalone" if standalone else "vba_run_ok"
             text = tr(ok_key, lang=lang, sec=data.get("elapsed", ""))
             converted = str(data.get("converted") or "")
@@ -2540,6 +2550,7 @@ class SidecarWindow(QWidget):
             if data.get("backup") and data.get("original"):
                 self._vba_undo = (data["backup"], data["original"])
                 self.vba_preview.set_undo_available(True)
+                self.vba_setup.set_undo_available(True)
             text = self._vba_error_text(result, lang)
             self.vba_preview.show_message(
                 f"{tr('vba_run_failed', lang=lang)}\n{text}", warn=True
@@ -2563,6 +2574,7 @@ class SidecarWindow(QWidget):
         if result.get("ok"):
             self._vba_undo = None
             self.vba_preview.set_undo_available(False)
+            self.vba_setup.set_undo_available(False)
             data = result.get("data") or {}
             key = "vba_undo_ok" if data.get("reopened") else "vba_undo_reopen"
             text = tr(key, lang=lang)
