@@ -1061,6 +1061,14 @@ def test_monte_carlo_samples_both_distributions_and_reports_percentiles():
     assert "tmpWs.Delete" in triangular
     assert "P10（偏低）" in triangular and "P90（偏高，留余量）" in triangular
     assert "bins(j) / trials" in triangular
+    assert "outWs.ChartObjects.Delete" in triangular
+    assert "outWs.ChartObjects.Add(" in triangular
+    assert "histChart.ChartType = xlColumnClustered" in triangular
+    assert "histChart.SeriesCollection(1).XValues = labels" in triangular
+    assert "histChart.HasLegend = False" in triangular
+    assert "RGB(255, 210, 122)" in triangular
+    assert "Clara_MonteBin(p50, minTotal, binWidth, binCount)" in triangular
+    assert "Private Function Clara_MonteBin(" in triangular
 
     uniform = template.build(distribution="uniform", trials="500", seed="0", decimals="0")
     assert 'distName = "uniform"' in uniform

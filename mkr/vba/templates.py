@@ -8516,6 +8516,14 @@ class MonteCarlo(VbaTemplate):
     Dim created As Boolean
     Dim tmpCreated As Boolean
     Dim message As String
+    Dim chartObj As ChartObject
+    Dim histChart As Chart
+    Dim labels As Variant
+    Dim labelFmt As String
+    Dim barColor As Long
+    Dim p10bin As Long
+    Dim p50bin As Long
+    Dim p90bin As Long
 
     sheetKey = {vba_literal(sheet)}
     itemAddress = {vba_literal(address)}
@@ -8700,6 +8708,51 @@ class MonteCarlo(VbaTemplate):
         outWs.Cells(12 + j, 4).NumberFormat = "0.0%"
     Next j
 
+    ' The table above is the data; the chart below is the picture of the same data.
+    ' Percentile buckets are highlighted so the body of the distribution stands out.
+    p10bin = 1
+    p50bin = 1
+    p90bin = 1
+    If binWidth > 0 Then
+        p10bin = Clara_MonteBin(p10, minTotal, binWidth, binCount)
+        p50bin = Clara_MonteBin(p50, minTotal, binWidth, binCount)
+        p90bin = Clara_MonteBin(p90, minTotal, binWidth, binCount)
+    End If
+    labelFmt = "0"
+    If decimals > 0 Then labelFmt = "0." & String$(decimals, "0")
+    ReDim labels(1 To binCount)
+    For j = 1 To binCount
+        labels(j) = Format$(minTotal + binWidth * (j - 1), labelFmt) & "-" & _
+            Format$(minTotal + binWidth * j, labelFmt)
+    Next j
+
+    On Error Resume Next
+    outWs.ChartObjects.Delete
+    Set chartObj = outWs.ChartObjects.Add(Left:=outWs.Cells(24, 1).Left, _
+        Top:=outWs.Cells(24, 1).Top, Width:=560, Height:=260)
+    If Not chartObj Is Nothing Then
+        Set histChart = chartObj.Chart
+        histChart.ChartType = xlColumnClustered
+        histChart.SetSourceData Source:=outWs.Range(outWs.Cells(13, 3), outWs.Cells(22, 3))
+        histChart.SeriesCollection(1).Name = "次数"
+        histChart.SeriesCollection(1).XValues = labels
+        histChart.HasTitle = True
+        histChart.ChartTitle.Text = "模拟结果分布（" & CStr(trials) & " 次）"
+        histChart.HasLegend = False
+        histChart.Axes(xlValue).HasTitle = True
+        histChart.Axes(xlValue).AxisTitle.Text = "次数"
+        histChart.Axes(xlCategory).HasTitle = True
+        histChart.Axes(xlCategory).AxisTitle.Text = "结果区间"
+        histChart.ChartGroups(1).GapWidth = 20
+        For j = 1 To binCount
+            barColor = RGB(107, 63, 160)
+            If j = p10bin Or j = p90bin Then barColor = RGB(140, 104, 190)
+            If j = p50bin Then barColor = RGB(255, 210, 122)
+            histChart.SeriesCollection(1).Points(j).Format.Fill.ForeColor.RGB = barColor
+        Next j
+    End If
+    On Error GoTo Failed
+
     outWs.Cells(1, 6).Value = "事项"
     outWs.Cells(1, 7).Value = "最小值"
     outWs.Cells(1, 8).Value = "最可能"
@@ -8762,6 +8815,15 @@ Private Function Clara_MonteNameTaken(ByVal book As Workbook, ByVal wanted As St
     Set sheet = book.Worksheets(wanted)
     On Error GoTo 0
     Clara_MonteNameTaken = Not sheet Is Nothing
+End Function
+
+Private Function Clara_MonteBin(ByVal value As Double, ByVal base As Double, _
+    ByVal width As Double, ByVal count As Long) As Long
+    Dim idx As Long
+    idx = Int((value - base) / width) + 1
+    If idx < 1 Then idx = 1
+    If idx > count Then idx = count
+    Clara_MonteBin = idx
 End Function
 
 Private Function Clara_MonteSheet(ByVal book As Workbook, ByVal wanted As String, _
