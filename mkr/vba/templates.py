@@ -5192,21 +5192,24 @@ class FixTextNumbers(VbaTemplate):
     en_title = "Convert text numbers and dates"
     zh_desc = (
         "把以文本形式保存的数字和日期改回真正的数值/日期，方便求和与筛选；"
-        "会跳过以 0 开头的编号，避免丢失前导零。"
+        "会跳过以 0 开头的编号，避免丢失前导零。也能反向：把选定区域的数字与日期全部变成文本。"
     )
     en_desc = (
         "Turns numbers and dates stored as text back into real values so sums and filters "
-        "work; codes with a leading zero are skipped to keep their zeros."
+        "work; codes with a leading zero are skipped to keep their zeros. Also works in "
+        "reverse: turn numbers and dates into text."
     )
     zh_tips = [
         "可以只处理一张表或其局部区域，留空则处理所有可见工作表。",
         "以 0 开头的编号（如 00123）会跳过，不会被转成数字。",
         "日期要求至少 8 位且含 -、/ 或「年」，普通的一串数字不会被当作日期。",
+        "把「处理方向」选成「全部转成文本」就是反向操作：数值、日期都写成文本，公式不动。",
     ]
     en_tips = [
         "Process one sheet or a sub-range; leave both blank to handle every visible sheet.",
         "Codes starting with 0 (e.g. 00123) are skipped so leading zeros survive.",
         "Dates need at least 8 characters plus - / or 年; plain digit runs are not dates.",
+        "Pick 「Everything → text」 to reverse it: numbers and dates become text, formulas stay.",
     ]
 
     def args(self) -> list[VbaArg]:
@@ -5225,6 +5228,20 @@ class FixTextNumbers(VbaTemplate):
                 zh_hint="如 A1:D500；留空表示整张已用区域",
                 en_hint="e.g. A1:D500; leave blank for the used range",
             ),
+            VbaArg(
+                "mode",
+                "处理方向",
+                "Direction",
+                kind="choice",
+                default="to_value",
+                choices=[
+                    ("to_value", "文本 → 数值 / 日期", "Text → numbers and dates"),
+                    ("to_text", "全部转成文本（反向）", "Everything → text (reverse)"),
+                ],
+                zh_hint="反向操作：数字和日期都变成文本，方便按原样导出或保留前导零",
+                en_hint="Reverse: numbers and dates become text, e.g. to keep "
+                "leading zeros or export as-is",
+            ),
         ]
 
     def validate(self, values: dict[str, str]) -> list[str]:
@@ -5240,12 +5257,27 @@ class FixTextNumbers(VbaTemplate):
             errors.append(
                 "区域格式不正确，请用 A1:B9、A:A 或 3:9 / Use a range like A1:B9, A:A, or 3:9"
             )
+        mode = str(values.get("mode", "to_value")).strip()
+        if mode not in ("to_value", "to_text"):
+            errors.append(
+                "处理方向只能是 to_value 或 to_text / "
+                "Direction must be to_value or to_text"
+            )
         return errors
 
     def build(self, **kwargs) -> str:
         sheet = str(kwargs.get("sheet", "")).strip()
         address = str(kwargs.get("range", "")).strip()
-        if sheet:
+        mode = str(kwargs.get("mode", "to_value")).strip() or "to_value"
+        to_text = mode == "to_text"
+        if to_text:
+            if sheet:
+                zh_subtitle = f"把「{sheet}」里的数字与日期都变成文本"
+                en_subtitle = f"Turn numbers and dates in {sheet} into text"
+            else:
+                zh_subtitle = "把所有可见工作表中的数字与日期都变成文本"
+                en_subtitle = "Turn numbers and dates on every visible sheet into text"
+        elif sheet:
             zh_subtitle = f"修正「{sheet}」里的文本型数字与日期"
             en_subtitle = f"Fix text numbers and dates in {sheet}"
         else:
@@ -5256,21 +5288,24 @@ class FixTextNumbers(VbaTemplate):
     Dim ws As Worksheet
     Dim sourceName As String
     Dim address As String
+    Dim modeName As String
     Dim numberFixes As Long
     Dim dateFixes As Long
+    Dim textFixes As Long
     Dim sheetCount As Long
     Dim i As Long
     Dim message As String
 
     sourceName = {vba_literal(sheet)}
     address = {vba_literal(address)}
+    modeName = {vba_literal(mode)}
 
     On Error GoTo Failed
     Set wb = ThisWorkbook
     Application.ScreenUpdating = False
     Application.DisplayAlerts = False
     Application.EnableEvents = False
-    Application.StatusBar = "ClaraEasyExcel: fixing text numbers and dates..."
+    Application.StatusBar = "ClaraEasyExcel: working on numbers, dates and text..."
 
     If Len(sourceName) = 0 Then
         For i = 1 To wb.Worksheets.Count
@@ -5278,7 +5313,11 @@ class FixTextNumbers(VbaTemplate):
             If ws.Type = xlWorksheet Then
                 If ws.Visible = xlSheetVisible Then
                     If Not ws.ProtectContents Then
-                        Clara_FixSheetText ws, address, numberFixes, dateFixes
+                        If modeName = "to_text" Then
+                            Clara_TextSheet ws, address, textFixes
+                        Else
+                            Clara_FixSheetText ws, address, numberFixes, dateFixes
+                        End If
                         sheetCount = sheetCount + 1
                     End If
                 End If
@@ -5298,12 +5337,20 @@ class FixTextNumbers(VbaTemplate):
         If ws.ProtectContents Then
             Err.Raise vbObjectError + 682, "Clara_FixTextNumbers", "Worksheet is protected: " & sourceName
         End If
-        Clara_FixSheetText ws, address, numberFixes, dateFixes
+        If modeName = "to_text" Then
+            Clara_TextSheet ws, address, textFixes
+        Else
+            Clara_FixSheetText ws, address, numberFixes, dateFixes
+        End If
         sheetCount = 1
     End If
 
-    message = CStr(sheetCount) & " sheet(s), " & CStr(numberFixes) & " number(s), "
-    message = message & CStr(dateFixes) & " date(s)"
+    If modeName = "to_text" Then
+        message = CStr(sheetCount) & " sheet(s), " & CStr(textFixes) & " cell(s) turned into text"
+    Else
+        message = CStr(sheetCount) & " sheet(s), " & CStr(numberFixes) & " number(s), "
+        message = message & CStr(dateFixes) & " date(s)"
+    End If
     Application.StatusBar = "ClaraEasyExcel: " & message
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
@@ -5360,6 +5407,57 @@ Private Sub Clara_FixSheetText(ByVal ws As Worksheet, ByVal address As String, _
         End If
     Next c
 End Sub
+
+Private Sub Clara_TextSheet(ByVal ws As Worksheet, ByVal address As String, _
+        ByRef converted As Long)
+    Dim target As Range
+    Dim c As Range
+    Dim value As Variant
+    Dim written As String
+
+    If Len(address) = 0 Then
+        Set target = ws.UsedRange
+    Else
+        Set target = Nothing
+        On Error Resume Next
+        Set target = ws.Range(address)
+        On Error GoTo 0
+        If target Is Nothing Then Exit Sub
+        Set target = Application.Intersect(target, ws.UsedRange)
+        If target Is Nothing Then Exit Sub
+    End If
+
+    ' Text format per cell, after reading its value: the format has to change
+    ' first so what we write stays text, but a date must be read before its
+    ' format is replaced or it comes back as a serial number.
+    For Each c In target
+        If c.HasFormula Then
+            c.NumberFormat = "@"
+        Else
+            value = c.Value
+            written = ""
+            If VarType(value) <> vbEmpty And VarType(value) <> vbError Then
+                written = Clara_TextOf(value)
+            End If
+            c.NumberFormat = "@"
+            If Len(written) > 0 Then
+                c.Value = written
+                converted = converted + 1
+            End If
+        End If
+    Next c
+End Sub
+
+Private Function Clara_TextOf(ByVal value As Variant) As String
+    Select Case VarType(value)
+        Case vbDate
+            Clara_TextOf = Format$(value, "yyyy-mm-dd")
+        Case vbDouble, vbSingle, vbCurrency, vbDecimal, vbInteger, vbLong
+            Clara_TextOf = CStr(value)
+        Case Else
+            Clara_TextOf = Trim$(CStr(value))
+    End Select
+End Function
 
 Private Function Clara_LooksLikeNumber(ByVal text As String) As Boolean
     If Len(text) > 1 Then

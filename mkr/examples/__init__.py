@@ -571,8 +571,9 @@ EXAMPLES: dict[str, Example] = _spec(
         "会计",
         "修正文本型数字：让金额能求和、日期能排序",
         "Fix text-numbers: make amounts summable and dates sortable",
-        "导出的金额是带绿色小三角的文本，SUM 得 0、日期排序乱序，一键改回真数值。",
-        "Text amounts sum to zero and text dates sort wrongly until converted back to numbers.",
+        "导出的金额是带绿色小三角的文本，SUM 得 0、日期排序乱序，一键改回真数值；也能反向把数字和日期变成文本。",
+        "Text amounts sum to zero and text dates sort wrongly until converted back to numbers; "
+        "the reverse direction turns numbers and dates into text.",
     ),
     (
         "CONDITIONALROWS",

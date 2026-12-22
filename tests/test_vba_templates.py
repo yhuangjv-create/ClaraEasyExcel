@@ -706,6 +706,27 @@ def test_fix_text_numbers_skips_leading_zero_codes():
     assert template.validate({"sheet": "数据[1]", "range": ""})
 
 
+def test_fix_text_numbers_can_run_in_reverse_and_write_text():
+    template = get_template("FixTextNumbers")
+    reverse = template.build(sheet="数据", range="B2:B100", mode="to_text")
+    assert 'modeName = "to_text"' in reverse
+    assert 'c.NumberFormat = "@"' in reverse
+    assert "Clara_TextSheet ws, address, textFixes" in reverse
+    assert "If c.HasFormula Then" in reverse
+    assert "Clara_TextOf" in reverse
+    assert "vbDate" in reverse and 'Format$(value, "yyyy-mm-dd")' in reverse
+    assert "turned into text" in reverse
+    assert "把「数据」里的数字与日期都变成文本" in reverse
+
+    forward = template.build(sheet="", range="")
+    assert 'modeName = "to_value"' in forward
+    assert "Clara_FixSheetText ws, address, numberFixes, dateFixes" in forward
+
+    assert template.validate({"sheet": "", "range": "", "mode": "to_text"}) == []
+    assert template.validate({"sheet": "", "range": "", "mode": "to_value"}) == []
+    assert template.validate({"sheet": "", "range": "", "mode": "sideways"})
+
+
 def test_conditional_rows_scans_bottom_up_and_supports_insert():
     template = get_template("ConditionalRows")
     delete = template.build(

@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.59-blue)
+![Version](https://img.shields.io/badge/version-1.25.60-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.59 — twenty-seven macros)
+### VBA automation (v1.25.60 — twenty-seven macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -147,7 +147,7 @@ Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → 
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts and runs the macro directly in the live workbook. An **Undo run** button appears beside it; it closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An `.xlsx` workbook is no longer a dead end**: Run now saves a same-named `.xlsm` copy next to it (or `name（宏运行）.xlsm` when that name is taken), inserts and runs there, and leaves the original `.xlsx` untouched — the result window is the copy. Only **Insert module** still needs a real `.xlsm`.
 
-### Bundled examples (v1.25.59 — all 43 formulas + 27 macros)
+### Bundled examples (v1.25.60 — all 43 formulas + 27 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
@@ -315,7 +315,17 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.59 (2026-12-22)
+### Latest — v1.25.60 (2026-12-22)
+
+- **"Convert text numbers and dates" can now run in reverse**: a new 「Direction」 argument; pick 「Everything → text (reverse)」 and every number and date in the range is written as text.
+- **Text is built from the real value first**: dates become `yyyy-mm-dd`, numbers keep their numeric spelling, then each cell is switched to the text format and written back — so `00123` stays `00123`, `2024-01-05` stays `2024-01-05`, and nothing turns into a serial number like `45296`.
+- **Formulas are left alone**: a formula cell only gets the text format, its calculation is untouched.
+- **Blank cells are skipped**; the status bar reports "N sheet(s), M cell(s) turned into text".
+- Measured: `1234 / 45.6 / 2024-01-05 / 00123 / ABC` (with a formula in the next cell) end up as `'1234' / '45.6' / '2024-01-05' / '00123' / 'ABC'`, all text-formatted, and `=A1*2` survives.
+- The `FIXTEXTNUMBERS` sample now lists the 「Direction」 argument.
+- `ruff` clean, **605 tests pass**.
+
+### v1.25.59 (2026-12-22)
 
 - **Run now works inside your own file — no more stray copy**: for a `.xlsx`, the program used to save a macro-enabled `.xlsm` twin first and run there, which looked like a brand-new Excel file appearing out of nowhere. The macro now runs in the workbook you have open and the result is saved back into **that same file**.
 - **How**: the module is inserted into the `.xlsx` just for the run, removed right afterwards, and the results are saved into the original file — so Excel never complains about "cannot save a VB project in a macro-free workbook" and no extra `.xlsm` is left behind.
