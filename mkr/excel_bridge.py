@@ -1093,6 +1093,10 @@ class ExcelComBridge:
         The saved file is copied first as an undo point, the workbook is saved
         so the undo copy matches it exactly, and only then is the macro run.
         ``undo_vba_run`` restores that copy and reopens the workbook.
+
+        The macro always runs in the very file the user is looking at: a .xlsx
+        is never turned into a separate .xlsm copy.  Our module is removed right
+        after the run and the results are saved back into the same file.
         """
         if win32com is None or pythoncom is None:
             return {"ok": False, "error": "pywin32 not installed"}
@@ -1120,21 +1124,11 @@ class ExcelComBridge:
             timings["save"] = round(time.time() - mark, 2)
             mark = time.time()
 
-            converted = ""
             try:
                 file_format = int(workbook.FileFormat)
             except Exception:
                 file_format = 0
-            if file_format not in _VBA_MACRO_FORMATS:
-                # A .xlsx cannot store a module.  Instead of blocking the run,
-                # hop to a macro-enabled copy: the original file stays as it is
-                # and the results appear in the copy the user is looking at.
-                converted = _macro_copy_path(full_name)
-                try:
-                    workbook.SaveAs(converted, 52)  # xlOpenXMLWorkbookMacroEnabled
-                except Exception as exc:
-                    return {"ok": False, "error": "macro_copy_failed", "detail": str(exc)}
-                full_name = str(workbook.FullName or converted)
+            macro_enabled = file_format in _VBA_MACRO_FORMATS
             try:
                 _ = workbook.VBProject.Name
             except Exception as exc:
@@ -1156,19 +1150,23 @@ class ExcelComBridge:
                 elapsed = round(time.time() - started, 2)
                 timings["macro"] = elapsed
             except Exception as exc:
+                if not macro_enabled:
+                    _vba_remove_raw(workbook, module_name)
                 return {
                     "ok": False,
                     "error": "run_failed",
                     "detail": str(exc),
                     "data": {"backup": backup, "original": full_name},
                 }
-            if converted:
-                # The copy only exists to carry the results: without a save the
-                # file on disk would still look exactly like the source .xlsx.
+            saved = True
+            if not macro_enabled:
+                # A .xlsx cannot keep a module: drop ours so the results can be
+                # written back to the very file the user is working in.
+                _vba_remove_raw(workbook, module_name)
                 try:
                     workbook.Save()
                 except Exception:
-                    pass
+                    saved = False
             return {
                 "ok": True,
                 "data": {
@@ -1177,7 +1175,8 @@ class ExcelComBridge:
                     "backup": backup,
                     "original": full_name,
                     "workbook": str(workbook.Name),
-                    "converted": converted,
+                    "macro_enabled": macro_enabled,
+                    "saved": saved,
                     "timings": timings,
                 },
             }
@@ -1470,21 +1469,6 @@ def _live_backup_path(full_name: str) -> str:
     return os.path.join(folder, f"{stamp}_{stem}{ext or '.xlsm'}")
 
 
-def _macro_copy_path(full_name: str) -> str:
-    """Macro-enabled twin of a workbook that cannot hold VBA modules.
-
-    ``Book.xlsx`` becomes ``Book.xlsm`` next to the source; when that name is
-    taken the copy is called ``Book（宏运行）.xlsm`` and rewritten every run.
-    The original .xlsx is never touched.
-    """
-    folder = os.path.dirname(full_name) or tempfile.gettempdir()
-    stem = os.path.splitext(os.path.basename(full_name))[0]
-    candidate = os.path.join(folder, f"{stem}.xlsm")
-    if os.path.exists(candidate):
-        candidate = os.path.join(folder, f"{stem}（宏运行）.xlsm")
-    return candidate
-
-
 def _vba_export_component(component, module_name: str) -> str:
     """Export a module to a timestamped .bas backup before replacing it."""
     folder = os.path.join(tempfile.gettempdir(), "ClaraEasyExcel", "vba_backup")
@@ -1533,6 +1517,27 @@ def _vba_insert_raw(workbook, module_name: str, code: str) -> tuple[str, str | N
     component.Name = module_name
     component.CodeModule.AddFromString(code)
     return "created", None
+
+
+def _vba_remove_raw(workbook, module_name: str) -> None:
+    """Drop the module we inserted.
+
+    A .xlsx cannot keep a VBA module, so it has to go before the results are
+    saved back into the user's own file.  Failures are ignored: the macro has
+    already run by the time this is called.
+    """
+    try:
+        components = workbook.VBProject.VBComponents
+    except Exception:
+        return
+    try:
+        component = components.Item(module_name)
+    except Exception:
+        return
+    try:
+        components.Remove(component)
+    except Exception:
+        pass
 
 
 def _set_general_number_format(cell) -> None:

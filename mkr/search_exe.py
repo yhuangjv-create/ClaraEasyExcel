@@ -346,8 +346,8 @@ class SearchWindow(QWidget):
         ]
         if parts:
             text += "\n其中：" + " / ".join(parts)
-        if data.get("converted"):
-            text += f"\n已另存为可存宏的副本：{data['converted']}"
+        if data.get("saved") is False:
+            text += "\n结果未能自动保存，请在 Excel 里按 Ctrl+S。"
         self._set_note(text)
         try:
             self.bridge.present_active_workbook()

@@ -224,25 +224,19 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "en": "This workbook cannot store macros — save it as .xlsm first.",
     },
     "vba_xlsm_autorun": {
-        "zh": "当前是 .xlsx 工作簿：点「直接运行」会自动生成 .xlsm 副本并在副本里运行，"
-              "原文件保持不变。",
-        "en": "This is an .xlsx workbook: Run now creates a macro-enabled .xlsm copy "
-              "and runs there, leaving the original file untouched.",
+        "zh": "当前是 .xlsx 工作簿：点「直接运行」会在当前文件里直接执行，"
+              "结果保存回本文件，不会另存新文件。",
+        "en": "This is an .xlsx workbook: Run now executes in the file itself and "
+              "saves the result back into it — no separate copy is created.",
     },
     "vba_run_note_convert": {
-        "zh": "自动生成 .xlsm 副本后直接运行；原 .xlsx 不变，运行结果在副本里。",
-        "en": "Creates an .xlsm copy and runs there; the original .xlsx is untouched.",
+        "zh": "在当前 .xlsx 里直接运行；结果写回本文件，不另存副本。",
+        "en": "Runs in this .xlsx and saves the result back into it — no copy.",
     },
-    "vba_run_converted": {
-        "zh": "当前工作簿是 .xlsx，已自动另存为：\n{path}\n"
-              "并立即弹出该文件预览；原文件未改动。",
-        "en": "The workbook was .xlsx, so it was saved as:\n{path}\n"
-              "and its preview was opened; the original file is untouched.",
-    },
-    "vba_copy_failed": {
-        "zh": "无法生成 .xlsm 副本（文件可能被占用或文件夹只读），请另存为 .xlsm 后再运行。",
-        "en": "Could not create the .xlsm copy (file in use or folder read-only) — "
-              "save as .xlsm and run again.",
+    "vba_run_unsaved": {
+        "zh": "结果已写入当前工作簿，但没能自动保存；请在 Excel 里按 Ctrl+S。",
+        "en": "The result is in this workbook but could not be saved automatically; "
+              "press Ctrl+S in Excel.",
     },
     "vba_save_as": {"zh": "另存为 .xlsm", "en": "Save as .xlsm"},
     "vba_save_as_steps": {

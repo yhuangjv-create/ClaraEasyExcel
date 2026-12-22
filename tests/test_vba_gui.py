@@ -430,8 +430,8 @@ def test_xlsx_workbook_requires_macro_format(app):
     win._show_vba_preview()
 
     assert not win.vba_preview.btn_insert.isEnabled()
-    assert ".xlsm" in win.vba_preview.status_label.text()
-    # Run now works anyway: the bridge hops to a macro-enabled copy.
+    assert "当前文件" in win.vba_preview.status_label.text()
+    # Run now works in the .xlsx itself — no copy is made.
     assert win.vba_preview.btn_run.isEnabled()
 
     # The guidance offers a one-click hop to Excel's Save As dialog.

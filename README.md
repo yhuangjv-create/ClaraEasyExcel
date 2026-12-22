@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.58-blue)
+![Version](https://img.shields.io/badge/version-1.25.59-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.58 — twenty-seven macros)
+### VBA automation (v1.25.59 — twenty-seven macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -147,7 +147,7 @@ Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → 
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts and runs the macro directly in the live workbook. An **Undo run** button appears beside it; it closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An `.xlsx` workbook is no longer a dead end**: Run now saves a same-named `.xlsm` copy next to it (or `name（宏运行）.xlsm` when that name is taken), inserts and runs there, and leaves the original `.xlsx` untouched — the result window is the copy. Only **Insert module** still needs a real `.xlsm`.
 
-### Bundled examples (v1.25.58 — all 43 formulas + 27 macros)
+### Bundled examples (v1.25.59 — all 43 formulas + 27 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
@@ -315,7 +315,16 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.58 (2026-12-22)
+### Latest — v1.25.59 (2026-12-22)
+
+- **Run now works inside your own file — no more stray copy**: for a `.xlsx`, the program used to save a macro-enabled `.xlsm` twin first and run there, which looked like a brand-new Excel file appearing out of nowhere. The macro now runs in the workbook you have open and the result is saved back into **that same file**.
+- **How**: the module is inserted into the `.xlsx` just for the run, removed right afterwards, and the results are saved into the original file — so Excel never complains about "cannot save a VB project in a macro-free workbook" and no extra `.xlsm` is left behind.
+- **`.xlsm` behaviour is unchanged**: the module stays in the file, so you can still press F5 in Excel to run it again later.
+- **If the save fails** (read-only file, file in use) the result still sits in the open workbook, the message asks you to press `Ctrl+S`, and Undo keeps working.
+- This covers every in-place macro ("Convert text numbers and dates", "Delete blank rows", …). Measured: after running on a text-number `.xlsx`, `1234`/`45.6`/`2024-01-05` became real numbers and a real date, `00123` kept its leading zero, and the folder gained no new file.
+- `ruff` clean, **604 tests pass**.
+
+### v1.25.58 (2026-12-22)
 
 - **The Monte Carlo "Item table range" box now accepts a live selection**: no need to type `A7:D10`. Click the box, drag over the four-column item table in Excel, and the address fills itself; even without clicking the box first, a dragged region lands there.
 - **Clearer hint**: the field now says "click this box, then drag over the item table in Excel", matching the tier-table and point-table boxes.

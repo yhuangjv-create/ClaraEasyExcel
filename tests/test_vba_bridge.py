@@ -153,32 +153,43 @@ def test_run_vba_macro_uses_module_qualified_name(monkeypatch):
     assert calls == ["Clara_Test.Clara_Test"]
 
 
-def test_live_run_saves_an_xlsx_as_a_macro_copy_first(monkeypatch, tmp_path):
-    # A .xlsx cannot store a module, so Run now hops to a .xlsm copy instead of
-    # refusing; the original file stays untouched.
+def test_live_run_keeps_an_xlsx_in_place(monkeypatch, tmp_path):
+    # A .xlsx cannot keep a module, so the module is dropped after the run and
+    # the results are saved back into the same file — no separate copy appears.
     source = tmp_path / "案例.xlsx"
     source.write_bytes(b"xlsx")
     events = []
+
+    class FakeComponents:
+        def __init__(self):
+            self.items = {"Clara_Test": "module"}
+
+        def Item(self, name):
+            return self.items[name]
+
+        def Remove(self, component):
+            events.append(("remove", component))
+            self.items.pop("Clara_Test", None)
+
+    class FakeProject:
+        Name = "VBAProject"
+
+        def __init__(self):
+            self.VBComponents = FakeComponents()
 
     class FakeBook:
         def __init__(self):
             self.FileFormat = 51
             self.FullName = str(source)
             self.Saved = True
+            self.VBProject = FakeProject()
 
         @property
         def Name(self):
             return os.path.basename(self.FullName)
 
-        @property
-        def VBProject(self):
-            return type("Project", (), {"Name": "VBAProject"})()
-
-        def SaveAs(self, path, fmt):
-            events.append(("saveas", path, fmt))
-            with open(path, "wb") as handle:
-                handle.write(b"converted")
-            self.FullName = path
+        def SaveAs(self, path, fmt):  # pragma: no cover - must never run
+            events.append("saveas")
 
         def Save(self):
             events.append("save")
@@ -202,11 +213,14 @@ def test_live_run_saves_an_xlsx_as_a_macro_copy_first(monkeypatch, tmp_path):
     result = bridge.run_vba_module_live("Clara_Test", "Option Explicit")
 
     assert result["ok"] is True
-    assert events[0] == ("saveas", str(tmp_path / "案例.xlsm"), 52)
-    assert events[-1] == "save"
+    assert "saveas" not in events
+    assert not (tmp_path / "案例.xlsm").exists()
     assert ("run", "Clara_Test.Clara_Test") in events
-    assert result["data"]["converted"] == str(tmp_path / "案例.xlsm")
-    assert result["data"]["original"] == str(tmp_path / "案例.xlsm")
+    assert events.count("save") == 1
+    assert ("remove", "module") in events
+    assert result["data"]["original"] == str(source)
+    assert result["data"]["macro_enabled"] is False
+    assert result["data"]["saved"] is True
 
 
 def test_live_run_keeps_a_macro_workbook_in_place(monkeypatch, tmp_path):
@@ -247,7 +261,8 @@ def test_live_run_keeps_a_macro_workbook_in_place(monkeypatch, tmp_path):
     result = bridge.run_vba_module_live("Clara_Test", "Option Explicit")
 
     assert result["ok"] is True
-    assert result["data"]["converted"] == ""
+    assert result["data"]["macro_enabled"] is True
+    assert result["data"]["saved"] is True
     assert "saveas" not in events
 
 
@@ -282,16 +297,6 @@ def test_present_active_workbook_raises_the_excel_window(monkeypatch):
     assert ("Visible", True) in calls
     assert "book" in calls
     assert "window" in calls
-
-
-def test_macro_copy_path_never_overwrites_the_source(monkeypatch, tmp_path):
-    xlsx = tmp_path / "报表.xlsx"
-    xlsx.write_bytes(b"xlsx")
-
-    assert excel_bridge._macro_copy_path(str(xlsx)) == str(tmp_path / "报表.xlsm")
-
-    (tmp_path / "报表.xlsm").write_bytes(b"old")
-    assert excel_bridge._macro_copy_path(str(xlsx)) == str(tmp_path / "报表（宏运行）.xlsm")
 
 
 def test_vba_status_reports_disconnected_instead_of_spawning(monkeypatch):
