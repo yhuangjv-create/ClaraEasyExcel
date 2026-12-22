@@ -1010,14 +1010,23 @@ def test_search_rows_skips_sheets_and_copies_the_real_header():
     assert ".HorizontalAlignment = srcCell.HorizontalAlignment" in code
     assert ".WrapText = srcCell.WrapText" in code
     assert ".Font.Name = srcCell.Font.Name" in code
-    assert ".Value = srcCell.Value" in code
+    assert ".Value = srcVal" in code
+    # The scan reads each sheet in one go instead of cell by cell (the big speed-up).
+    assert "Set srcAll = ws.Range(ws.Cells(1, 1), ws.Cells(lastRow, lastCol))" in code
+    assert "grid = srcAll.Value" in code
+    assert "Clara_HasKey(grid(r, c), keyText, matchMode)" in code
+    assert "If Clara_HasText(grid(r, c)) Then keepCol(c) = True" in code
+    assert "ws.Cells(r, c).Value" not in code
+    # Long runs must not recalculate the whole workbook halfway through.
+    assert "Application.Calculation = xlCalculationManual" in code
+    assert "Application.Calculation = oldCalc" in code
+    assert "Clara_LastFilledRow" in code
     # Blank cells stay out: a column left blank by every matching row is dropped.
     assert "hitRows(hitCount) = r" in code
-    assert "If Clara_HasContent(ws.Cells(r, c)) Then keepCol(c) = True" in code
     assert "mapCol(c) = keepCount" in code
     assert "Clara_WriteRow outWs, outRow, ws, r, lastCol, keepCol, mapCol" in code
     assert "Clara_WriteRow outWs, outRow, ws, hr, lastCol, keepCol, mapCol" in code
-    assert "If Clara_RowFilled(ws, hr, lastCol, keepCol) Then" in code
+    assert "If Clara_RowFilled(grid, hr, lastCol, keepCol) Then" in code
 
     errors = template.validate(
         {

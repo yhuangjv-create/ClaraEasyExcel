@@ -1110,11 +1110,15 @@ class ExcelComBridge:
             full_name = str(workbook.FullName or "")
             if not full_name or not os.path.isfile(full_name):
                 return {"ok": False, "error": "save_workbook_first"}
+            timings: dict[str, float] = {}
+            mark = time.time()
             if not workbook.Saved:
                 try:
                     workbook.Save()
                 except Exception as exc:
                     return {"ok": False, "error": "save_failed", "detail": str(exc)}
+            timings["save"] = round(time.time() - mark, 2)
+            mark = time.time()
 
             converted = ""
             try:
@@ -1141,12 +1145,16 @@ class ExcelComBridge:
                 shutil.copy2(full_name, backup)
             except OSError as exc:
                 return {"ok": False, "error": "backup_failed", "detail": str(exc)}
+            timings["backup"] = round(time.time() - mark, 2)
+            mark = time.time()
 
             try:
                 _vba_insert_raw(workbook, module_name, code)
+                timings["insert"] = round(time.time() - mark, 2)
                 started = time.time()
                 self._excel.Run(_macro_run_name(module_name))
                 elapsed = round(time.time() - started, 2)
+                timings["macro"] = elapsed
             except Exception as exc:
                 return {
                     "ok": False,
@@ -1170,6 +1178,7 @@ class ExcelComBridge:
                     "original": full_name,
                     "workbook": str(workbook.Name),
                     "converted": converted,
+                    "timings": timings,
                 },
             }
 
@@ -1506,9 +1515,15 @@ def _vba_insert_raw(workbook, module_name: str, code: str) -> tuple[str, str | N
             break
 
     if existing is not None:
-        backup = _vba_export_component(existing, module_name)
         module = existing.CodeModule
         line_count = int(module.CountOfLines)
+        if line_count > 0:
+            current = str(module.Lines(1, line_count)).replace("\r\n", "\n").replace("\r", "\n")
+            wanted = str(code).replace("\r\n", "\n").replace("\r", "\n")
+            # Same code already in place: rewriting it costs a third of the run time.
+            if current.strip() == wanted.strip():
+                return "unchanged", None
+        backup = _vba_export_component(existing, module_name)
         if line_count > 0:
             module.DeleteLines(1, line_count)
         module.AddFromString(code)

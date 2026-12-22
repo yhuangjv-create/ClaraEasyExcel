@@ -333,6 +333,19 @@ class SearchWindow(QWidget):
             self._undo = (data["backup"], data["original"])
             self.btn_undo.setVisible(True)
         text = f"运行完成，用时 {data.get('elapsed', 0)} 秒。"
+        timings = data.get("timings") or {}
+        parts = [
+            f"{name} {timings[key]}s"
+            for key, name in (
+                ("macro", "查找"),
+                ("insert", "写宏"),
+                ("backup", "备份"),
+                ("save", "保存"),
+            )
+            if timings.get(key)
+        ]
+        if parts:
+            text += "\n其中：" + " / ".join(parts)
         if data.get("converted"):
             text += f"\n已另存为可存宏的副本：{data['converted']}"
         self._set_note(text)

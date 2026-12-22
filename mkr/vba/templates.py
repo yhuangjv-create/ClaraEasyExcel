@@ -7919,6 +7919,9 @@ class SearchRows(VbaTemplate):
     Dim keepCount As Long
     Dim i As Long
     Dim paint As Range
+    Dim srcAll As Range
+    Dim grid As Variant
+    Dim oldCalc As Long
     Dim titleText As String
     Dim subText As String
     Dim message As String
@@ -7948,9 +7951,11 @@ class SearchRows(VbaTemplate):
 
     On Error GoTo Failed
     Set wb = ThisWorkbook
+    oldCalc = Application.Calculation
     Application.ScreenUpdating = False
     Application.DisplayAlerts = False
     Application.EnableEvents = False
+    Application.Calculation = xlCalculationManual
 
     If Len(keyText) = 0 Then
         Err.Raise vbObjectError + 800, "Clara_SearchRows", "Type what to look for"
@@ -7980,8 +7985,23 @@ class SearchRows(VbaTemplate):
                 If ws.Type = xlWorksheet Then
                 lastRow = Clara_LastRow(ws)
                 lastCol = Clara_LastCol(ws)
+                If lastRow * lastCol > 2000000 Then
+                    ' Stray formatting can inflate UsedRange; fall back to the last
+                    ' cell that really holds something before reading the block.
+                    lastRow = Clara_LastFilledRow(ws)
+                    lastCol = Clara_LastFilledCol(ws)
+                End If
                 firstRow = headerRows + 1
                 If lastRow >= firstRow And lastCol >= 1 Then
+                    ' Read the sheet once instead of touching cell by cell: one COM
+                    ' call for the whole block makes big sheets many times faster.
+                    Set srcAll = ws.Range(ws.Cells(1, 1), ws.Cells(lastRow, lastCol))
+                    If lastRow = 1 And lastCol = 1 Then
+                        ReDim grid(1 To 1, 1 To 1)
+                        grid(1, 1) = srcAll.Value
+                    Else
+                        grid = srcAll.Value
+                    End If
                     colIndex = 0
                     If Len(colLetter) > 0 Then
                         colIndex = ws.Range(colLetter & "1").Column
@@ -7995,12 +8015,12 @@ class SearchRows(VbaTemplate):
                     For r = firstRow To lastRow
                         hitRow = False
                         If colIndex > 0 Then
-                            If Clara_HasKey(ws.Cells(r, colIndex).Value, keyText, matchMode) Then
+                            If Clara_HasKey(grid(r, colIndex), keyText, matchMode) Then
                                 hitRow = True
                             End If
                         Else
                             For c = 1 To lastCol
-                                If Clara_HasKey(ws.Cells(r, c).Value, keyText, matchMode) Then
+                                If Clara_HasKey(grid(r, c), keyText, matchMode) Then
                                     hitRow = True
                                     Exit For
                                 End If
@@ -8011,7 +8031,7 @@ class SearchRows(VbaTemplate):
                             hitRows(hitCount) = r
                             For c = 1 To lastCol
                                 If Not keepCol(c) Then
-                                    If Clara_HasContent(ws.Cells(r, c)) Then keepCol(c) = True
+                                    If Clara_HasText(grid(r, c)) Then keepCol(c) = True
                                 End If
                             Next c
                         End If
@@ -8043,7 +8063,7 @@ class SearchRows(VbaTemplate):
                         outRow = outRow + 1
                         ' Header rows, copied verbatim so each block reads alone.
                         For hr = firstRow - copyRows To firstRow - 1
-                            If Clara_RowFilled(ws, hr, lastCol, keepCol) Then
+                            If Clara_RowFilled(grid, hr, lastCol, keepCol) Then
                                 Clara_WriteRow outWs, outRow, ws, hr, lastCol, keepCol, mapCol
                                 Set paint = outWs.Range(outWs.Cells(outRow, 1), _
                                     outWs.Cells(outRow, keepCount))
@@ -8063,7 +8083,7 @@ class SearchRows(VbaTemplate):
                             ' Band and border only on filled cells: blanks stay invisible.
                             For c = 1 To lastCol
                                 If keepCol(c) Then
-                                    If Clara_HasContent(ws.Cells(r, c)) Then
+                                    If Clara_HasText(grid(r, c)) Then
                                         Set paint = outWs.Cells(outRow, mapCol(c))
                                         If i Mod 2 = 0 Then paint.Interior.Color = fillAlt
                                         Clara_Box paint, lineColor, xlThin
@@ -8082,7 +8102,7 @@ class SearchRows(VbaTemplate):
                             Else
                                 For c = 1 To lastCol
                                     If keepCol(c) Then
-                                        If Clara_HasKey(ws.Cells(r, c).Value, keyText, matchMode) Then
+                                        If Clara_HasKey(grid(r, c), keyText, matchMode) Then
                                             With outWs.Cells(outRow, mapCol(c))
                                                 .Interior.Color = fillHit
                                                 .Font.Bold = True
@@ -8159,6 +8179,7 @@ class SearchRows(VbaTemplate):
         message = CStr(totalHits) & " row(s) from " & CStr(sheetCount) & " sheet(s) copied to " & targetName
     End If
     Application.StatusBar = "ClaraEasyExcel: " & message
+    Application.Calculation = oldCalc
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
@@ -8171,6 +8192,7 @@ Failed:
         If wb.Worksheets.Count > 1 Then outWs.Delete
     End If
     On Error GoTo 0
+    Application.Calculation = oldCalc
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True
     Application.EnableEvents = True
@@ -8178,24 +8200,26 @@ Failed:
 End Sub
 
 Private Function Clara_LastRow(ByVal ws As Worksheet) As Long
-    Dim found As Range
-    Set found = ws.Cells.Find(What:="*", LookIn:=xlFormulas, LookAt:=xlPart, _
-        SearchOrder:=xlByRows, SearchDirection:=xlPrevious)
-    If found Is Nothing Then
+    Dim used As Range
+    On Error Resume Next
+    Set used = ws.UsedRange
+    On Error GoTo 0
+    If used Is Nothing Then
         Clara_LastRow = 0
     Else
-        Clara_LastRow = found.Row
+        Clara_LastRow = used.Row + used.Rows.Count - 1
     End If
 End Function
 
 Private Function Clara_LastCol(ByVal ws As Worksheet) As Long
-    Dim found As Range
-    Set found = ws.Cells.Find(What:="*", LookIn:=xlFormulas, LookAt:=xlPart, _
-        SearchOrder:=xlByColumns, SearchDirection:=xlPrevious)
-    If found Is Nothing Then
+    Dim used As Range
+    On Error Resume Next
+    Set used = ws.UsedRange
+    On Error GoTo 0
+    If used Is Nothing Then
         Clara_LastCol = 0
     Else
-        Clara_LastCol = found.Column
+        Clara_LastCol = used.Column + used.Columns.Count - 1
     End If
 End Function
 
@@ -8213,24 +8237,38 @@ Private Function Clara_HasKey(ByVal rawVal As Variant, ByVal goal As String, _
     End If
 End Function
 
-Private Function Clara_HasContent(ByVal cell As Range) As Boolean
-    Dim rawVal As Variant
-    rawVal = cell.Value
+Private Function Clara_LastFilledRow(ByVal ws As Worksheet) As Long
+    Dim found As Range
+    Set found = ws.Cells.Find(What:="*", LookIn:=xlFormulas, LookAt:=xlPart, _
+        SearchOrder:=xlByRows, SearchDirection:=xlPrevious)
+    If Not found Is Nothing Then Clara_LastFilledRow = found.Row
+End Function
+
+Private Function Clara_LastFilledCol(ByVal ws As Worksheet) As Long
+    Dim found As Range
+    Set found = ws.Cells.Find(What:="*", LookIn:=xlFormulas, LookAt:=xlPart, _
+        SearchOrder:=xlByColumns, SearchDirection:=xlPrevious)
+    If Not found Is Nothing Then Clara_LastFilledCol = found.Column
+End Function
+
+Private Function Clara_HasText(ByVal rawVal As Variant) As Boolean
     If IsError(rawVal) Then Exit Function
     If IsEmpty(rawVal) Then Exit Function
+    If IsNull(rawVal) Then Exit Function
     If VarType(rawVal) = vbString Then
-        Clara_HasContent = (Len(Trim$(CStr(rawVal))) > 0)
+        Clara_HasText = (Len(Trim$(CStr(rawVal))) > 0)
     Else
-        Clara_HasContent = True
+        Clara_HasText = True
     End If
 End Function
 
-Private Function Clara_RowFilled(ByVal ws As Worksheet, ByVal srcRow As Long, _
+Private Function Clara_RowFilled(ByRef grid As Variant, ByVal srcRow As Long, _
     ByVal lastCol As Long, ByRef keepCol As Variant) As Boolean
     Dim c As Long
+    If srcRow < 1 Then Exit Function
     For c = 1 To lastCol
         If keepCol(c) Then
-            If Clara_HasContent(ws.Cells(srcRow, c)) Then
+            If Clara_HasText(grid(srcRow, c)) Then
                 Clara_RowFilled = True
                 Exit Function
             End If
@@ -8242,14 +8280,16 @@ Private Sub Clara_WriteRow(ByVal outWs As Worksheet, ByVal outRow As Long, _
     ByVal ws As Worksheet, ByVal srcRow As Long, ByVal lastCol As Long, _
     ByRef keepCol As Variant, ByRef mapCol As Variant)
     Dim srcCell As Range
+    Dim srcVal As Variant
     Dim c As Long
     ' Cell by cell, so mixed formats inside one row survive: IDs keep their leading
     ' zeros, dates stay dates, money keeps its decimals and the alignment matches.
     ' Formats go in first, otherwise "00123" would be stored as the number 123.
     For c = 1 To lastCol
         If keepCol(c) Then
-            If Clara_HasContent(ws.Cells(srcRow, c)) Then
-                Set srcCell = ws.Cells(srcRow, c)
+            Set srcCell = ws.Cells(srcRow, c)
+            srcVal = srcCell.Value
+            If Clara_HasText(srcVal) Then
                 With outWs.Cells(outRow, mapCol(c))
                     .NumberFormat = srcCell.NumberFormat
                     .HorizontalAlignment = srcCell.HorizontalAlignment
@@ -8260,7 +8300,7 @@ Private Sub Clara_WriteRow(ByVal outWs As Worksheet, ByVal outRow As Long, _
                     .Font.Size = srcCell.Font.Size
                     .Font.Bold = srcCell.Font.Bold
                     .Font.Italic = srcCell.Font.Italic
-                    .Value = srcCell.Value
+                    .Value = srcVal
                 End With
             End If
         End If

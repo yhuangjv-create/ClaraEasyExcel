@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.54-blue)
+![Version](https://img.shields.io/badge/version-1.25.55-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.54 — twenty-seven macros)
+### VBA automation (v1.25.55 — twenty-seven macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -147,7 +147,7 @@ Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → 
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts and runs the macro directly in the live workbook. An **Undo run** button appears beside it; it closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An `.xlsx` workbook is no longer a dead end**: Run now saves a same-named `.xlsm` copy next to it (or `name（宏运行）.xlsm` when that name is taken), inserts and runs there, and leaves the original `.xlsx` untouched — the result window is the copy. Only **Insert module** still needs a real `.xlsm`.
 
-### Bundled examples (v1.25.54 — all 43 formulas + 27 macros)
+### Bundled examples (v1.25.55 — all 43 formulas + 27 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
@@ -315,7 +315,24 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.54 (2026-12-21)
+### Latest — v1.25.55 (2026-12-22)
+
+**跨表查找 speed-up** (measured on a copy of a real `学生信息.xlsm`: 7.3 MB, 16 sheets, 8 hits from 7 sheets):
+
+| Phase | Before | After |
+| --- | --- | --- |
+| Cell-by-cell scan | 2.30 s | — |
+| One block read + in-memory compare | — | 0.84 s (whole macro incl. output) |
+| Rewriting the VBA module on reruns | 0.36 s | 0 s (skipped when unchanged) |
+
+- **The scan was the bottleneck, not the output**: the old loop asked `Cells(r, c).Value` for every single cell (tens of thousands of calls across 16 sheets); each sheet is now read **once into a memory array**, matching and blank-column detection happen in memory, and output still copies formats cell by cell (only for the handful of hit rows).
+- **No recalculation in the middle**: calculation is switched to manual for the run and restored afterwards. Formula-heavy books used to recalculate the whole file whenever the old result sheet was deleted and the new one added — that is where the seconds went.
+- **Faster reruns**: the module is left alone when the code has not changed.
+- **Safer bounds**: `UsedRange` is used, with a fallback to the last cell that really holds something if stray formatting inflates it past two million cells.
+- The tool's result line now shows the timing split (search / write module / backup / save).
+- `ruff` clean, **604 tests pass**.
+
+### v1.25.54 (2026-12-21)
 
 - **The run no longer touches the Excel window**: its previous state (maximised / normal) and size are remembered and restored after the result workbook is raised; a minimised window only comes back at its own normal size.
 - **New 使用的工作簿 box in the standalone tool**: empty means the active Excel window; **drag an Excel file onto the window** (the box or anywhere) to pick it, and the run switches to that workbook first, so several open files can't be mixed up.
