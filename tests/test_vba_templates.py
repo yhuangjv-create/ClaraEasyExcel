@@ -1059,7 +1059,7 @@ def test_monte_carlo_samples_both_distributions_and_reports_percentiles():
     assert "Application.WorksheetFunction.Percentile(" in triangular
     assert "ClaraMC临时" in triangular
     assert "tmpWs.Delete" in triangular
-    assert "P10（悲观）" in triangular and "P90（乐观）" in triangular
+    assert "P10（偏低）" in triangular and "P90（偏高，留余量）" in triangular
     assert "bins(j) / trials" in triangular
 
     uniform = template.build(distribution="uniform", trials="500", seed="0", decimals="0")

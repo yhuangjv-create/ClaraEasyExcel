@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.55-blue)
+![Version](https://img.shields.io/badge/version-1.25.56-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.55 — twenty-seven macros)
+### VBA automation (v1.25.56 — twenty-seven macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -147,7 +147,7 @@ Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → 
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts and runs the macro directly in the live workbook. An **Undo run** button appears beside it; it closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An `.xlsx` workbook is no longer a dead end**: Run now saves a same-named `.xlsm` copy next to it (or `name（宏运行）.xlsm` when that name is taken), inserts and runs there, and leaves the original `.xlsx` untouched — the result window is the copy. Only **Insert module** still needs a real `.xlsm`.
 
-### Bundled examples (v1.25.55 — all 43 formulas + 27 macros)
+### Bundled examples (v1.25.56 — all 43 formulas + 27 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
@@ -315,7 +315,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.55 (2026-12-22)
+### Latest — v1.25.56 (2026-12-22)
+
+- **Fixed the Monte Carlo sample's preview numbers**: the P10/P50/P90/mean/SD shown there were placeholders and did not match what the macro really computes. They are now the measured values of that same sample (seed 20261216, 5000 draws): P10 213.1, P50 240.6, P90 272.1, mean 241.7, SD 22.4 (10k CNY) — consistent with the analytic mean 241.67 and SD 22.67.
+- **Fixed the percentile wording**: P10 used to be labelled 悲观 and P90 乐观, the wrong way round for cost or duration. They now read P10 (偏低) and P90 (偏高，留余量).
+- `ruff` clean, **604 tests pass**.
+
+### v1.25.55 (2026-12-22)
 
 **跨表查找 speed-up** (measured on a copy of a real `学生信息.xlsm`: 7.3 MB, 16 sheets, 8 hits from 7 sheets):
 

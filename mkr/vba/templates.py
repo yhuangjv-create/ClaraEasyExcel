@@ -8674,9 +8674,9 @@ class MonteCarlo(VbaTemplate):
     outWs.Cells(4, 1).Value = "事项数"
     outWs.Cells(4, 2).Value = itemCount
     outWs.Cells(5, 1).Value = "最小值"
-    outWs.Cells(6, 1).Value = "P10（悲观）"
+    outWs.Cells(6, 1).Value = "P10（偏低）"
     outWs.Cells(7, 1).Value = "P50（中位数）"
-    outWs.Cells(8, 1).Value = "P90（乐观）"
+    outWs.Cells(8, 1).Value = "P90（偏高，留余量）"
     outWs.Cells(9, 1).Value = "平均值"
     outWs.Cells(10, 1).Value = "标准差"
     outWs.Cells(5, 2).Value = Application.WorksheetFunction.Round(minTotal, decimals)
