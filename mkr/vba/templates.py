@@ -8378,8 +8378,9 @@ class MonteCarlo(VbaTemplate):
                 "Item table range",
                 default="A2:D6",
                 required=True,
-                zh_hint="四列：名称、最小值、最可能、最大值",
-                en_hint="Four columns: name, minimum, most likely, maximum",
+                zh_hint="先点这个框，再到 Excel 里框选事项表即可自动识别；四列：名称、最小值、最可能、最大值",
+                en_hint="Click this box, then drag over the item table in Excel; "
+                "four columns: name, minimum, most likely, maximum",
             ),
             VbaArg(
                 "trials",

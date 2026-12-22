@@ -1,8 +1,8 @@
-﻿# ClaraEasyExcel
+# ClaraEasyExcel
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.57-blue)
+![Version](https://img.shields.io/badge/version-1.25.58-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.57 — twenty-seven macros)
+### VBA automation (v1.25.58 — twenty-seven macros)
 
 The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -147,7 +147,7 @@ Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → 
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts and runs the macro directly in the live workbook. An **Undo run** button appears beside it; it closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An `.xlsx` workbook is no longer a dead end**: Run now saves a same-named `.xlsm` copy next to it (or `name（宏运行）.xlsm` when that name is taken), inserts and runs there, and leaves the original `.xlsx` untouched — the result window is the copy. Only **Insert module** still needs a real `.xlsm`.
 
-### Bundled examples (v1.25.57 — all 43 formulas + 27 macros)
+### Bundled examples (v1.25.58 — all 43 formulas + 27 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
@@ -315,7 +315,15 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.57 (2026-12-22)
+### Latest — v1.25.58 (2026-12-22)
+
+- **The Monte Carlo "Item table range" box now accepts a live selection**: no need to type `A7:D10`. Click the box, drag over the four-column item table in Excel, and the address fills itself; even without clicking the box first, a dragged region lands there.
+- **Clearer hint**: the field now says "click this box, then drag over the item table in Excel", matching the tier-table and point-table boxes.
+- **Fixed a BOM** that the previous release wrote into `pyproject.toml` / `README.md` / `mkr/__init__.py` (a BOM makes `pip` reject `pyproject.toml`).
+- One new test (selection fills the item range box; a fresh selection replaces it).
+- `ruff` clean, **605 tests pass**.
+
+### v1.25.57 (2026-12-22)
 
 - **Monte Carlo "Run now" also draws a histogram**: a column chart is added below the result table — ten bars matching the ten rows, "low-high" labels on the category axis, counts on the value axis, the trial count in the title, and no legend (a single series).
 - **Same purple palette**: bars are deep purple, the P10 / P90 bins are light purple and the P50 (median) bin is gold, so the body of the distribution and the two tail ranges read at a glance.

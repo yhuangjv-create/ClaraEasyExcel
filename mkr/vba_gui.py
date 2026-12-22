@@ -371,6 +371,7 @@ _AUTO_PICK_KEYS = (
     "range",
     "tier_range",
     "point_range",
+    "item_range",
     "key_columns",
     "group_columns",
     "value_column",
@@ -1241,7 +1242,7 @@ class VbaSetupScreen(QWidget):
 
     @staticmethod
     def _pick_value(key: str, address: str) -> str:
-        if key in ("range", "tier_range", "point_range"):
+        if key in ("range", "tier_range", "point_range", "item_range"):
             return address
         if key in (
             "column",
@@ -1263,7 +1264,7 @@ class VbaSetupScreen(QWidget):
         if not isinstance(widget, QLineEdit):
             return
         key = self._pick_key or ""
-        if key in ("range", "tier_range", "point_range"):
+        if key in ("range", "tier_range", "point_range", "item_range"):
             value = str(snap.get("address") or "")
         elif key in ("sheet_a", "sheet_b"):
             # A/B worksheets belong to the dropped files, so a selection in the

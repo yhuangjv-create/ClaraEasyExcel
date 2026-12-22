@@ -897,6 +897,43 @@ def test_point_range_box_takes_the_dragged_point_table(app, monkeypatch):
     win.close()
 
 
+def test_item_range_box_takes_the_dragged_item_table(app, monkeypatch):
+    """蒙特卡洛的「事项表区域」也要能直接框选，且不用先点那个框。"""
+    import mkr.vba_gui as vba_gui
+
+    monkeypatch.setattr(vba_gui, "_excel_is_foreground", lambda: True)
+    win = _new_window(app)
+    win._open_vba("MonteCarlo")
+    app.processEvents()
+    setup = win.vba_setup
+    setup.start("MonteCarlo")
+    app.processEvents()
+
+    box = setup._fields["item_range"]
+    assert box.text()  # a template default, e.g. A2:D6
+
+    # A selection while another box holds focus still lands in 事项表区域.
+    setup._on_focus_changed(None, setup._fields["trials"])
+    win.bridge.selection = {
+        **win.bridge.selection,
+        "address": "A7:D10",
+        "ref": "案例数据!A7:D10",
+    }
+    setup._poll_excel_pick()
+    assert box.text() == "A7:D10"
+
+    # Once the box itself is focused, a fresh selection replaces the old one.
+    setup._on_focus_changed(None, box)
+    win.bridge.selection = {
+        **win.bridge.selection,
+        "address": "B2:E9",
+        "ref": "案例数据!B2:E9",
+    }
+    setup._poll_excel_pick()
+    assert box.text() == "B2:E9"
+    win.close()
+
+
 def test_four_column_form_wraps_into_two_rows_of_two(app):
     """「坐标距离/运费矩阵」声明了 4 列，只并排两列，其余落到下一行。"""
     from PySide6.QtWidgets import QHBoxLayout
