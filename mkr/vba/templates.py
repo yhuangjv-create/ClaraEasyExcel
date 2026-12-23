@@ -3196,6 +3196,12 @@ class AmountWords(VbaTemplate):
     ' Read every amount first: in "below" mode the words land inside the picked
     ' area, and a half-written range would otherwise feed text back into the loop.
     data = target.Value
+    ' A single picked cell returns a scalar, not an array; wrap it so the loop
+    ' below still has data(row, col) to read.
+    If Not IsArray(data) Then
+        ReDim data(1 To 1, 1 To 1)
+        data(1, 1) = target.Value
+    End If
     firstRow = target.Row
     firstColumn = target.Column
     rowCount = target.Rows.Count

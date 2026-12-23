@@ -528,6 +528,10 @@ def test_amount_words_writes_below_or_replaces_the_cell():
     # Values are read up front: writing below the cell would otherwise feed the
     # generated text back into the loop.
     assert "data = target.Value" in below
+    # One picked cell yields a scalar, so it is wrapped before the loop reads it.
+    assert "If Not IsArray(data) Then" in below
+    assert "ReDim data(1 To 1, 1 To 1)" in below
+    assert "data(1, 1) = target.Value" in below
     assert "data(rowIndex, colIndex)" in below
     assert "Set block = ws.Cells(cell.Row + 1, cell.Column)" in below
     assert "block.NumberFormat = \"@\"" in below

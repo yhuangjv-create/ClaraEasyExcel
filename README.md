@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.26.3-blue)
+![Version](https://img.shields.io/badge/version-1.26.4-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.26.3 — thirty-one macros)
+### VBA automation (v1.26.4 — thirty-one macros)
 
 The home screen puts **VBA automation** first and **Formulas** second, and opens on VBA automation. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -151,7 +151,7 @@ Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → 
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts the macro, runs it, and removes the temporary module again inside the same file; **Undo run** closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An .xlsx workbook is no longer a dead end**: Run now inserts the module into the open file, runs it, removes the module and saves the results back into that same .xlsx, so no extra .xlsm copy appears. Only **Insert module** still needs a real .xlsm to keep the macro around.
 
-### Bundled examples (v1.26.3 — all 43 formulas + 31 macros)
+### Bundled examples (v1.26.4 — all 43 formulas + 31 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
@@ -319,7 +319,14 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.26.3 (2026-12-23)
+### Latest — v1.26.4 (2026-12-23)
+
+- **Fixed the runtime error `-2147220725 (8004020b)` (type mismatch) in 「财务：钱数大写」 when only one cell is picked**: a single cell returns a scalar from `.Value`, but the macro read it as a two-dimensional array.
+- The single value is now wrapped into a 1×1 array before the loop, so one cell and a whole block take the same path; both “write below” and “replace” work on a single cell.
+- Verified: picking `D11` (-58.9) in the sample writes 「负伍拾捌元玖角整」 into `D12`; picking `D8` (235.67) writes 「贰佰叁拾伍元陆角柒分」 into `D9`; the ten-amount × two-mode sweep still passes.
+- `ruff` clean, **651 tests passing**.
+
+### v1.26.3 (2026-12-23)
 
 - **Fixed the runtime error `-2147220705 (8004020f)` in 「加序号」 when the range sits in column A**: the old logic treated the pick as the data column and wrote one column to its left, so an A-column pick meant column 0 and the macro aborted.
 - **The picked column is now the number column**: select `A8:A13` and the numbers go straight into A; the column on its right (the merged college column) decides the block height, so every block gets one number and the number block is merged just as tall.
