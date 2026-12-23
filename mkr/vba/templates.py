@@ -86,7 +86,7 @@ class MergeSheets(VbaTemplate):
     name = "MergeSheets"
     level = "simple"
     popularity = 10
-    zh_title = "合并工作簿里的所有工作表"
+    zh_title = "合并所有Sheet工作表"
     en_title = "Merge every worksheet into one summary sheet"
     zh_desc = (
         "把当前工作簿里所有可见工作表的数据汇总到一张新表；"
