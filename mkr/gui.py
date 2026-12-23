@@ -451,7 +451,7 @@ class HomeScreen(QWidget):
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self._vba_mode = False
+        self._vba_mode = True
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -471,14 +471,15 @@ class HomeScreen(QWidget):
 
         mode_row = QHBoxLayout()
         mode_row.setSpacing(4)
-        self.btn_mode_formula = QPushButton()
-        self.btn_mode_formula.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_mode_formula.clicked.connect(lambda: self._set_mode(False))
-        mode_row.addWidget(self.btn_mode_formula)
+        # VBA automation leads: it is the default view, so its button comes first.
         self.btn_mode_vba = QPushButton()
         self.btn_mode_vba.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_mode_vba.clicked.connect(lambda: self._set_mode(True))
         mode_row.addWidget(self.btn_mode_vba)
+        self.btn_mode_formula = QPushButton()
+        self.btn_mode_formula.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_mode_formula.clicked.connect(lambda: self._set_mode(False))
+        mode_row.addWidget(self.btn_mode_formula)
         mode_row.addStretch(1)
         v.addLayout(mode_row)
 

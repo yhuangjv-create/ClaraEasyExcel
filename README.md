@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.60-blue)
+![Version](https://img.shields.io/badge/version-1.25.61-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -61,7 +61,7 @@ stable for a decade — we rely on that.
 
 ### Formula engine (v1.14.0 — 43 guided formulas + complete official catalog)
 
-The 43 bespoke guided cards remain the default home screen. Search by function name to reach every name in Microsoft's [official alphabetical catalog](https://support.microsoft.com/en-us/excel/excel-functions-alphabetical), archived offline in `mkr/formulas/catalog.py`. The source has 517 function rows; seven rows contain two names (such as `FIND, FINDB`), producing **524 distinct names** after expansion. Existing guided formulas and aliases are reused, and **477 additional generic entries** cover the rest without flooding the home screen with hundreds of cards.
+The home screen opens on the 27 **VBA automation** cards; the **Formulas** tab sits to their right. The formula tab still shows just the 43 bespoke guided cards. Search by function name to reach every name in Microsoft's [official alphabetical catalog](https://support.microsoft.com/en-us/excel/excel-functions-alphabetical), archived offline in `mkr/formulas/catalog.py`. The source has 517 function rows; seven rows contain two names (such as `FIND, FINDB`), producing **524 distinct names** after expansion. Existing guided formulas and aliases are reused, and **477 additional generic entries** cover the rest without flooding the home screen with hundreds of cards.
 
 Generic entries use the same output-cell → preview → write → diagnose flow, but truthfully accept raw arguments rather than pretending to be bespoke wizards. Argument signatures and version support are never guessed; the wizard directs users to their installed Excel's function prompt, preserves literal arguments, and allows empty arguments for zero-argument functions. Exact-name search results rank before intent and substring matches.
 
@@ -104,9 +104,9 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.60 — twenty-seven macros)
+### VBA automation (v1.25.61 — twenty-seven macros)
 
-The home screen switches between **Formulas** and **VBA automation**. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
+The home screen puts **VBA automation** first and **Formulas** second, and opens on VBA automation. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
 When Excel lacks “Trust access to the VBA project object model”, the preview offers an **Open Trust Center settings** button: it brings up Excel's Trust Center (`Tools → Macro → Security…`, falling back to `Tools → Options…`) and lists steps ①–③. After ticking the box, press **Recheck** — no need to regenerate the code.
 
@@ -147,7 +147,7 @@ Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → 
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts and runs the macro directly in the live workbook. An **Undo run** button appears beside it; it closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An `.xlsx` workbook is no longer a dead end**: Run now saves a same-named `.xlsm` copy next to it (or `name（宏运行）.xlsm` when that name is taken), inserts and runs there, and leaves the original `.xlsx` untouched — the result window is the copy. Only **Insert module** still needs a real `.xlsm`.
 
-### Bundled examples (v1.25.60 — all 43 formulas + 27 macros)
+### Bundled examples (v1.25.61 — all 43 formulas + 27 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
@@ -171,7 +171,7 @@ generic IFERROR always remains last.
 ### UI
 
 - **Frameless floating window** — draggable, always-on-top, minimize / close
-- **Home screen** — keyword search → ranked formula cards, with a Formulas / VBA switch
+- **Home screen** — keyword search → VBA macro cards (default), with a switch to the formula cards
 - **Wizard screen** — step-by-step parameter input with live hints, warnings, and a
   "pick from Excel" button: switch to any worksheet, then click or drag-select
   once and it is filled in automatically (sheet-qualified, e.g. `Sheet2!B:D`)
@@ -315,7 +315,15 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.60 (2026-12-22)
+### Latest — v1.25.61 (2026-12-23)
+
+- **The home screen now opens on VBA automation**: the 27 macro cards come first and the Formulas tab sits to their right, one click away.
+- **The buttons swapped too**: VBA automation on the left, Formulas on the right, with the current page shown as a filled button.
+- Search, the Recent block and the hide-recent setting behave exactly as before — only the default side changed.
+- One new test (default mode plus button order); the affected cases now switch to the formula tab explicitly.
+- `ruff` clean, **606 tests pass**.
+
+### v1.25.60 (2026-12-22)
 
 - **"Convert text numbers and dates" can now run in reverse**: a new 「Direction」 argument; pick 「Everything → text (reverse)」 and every number and date in the range is written as text.
 - **Text is built from the real value first**: dates become `yyyy-mm-dd`, numbers keep their numeric spelling, then each cell is switched to the text format and written back — so `00123` stays `00123`, `2024-01-05` stays `2024-01-05`, and nothing turns into a serial number like `45296`.

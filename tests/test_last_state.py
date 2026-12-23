@@ -62,6 +62,7 @@ def test_home_lists_recent_features_newest_first(app):
         {"kind": "formula", "name": "VLOOKUP"},
     ]
     win = SidecarWindow(FakeBridge())
+    win.home._set_mode(False)  # formula catalogue lives behind its own tab now
     win.home.refresh_texts()
 
     rows = _rows(win)
@@ -135,6 +136,7 @@ def test_recent_section_lists_each_feature_once(app):
         {"kind": "formula", "name": "CONCATENATE"},
     ]
     win = SidecarWindow(FakeBridge())
+    win.home._set_mode(False)  # formula catalogue lives behind its own tab now
     win.home.refresh_texts()
 
     names = [name for name, _ in _rows(win)]
@@ -184,6 +186,7 @@ def test_hide_recent_removes_its_block_and_remembers_the_choice(app):
     cfg = Config.get()
     cfg.recent_features = [{"kind": "formula", "name": "VLOOKUP"}]
     win = SidecarWindow(FakeBridge())
+    win.home._set_mode(False)  # formula catalogue lives behind its own tab now
     win.home.refresh_texts()
     assert win.home.list_widget.item(0).data(CARD_RECENT_ROLE)
 
@@ -209,6 +212,7 @@ def test_recent_limit_decides_how_many_entries_show(app):
     ]
     cfg.recent_limit = 2
     win = SidecarWindow(FakeBridge())
+    win.home._set_mode(False)  # formula catalogue lives behind its own tab now
     win.home.refresh_texts()
 
     lst = win.home.list_widget
@@ -241,6 +245,7 @@ def test_full_catalogue_keeps_the_features_shown_as_recent(app):
         {"kind": "formula", "name": "VLOOKUP"},
     ]
     win = SidecarWindow(FakeBridge())
+    win.home._set_mode(False)  # formula catalogue lives behind its own tab now
 
     # formula mode: the VLOOKUP shortcut plus the untouched 42-formula catalogue
     formula_names = [name for name, kind in _rows(win) if kind == "formula"]
@@ -257,6 +262,7 @@ def test_full_catalogue_keeps_the_features_shown_as_recent(app):
 
 def test_home_without_recents_keeps_the_plain_catalogue(app):
     win = SidecarWindow(FakeBridge())
+    win.home._set_mode(False)  # formula catalogue lives behind its own tab now
     win.home.refresh_texts()
 
     rows = _rows(win)

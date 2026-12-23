@@ -84,6 +84,8 @@ def test_card_hover_is_scoped_to_the_whole_card(app):
 
 def test_generic_catalog_is_searchable_without_flooding_the_default_home(app):
     win = SidecarWindow(FakeBridge())
+    # The home screen opens on VBA automation; the formula catalog is the other tab.
+    win.home._set_mode(False)
     default_names = [
         win.home.list_widget.item(i).data(Qt.ItemDataRole.UserRole)
         for i in range(win.home.list_widget.count())
@@ -121,9 +123,29 @@ def _rows(win: SidecarWindow) -> list[tuple[str, str]]:
     ]
 
 
+def _mode_row(win: SidecarWindow):
+    layout = win.home.layout()
+    for i in range(layout.count()):
+        sub = layout.itemAt(i).layout()
+        if sub is not None and sub.indexOf(win.home.btn_mode_vba) >= 0:
+            return sub
+    raise AssertionError("mode row not found")
+
+
+def test_vba_mode_is_the_default_and_sits_first(app):
+    """The home screen opens on VBA automation, and its button leads the row."""
+    win = SidecarWindow(FakeBridge())
+    assert win.home._vba_mode is True
+    assert "VBA" in win.home.btn_mode_vba.text()
+    row = _mode_row(win)
+    assert row.indexOf(win.home.btn_mode_vba) < row.indexOf(win.home.btn_mode_formula)
+    win.close()
+
+
 def test_search_finds_vba_macros_from_formula_mode(app):
     """Searching "拆分" in formula mode must surface the split macro."""
     win = SidecarWindow(FakeBridge())
+    win.home._set_mode(False)
     assert win.home._vba_mode is False
 
     win.home.search.setText("拆分")
@@ -146,7 +168,6 @@ def test_search_finds_vba_macros_from_formula_mode(app):
 def test_search_finds_formulas_from_vba_mode(app):
     """Searching "VLOOKUP" in VBA mode must surface the formula wizard."""
     win = SidecarWindow(FakeBridge())
-    win.home._set_mode(True)
     assert win.home._vba_mode is True
     assert {kind for _, kind in _rows(win)} == {"vba"}
 
