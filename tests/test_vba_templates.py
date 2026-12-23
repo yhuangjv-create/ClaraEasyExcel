@@ -16,6 +16,7 @@ EXPECTED_ORDER = [
     "DEDUPEROWS",
     "MERGEDOWN",
     "UNMERGEANDFILL",
+    "AMOUNTWORDS",
     "FILLBLANKS",
     "CLEANTEXT",
     "SPLITCELLTEXT",
@@ -506,6 +507,55 @@ def test_serial_numbers_translates_styles_in_the_helpers():
     assert 'If Left$(text, 2) = "一十" Then text = Mid$(text, 2)' in code
     assert "Chr$(65 + ((rest - 1) Mod 26))" in code
     assert "counter = 9" in code
+
+
+def test_amount_words_writes_below_or_replaces_the_cell():
+    template = get_template("AmountWords")
+    below = template.build(sheet="发票", range="d2:d9", output="below")
+    replace = template.build(sheet="发票", range="D2:D9", output="replace")
+    assert "Public Sub Clara_AmountWords()" in below
+    assert 'sourceName = "发票"' in below
+    assert 'address = "D2:D9"' in below
+    assert 'mode = "below"' in below
+    assert 'mode = "replace"' in replace
+    # Values are read up front: writing below the cell would otherwise feed the
+    # generated text back into the loop.
+    assert "data = target.Value" in below
+    assert "data(rowIndex, colIndex)" in below
+    assert "Set block = ws.Cells(cell.Row + 1, cell.Column)" in below
+    assert "block.NumberFormat = \"@\"" in below
+
+
+def test_amount_words_builds_financial_numerals():
+    code = get_template("AmountWords").build(range="D2:D2")
+    assert "Private Function ClaraAmountWords(" in code
+    assert "Private Function ClaraGroupWords(" in code
+    assert "Private Function ClaraYuanWords(" in code
+    assert 'Array("零", "壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖")' in code
+    assert 'Array("", "拾", "佰", "仟")' in code
+    # Whole yuan, missing fen, missing jiao and plain jiao+fen each get their
+    # own wording, exactly like bookkeeping expects.
+    assert 'text = text & "整"' in code
+    assert 'text = text & ClaraDigitWords(jiao) & "角整"' in code
+    assert 'text = text & "零" & ClaraDigitWords(fen) & "分"' in code
+    assert "ClaraAmountWords = \"负\" & text" in code
+    assert 'ClaraAmountWords = "零元整"' in code
+    assert 'text = ClaraGroupWords(CLng(yi)) & "亿"' in code
+    assert 'text = text & ClaraGroupWords(wan) & "万"' in code
+
+
+def test_amount_words_argument_choices():
+    template = get_template("AmountWords")
+    output_arg = template.args()[2]
+    assert output_arg.key == "output"
+    assert output_arg.radios is True
+    assert [choice[0] for choice in output_arg.choices] == ["below", "replace"]
+    assert output_arg.default == "below"
+    assert template.validate({"range": "D2:D20", "output": "below"}) == []
+    assert template.validate({"range": "D:D", "output": "replace"}) == []
+    assert template.validate({"range": ""})
+    assert template.validate({"range": "D2:", "output": "below"})
+    assert template.validate({"range": "D2:D9", "output": "sideways"})
 
 
 def test_fill_blanks_copies_formulas_and_only_touches_empty_cells():

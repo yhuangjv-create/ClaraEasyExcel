@@ -617,6 +617,15 @@ EXAMPLES: dict[str, Example] = _spec(
         " swallows the blanks below it, with a chosen alignment.",
     ),
     (
+        "AMOUNTWORDS",
+        "会计",
+        "财务钱数大写：报销金额下面补一行大写",
+        "Amounts in financial words under every reimbursement",
+        "报销单的金额要配一行财务大写，手工写费时又容易错角分；宏按财务规则写成「贰佰叁拾伍元陆角柒分」，写在下方或直接替换。",
+        "Every reimbursement needs its amount spelled out; the macro writes 贰佰叁拾伍元陆角柒分"
+        " below the number or replaces it, following the bookkeeping rules.",
+    ),
+    (
         "SERIALNUMBERS",
         "学校",
         "加序号：合并单元格前也能一行不差地编号",

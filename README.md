@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.26.0-blue)
+![Version](https://img.shields.io/badge/version-1.26.1-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.26.0 — twenty-nine macros)
+### VBA automation (v1.26.1 — thirty macros)
 
 The home screen puts **VBA automation** first and **Formulas** second, and opens on VBA automation. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -126,6 +126,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Unmerge and fill down | Worksheet, range | Each former merged area is filled with its top-left value |
 | Merge blank or identical cells downwards | Worksheet, range, content (identical/blank/both), alignment | Merges identical neighbours, lets a filled cell swallow the blanks right below it, or both (content is picked with radio dots); text sits in one of nine positions |
 | Number rows before plain or merged cells | Worksheet, data range (numbers go one column left), style (digits/Chinese/upper/lower), start number | Writes numbers into the column left of the picked data column; a merged cell on the right makes its number just as tall, so one block keeps one number |
+| Amount in financial words | Worksheet, amount range, where the words go (cell below / same cell) | 235.67 → 贰佰叁拾伍元陆角柒分; whole yuan gets 整, a missing jiao gets 零, negatives get 负; write below or replace the cell |
 | Fill blank cells | Worksheet, range, method, constant | Fill down, fill up, or one constant; whole-column picks are clipped to the used range |
 | Clean text | Worksheet, range, space/break/invisible toggles | Text cells only; handles full-width and non-breaking spaces |
 | Split one column into several | Worksheet, column, header rows, split style (delimiter/fixed width/key=value), delimiter, widths, output, result sheet | Splits one column into new columns on the right, one row per part on a new sheet, or one column per key; leading-zero codes stay text |
@@ -149,13 +150,13 @@ Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → 
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts the macro, runs it, and removes the temporary module again inside the same file; **Undo run** closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An .xlsx workbook is no longer a dead end**: Run now inserts the module into the open file, runs it, removes the module and saves the results back into that same .xlsx, so no extra .xlsm copy appears. Only **Insert module** still needs a real .xlsm to keep the macro around.
 
-### Bundled examples (v1.26.0 — all 43 formulas + 29 macros)
+### Bundled examples (v1.26.1 — all 43 formulas + 30 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
 - Each case is a complete, calculable scenario (school / accounting / business / production), not a fragment: yellow input cells, **output cells called out in bold navy on a light-blue fill with a thick blue border** (an orange accent bar sits under the output-column header), grey reference data and purple explanation, so editing an input recalculates the answer.
 - All 43 formula cards now ship a case: sums and counts, conditional totals (SUMIF/COUNTIF/SUMIFS/COUNTIFS/AVERAGEIF/SUBTOTAL), lookups (VLOOKUP/XLOOKUP/MULTILOOKUP/INDEX+MATCH/COUNTUNIQUE), text clean-up (LEFT/MID/RIGHT/CONCAT/TEXT/TRIM/LEN/UPPER/LOWER/PROPER/CLEAN/VALUE), dates (DATE/TODAY/NOW/YEAR/MONTH/DAY/FIND) and rounding or logic (ROUND/ROUNDUP/ROUNDDOWN/IF/IFS/AND/OR/NOT).
-- All 29 macros now ship a case with the same three sheets: **案例数据** (the raw table before the run, yellow cells editable), **结果预览** (a static snapshot of the result to compare against) and **怎么用** (each parameter, what to type, and why it is set that way); the cross-sheet search case adds a second data sheet (选课记录). Scenarios cover a school (merging monthly test sheets, renaming class tabs, de-duplicating course sign-ups, tidying a sheet list, looking one student ID up across sheets), accounting (bank reconciliation, exporting statements to PDF, merging a folder of monthly reports, payslips, a clickable index, fixing text-numbers), business (splitting by region, replacing part numbers inside one range, cleaning customer names, splitting workbooks per salesperson, tiered commission, subtotal by group) and production (dropping blank log rows, unmerging shop-floor cells, a four-warehouse freight matrix, Monte Carlo cost P90). **When the output lands in a new sheet, its tab is highlighted blue**, while the three tabs read orange (input) / blue (output) / purple (guide) at a glance.
+- All 30 macros now ship a case with the same three sheets: **案例数据** (the raw table before the run, yellow cells editable), **结果预览** (a static snapshot of the result to compare against) and **怎么用** (each parameter, what to type, and why it is set that way); the cross-sheet search case adds a second data sheet (选课记录). Scenarios cover a school (merging monthly test sheets, renaming class tabs, de-duplicating course sign-ups, tidying a sheet list, looking one student ID up across sheets), accounting (bank reconciliation, exporting statements to PDF, merging a folder of monthly reports, payslips, a clickable index, fixing text-numbers), business (splitting by region, replacing part numbers inside one range, cleaning customer names, splitting workbooks per salesperson, tiered commission, subtotal by group) and production (dropping blank log rows, unmerging shop-floor cells, a four-warehouse freight matrix, Monte Carlo cost P90). **When the output lands in a new sheet, its tab is highlighted blue**, while the three tabs read orange (input) / blue (output) / purple (guide) at a glance.
 - The palette uses blue / orange / yellow / purple / grey only — **no green anywhere**. The workbooks are generated by `tools/build_examples.py` and ship in `mkr/examples/files`.
 - Examples are teaching material only; nothing is ever written into your workbook automatically.
 
@@ -317,7 +318,19 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.26.0 (2026-12-23)
+### Latest — v1.26.1 (2026-12-23)
+
+- **New macro template 「财务：钱数大写」** (`AmountWords`, the 30th macro): pick the amount cells and they are spelled out the way bookkeeping writes them.
+  - `235.67 → 贰佰叁拾伍元陆角柒分`, `1280 → 壹仟贰佰捌拾元整`, `0.67 → 陆角柒分`, `1010.05 → 壹仟零壹拾元零伍分`, `-58.9 → 负伍拾捌元玖角整`.
+  - **Where the words go** is a pair of radio dots: **in the cell below** (the number stays) or **inside the same cell** (it becomes text).
+  - Amounts are read into memory before anything is written, so a wording written below is never mistaken for the next amount; non-numeric cells and the non-anchor cells of a merged block are skipped.
+  - Three levels (亿/万/个) with 零 padding for gaps; supported up to a hundred billion, beyond that plain digits are returned.
+- **New sample `AMOUNTWORDS`**: a reimbursement sheet with four amounts (one negative), showing each wording next to its number. 73 samples now (43 formulas + 30 macros).
+- Verified on real Excel: 10 amounts × both modes, 20 results, all correct — including 0, 0.67, 2.30, 1010.05, 100001000, 100000000.11 and a negative.
+- Note in the tips: with amounts stacked in one column, “below” would overwrite the next amount — use “replace” or pick a single amount cell there.
+- `ruff` clean, **643 tests pass** (8 new: 3 template tests plus the 5 checks of the new `AMOUNTWORDS` sample).
+
+### v1.26.0 (2026-12-23)
 
 - **New macro template 「加序号（支持在普通或者合并单元格前）」** (`SerialNumbers`, the 29th macro): pick the data column to number and the numbers go into the column on its left.
   - **Style** is a set of radio dots: Arabic digits 1, 2, 3 ... / Chinese numerals 一, 二, 三 ... / upper-case letters A, B, C ... / lower-case letters a, b, c ...

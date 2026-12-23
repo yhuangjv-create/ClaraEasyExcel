@@ -3021,6 +3021,347 @@ End Function'''
         )
 
 
+_AMOUNT_OUTPUT = ("below", "replace")
+
+
+@register("AmountWords")
+class AmountWords(VbaTemplate):
+    name = "AmountWords"
+    level = "simple"
+    popularity = 85
+    zh_title = "财务：钱数大写"
+    en_title = "Amount in financial words"
+    zh_desc = (
+        "把选中的钱数翻译成财务大写：235.67 → 贰佰叁拾伍元陆角柒分。"
+        "大写可以写在原格下方的单元格，也可以直接替换原格；缺角、缺分、整数会按财务规则补「零」和「整」。"
+    )
+    en_desc = (
+        "Turns the selected amounts into financial wording: 235.67 → 贰佰叁拾伍元陆角柒分. "
+        "The wording can go into the cell below or replace the original; missing jiao/fen and whole "
+        "amounts are filled in with 零 and 整 the way bookkeeping expects."
+    )
+    zh_tips = [
+        "先框选钱数单元格（如 D2:D20），每一块都会被翻译；非数字格子自动跳过。",
+        "「在下方单元格生成大写」保留原数字，大写写在它下面一行；原格是合并单元格时写在整块下方。",
+        "金额在列里连着排时，下方就是下一笔钱数，大写会把它盖住——这种场合请改用「直接大写」，或只选单个钱数格。",
+        "「在当前单元格直接大写」会把原格换成文字，原公式也会被结果值取代，请先备份。",
+        "支持负数（前面加「负」）与角分缺位：0.67 写成「陆角柒分」，2.30 写成「贰元叁角整」，2.00 写成「贰元整」。",
+    ]
+    en_tips = [
+        "Pick the amount cells first (for example D2:D20); every one is translated and"
+        " non-numeric cells are skipped.",
+        "With “below”, the number stays and the wording goes one row down; a merged cell puts it"
+        " under the whole block.",
+        "Amounts stacked in one column would have their wording overwrite the next amount —"
+        " use “replace”, or pick a single amount cell, in that case.",
+        "With “replace”, the cell itself becomes text, so a formula there is replaced by its value —"
+        " take a backup first.",
+        "Negatives get a 负 prefix; missing jiao/fen follow bookkeeping rules: 0.67 → 陆角柒分,"
+        " 2.30 → 贰元叁角整, 2.00 → 贰元整.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "sheet",
+                "工作表名称",
+                "Worksheet",
+                zh_hint="留空表示当前活动工作表",
+                en_hint="Leave blank to use the active worksheet",
+            ),
+            VbaArg(
+                "range",
+                "钱数区域",
+                "Amount range",
+                required=True,
+                zh_hint="先在 Excel 里框选钱数单元格，如 D2:D20",
+                en_hint="Select the amount cells in Excel, e.g. D2:D20",
+            ),
+            VbaArg(
+                "output",
+                "大写写在哪里",
+                "Where the words go",
+                kind="choice",
+                radios=True,
+                default="below",
+                choices=[
+                    ("below", "在下方单元格生成大写", "Write the words in the cell below"),
+                    ("replace", "在当前单元格直接大写", "Replace the cell with the words"),
+                ],
+                zh_hint="默认写在下方，原数字保留",
+                en_hint="Below by default; the original number stays",
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        sheet = str(values.get("sheet", "")).strip()
+        if sheet and _bad_sheet_name(sheet):
+            errors.append("工作表名称不合法 / Invalid worksheet name")
+        address = str(values.get("range", "")).strip()
+        if not address:
+            errors.append("请先框选钱数单元格，如 D2:D20 / Pick the amount cells, e.g. D2:D20")
+        elif not re.fullmatch(_RANGE_PATTERN, address):
+            errors.append("区域请写成 D2、D2:D20 或 D:D / Use D2, D2:D20 or D:D")
+        output = str(values.get("output", "below")).strip() or "below"
+        if output not in _AMOUNT_OUTPUT:
+            errors.append("输出方式只能是下方单元格或当前单元格 / Unknown output choice")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        sheet = str(kwargs.get("sheet", "")).strip()
+        address = str(kwargs.get("range", "")).strip().upper()
+        output = str(kwargs.get("output", "below")).strip() or "below"
+        if output not in _AMOUNT_OUTPUT:
+            output = "below"
+        body = rf'''Public Sub Clara_AmountWords()
+    Dim wb As Workbook
+    Dim ws As Worksheet
+    Dim target As Range
+    Dim cell As Range
+    Dim block As Range
+    Dim sourceName As String
+    Dim address As String
+    Dim message As String
+    Dim mode As String
+    Dim words As String
+    Dim amount As Double
+    Dim written As Long
+    Dim skipped As Long
+    Dim useCell As Boolean
+    Dim data As Variant
+    Dim firstRow As Long
+    Dim firstColumn As Long
+    Dim rowCount As Long
+    Dim colCount As Long
+    Dim rowIndex As Long
+    Dim colIndex As Long
+    Dim oldCalc As Long
+
+    sourceName = {vba_literal(sheet)}
+    address = {vba_literal(address)}
+    mode = {vba_literal(output)}
+
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+    oldCalc = Application.Calculation
+    Application.Calculation = xlCalculationManual
+
+    Set wb = ThisWorkbook
+    If Len(sourceName) = 0 Then
+        Set ws = wb.ActiveSheet
+        If ws Is Nothing Then
+            Err.Raise vbObjectError + 710, "Clara_AmountWords", "No active worksheet"
+        End If
+        If Not ws.Parent Is wb Then
+            Err.Raise vbObjectError + 711, "Clara_AmountWords", _
+                "The active sheet belongs to another workbook; open the workbook you want to convert"
+        End If
+    Else
+        Set ws = wb.Worksheets(sourceName)
+    End If
+    If ws.ProtectContents Then
+        Err.Raise vbObjectError + 712, "Clara_AmountWords", "Worksheet is protected: " & ws.Name
+    End If
+
+    Set target = ws.Range(address)
+    Set target = Application.Intersect(target, ws.UsedRange)
+    If target Is Nothing Then GoTo Done
+
+    ' Read every amount first: in "below" mode the words land inside the picked
+    ' area, and a half-written range would otherwise feed text back into the loop.
+    data = target.Value
+    firstRow = target.Row
+    firstColumn = target.Column
+    rowCount = target.Rows.Count
+    colCount = target.Columns.Count
+
+    For rowIndex = 1 To rowCount
+        For colIndex = 1 To colCount
+            Set cell = ws.Cells(firstRow + rowIndex - 1, firstColumn + colIndex - 1)
+            useCell = True
+            If cell.MergeCells Then
+                If StrComp(cell.Address, cell.MergeArea.Cells(1, 1).Address, vbTextCompare) <> 0 Then
+                    useCell = False
+                End If
+            End If
+            If useCell Then
+                If Not IsNumeric(data(rowIndex, colIndex)) Then useCell = False
+            End If
+            If useCell Then
+                amount = CDbl(data(rowIndex, colIndex))
+                words = ClaraAmountWords(amount)
+                If mode = "replace" Then
+                    If cell.MergeCells Then
+                        Set block = cell.MergeArea
+                    Else
+                        Set block = cell
+                    End If
+                Else
+                    If cell.MergeCells Then
+                        Set block = ws.Cells(cell.MergeArea.Row + cell.MergeArea.Rows.Count, cell.Column)
+                    Else
+                        Set block = ws.Cells(cell.Row + 1, cell.Column)
+                    End If
+                    If block.MergeCells Then Set block = block.MergeArea.Cells(1, 1)
+                End If
+                block.NumberFormat = "@"
+                block.Value = words
+                written = written + 1
+            Else
+                skipped = skipped + 1
+            End If
+        Next colIndex
+    Next rowIndex
+
+Done:
+    Application.StatusBar = "ClaraEasyExcel: wrote " & CStr(written) & " amount word(s), skipped " & _
+        CStr(skipped) & " cell(s) in " & ws.Name
+    Application.Calculation = oldCalc
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    Application.Calculation = oldCalc
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Err.Raise vbObjectError + 719, "Clara_AmountWords", message
+End Sub
+
+Private Function ClaraAmountWords(ByVal amount As Double) As String
+    Dim negative As Boolean
+    Dim cents As Double
+    Dim yuan As Double
+    Dim jiao As Long
+    Dim fen As Long
+    Dim text As String
+
+    If amount < 0 Then
+        negative = True
+        amount = -amount
+    End If
+    cents = Int(amount * 100 + 0.5)
+    If cents < 1 Then
+        ClaraAmountWords = "零元整"
+        Exit Function
+    End If
+    yuan = Int(cents / 100)
+    jiao = CLng(Int((cents - yuan * 100) / 10))
+    fen = CLng(cents - yuan * 100 - jiao * 10)
+
+    text = ClaraYuanWords(yuan) & "元"
+    If jiao = 0 And fen = 0 Then
+        text = text & "整"
+    ElseIf jiao = 0 Then
+        text = text & "零" & ClaraDigitWords(fen) & "分"
+    ElseIf fen = 0 Then
+        text = text & ClaraDigitWords(jiao) & "角整"
+    Else
+        text = text & ClaraDigitWords(jiao) & "角" & ClaraDigitWords(fen) & "分"
+    End If
+    If yuan = 0 Then text = Mid$(text, 3)
+    If negative Then
+        ClaraAmountWords = "负" & text
+    Else
+        ClaraAmountWords = text
+    End If
+End Function
+
+Private Function ClaraDigitWords(ByVal digit As Long) As String
+    Dim words As Variant
+
+    words = Array("零", "壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖")
+    If digit < 0 Or digit > 9 Then
+        ClaraDigitWords = CStr(digit)
+    Else
+        ClaraDigitWords = words(digit)
+    End If
+End Function
+
+Private Function ClaraGroupWords(ByVal group As Long) As String
+    Dim units As Variant
+    Dim text As String
+    Dim rest As Long
+    Dim place As Long
+    Dim unitIndex As Long
+    Dim digit As Long
+    Dim pendingZero As Boolean
+
+    units = Array("", "拾", "佰", "仟")
+    rest = group
+    place = 1000
+    unitIndex = 3
+    Do While place >= 1
+        digit = (rest \ place) Mod 10
+        If digit = 0 Then
+            If Len(text) > 0 Then pendingZero = True
+        Else
+            If pendingZero Then
+                text = text & "零"
+                pendingZero = False
+            End If
+            text = text & ClaraDigitWords(digit) & units(unitIndex)
+        End If
+        place = place \ 10
+        unitIndex = unitIndex - 1
+    Loop
+    ClaraGroupWords = text
+End Function
+
+Private Function ClaraYuanWords(ByVal yuan As Double) As String
+    Dim total As Double
+    Dim yi As Double
+    Dim wan As Long
+    Dim ge As Long
+    Dim text As String
+
+    total = Int(yuan)
+    If total < 1 Then
+        ClaraYuanWords = "零"
+        Exit Function
+    End If
+    If total >= 1000000000000# Then
+        ClaraYuanWords = Format$(total, "0")
+        Exit Function
+    End If
+    yi = Int(total / 100000000)
+    wan = CLng(Int((total - yi * 100000000) / 10000))
+    ge = CLng(total - yi * 100000000 - wan * 10000)
+
+    text = vbNullString
+    If yi > 0 Then
+        text = ClaraGroupWords(CLng(yi)) & "亿"
+        If wan > 0 And wan < 1000 Then
+            text = text & "零"
+        ElseIf wan = 0 And ge > 0 Then
+            text = text & "零"
+        End If
+    End If
+    If wan > 0 Then
+        text = text & ClaraGroupWords(wan) & "万"
+        If ge > 0 And ge < 1000 Then
+            text = text & "零"
+        End If
+    End If
+    If ge > 0 Then text = text & ClaraGroupWords(ge)
+    ClaraYuanWords = text
+End Function'''
+        mode_zh = {"below": "下方单元格", "replace": "当前单元格"}[output]
+        mode_en = {"below": "the cell below", "replace": "the same cell"}[output]
+        return module_code(
+            subtitle_zh=f"钱数转财务大写，写入{mode_zh}：{address or '所选区域'}",
+            subtitle_en=f"Amounts to financial words, written into {mode_en}: {address or 'the selection'}",
+            procedure="Clara_AmountWords",
+            body=body,
+        )
+
+
 @register("FillBlanks")
 class FillBlanks(VbaTemplate):
     name = "FillBlanks"
