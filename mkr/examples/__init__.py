@@ -612,9 +612,9 @@ EXAMPLES: dict[str, Example] = _spec(
         "零售",
         "自动向下合并：把重复的门店名并成一格",
         "Merge downwards: identical or blank cells become one block",
-        "排班表里同一家门店占好几行，门店名重复很多遍；把相邻的相同值（或连续空白）合并成一块，文字位置任选九向。",
-        "Store names repeat down the rota; adjacent identical cells or runs of blanks merge into one block, "
-        "with a chosen alignment.",
+        "排班表里同一家门店占好几行，门店名重复很多遍；把相邻的相同值合并成一块，或让有值的单元格向下吞并空白，文字位置任选九向。",
+        "Store names repeat down the rota; identical neighbours merge, or a filled cell"
+        " swallows the blanks below it, with a chosen alignment.",
     ),
 )
 

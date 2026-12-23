@@ -185,7 +185,11 @@ class _CheckItemDelegate(_ComboItemDelegate):
 
 
 class _ChoiceRadios(QWidget):
-    """Two-option choice as one radio per line, with a big coloured dot."""
+    """Choice rendered as one radio per line, with a big coloured dot.
+
+    Used for two-option choices and for any template that asks for `radios`,
+    so every wording stays visible instead of hiding inside a dropdown.
+    """
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -878,9 +882,11 @@ class VbaSetupScreen(QWidget):
                 for value, zh_label, en_label in arg.choices:
                     widget.add_check_item(value, zh_label if lang == "zh" else en_label)
                 widget.set_checked(previous.get(arg.key, arg.default))
-            elif arg.kind == "choice" and len(arg.choices) == 2 and arg.key != "keep":
-                # Two options are one click away on a radio row; a dropdown
-                # would hide the second one behind another click.
+            elif arg.kind == "choice" and (
+                arg.radios or (len(arg.choices) == 2 and arg.key != "keep")
+            ):
+                # Radios keep every wording visible: two options are one click
+                # away, and templates that ask for `radios` want the same for 3+.
                 widget = _ChoiceRadios()
                 for value, zh_label, en_label in arg.choices:
                     widget.add_item(value, zh_label if lang == "zh" else en_label)

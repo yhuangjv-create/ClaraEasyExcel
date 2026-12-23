@@ -419,11 +419,12 @@ def test_merge_down_merges_runs_and_skips_blanks():
     assert 'address = "A2:B20"' in code
     assert "Application.Intersect(target, ws.UsedRange)" in code
     assert "block.Merge" in code
-    # Every column is handled on its own, run by run; the mode decides whether
-    # a run of blanks or a run of equal values gets merged.
+    # Every column is walked anchor by anchor: an anchor may absorb identical
+    # values, the blanks right below it, or both, depending on the mode.
     assert "For columnIndex = 1 To colCount" in code
-    assert "mergeRun = (mergeType <> \"same\")" in code
-    assert "mergeRun = (mergeType <> \"blank\")" in code
+    assert 'If mergeType = "same" Or mergeType = "both" Then' in code
+    assert 'If mergeType = "blank" Or mergeType = "both" Then' in code
+    assert "i = runEnd + 1" in code
     assert "ClaraMergeKey" in code
     assert "If target.MergeCells Then GoTo Done" in code
     assert template.validate({"sheet": "", "range": "", "align": "center"}) == []
@@ -449,12 +450,16 @@ def test_merge_down_offers_three_merge_modes():
     assert template.validate({"merge_type": "all"})
 
 
-def test_merge_down_runs_a_blank_run_without_splitting_it():
-    """A run of blanks is one key run, not a boundary per cell."""
+def test_merge_down_blank_mode_absorbs_blanks_below_a_filled_cell():
+    """Blank mode grows a filled cell downwards over the blanks right below it,
+    rather than hunting for runs of blanks on their own."""
     code = get_template("MergeDown").build(merge_type="blank")
-    assert "ElseIf Len(currentKey) = 0 Then" not in code
-    assert "boundary = True" in code
-    assert 'If Len(previousKey) = 0 Then' in code
+    assert "Do While i <= rowCount" in code
+    assert "If Len(currentKey) = 0 Then" in code
+    assert "If Len(nextKey) > 0 Then Exit Do" in code
+    # The run always starts at the filled cell, so leading blanks stay alone.
+    assert "runEnd = i" in code
+    assert "If runEnd > i Then" in code
 
 
 def test_fill_blanks_copies_formulas_and_only_touches_empty_cells():

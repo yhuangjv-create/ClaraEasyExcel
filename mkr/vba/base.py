@@ -22,6 +22,9 @@ class VbaArg:
     en_hint: str = ""
     default: str = ""
     kind: str = "text"  # "text" | "choice" | "multi"
+    # For "choice": show every option as a radio dot with its label instead of
+    # tucking them into a dropdown (better when the wording is what matters).
+    radios: bool = False
     # (value, zh label, en label)
     choices: list[tuple[str, str, str]] = field(default_factory=list)
     required: bool = False

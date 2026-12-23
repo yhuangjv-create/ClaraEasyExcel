@@ -2458,24 +2458,25 @@ class MergeDown(VbaTemplate):
     zh_title = "自动向下合并空白或者相同单元格"
     en_title = "Merge blank or identical cells downwards"
     zh_desc = (
-        "在选定区域里逐列把上下相邻、内容相同或同为空白（可只做其中一种，也可两种都做）的单元格合并成一个，"
-        "常用于部门、班级这类重复值的纵向合并；合并后的文字位置可选 9 个方向。"
+        "在选定区域里逐列合并相邻单元格：可以把内容相同的并成一块，"
+        "也可以让有值的单元格向下合并紧跟其后的空白（例如标题占住下面的空行）；合并后的文字位置可选 9 个方向。"
     )
     en_desc = (
-        "Merges runs of adjacent cells downwards, column by column, when their content is identical, "
-        "when they are all blank, or both; the merged text can sit in one of nine positions."
+        "Merges adjacent cells downwards, column by column: identical values collapse into one block, "
+        "and a filled cell can swallow the blank cells right below it; the merged text sits in one of nine positions."
     )
     zh_tips = [
-        "合并内容可选三种：只合并相同值（空白不动）、只合并空白、两项都合并。",
+        "三种模式：只合并相同值、只让有值单元格向下吞并空白、或两者都做（默认只合并相同值）。",
+        "「合并空白」是由上往下：有文字的单元格把它下面紧挨着的空白一起并进去；区域最上面没有文字的空白不动。",
         "每列各自判断：部门列合成一大格时，旁边的姓名列保持原样。",
-        "合并后保留左上角单元格的值和格式，其余单元格的内容本来就和它相同。",
-        "留空区域表示整张已用区域；选中数据区再运行，避免把标题行也并进去。",
+        "合并后保留左上角单元格的值和格式；留空区域表示整张已用区域。",
     ]
     en_tips = [
-        "Three modes: identical values only (blanks untouched), blanks only, or both.",
+        "Three modes: identical values only, blanks swallowed downwards only, or both (identical values by default).",
+        "In blank mode a filled cell absorbs the empty cells right below it;"
+        " leading blanks with nothing above stay put.",
         "Each column is judged on its own: a merged department column leaves names untouched.",
-        "The top-left cell keeps its value and formatting; the rest held the same text anyway.",
-        "Leave the range blank for the used range; select the data block to spare the header row.",
+        "The top-left cell keeps its value and formatting; a blank range means the used range.",
     ]
 
     def args(self) -> list[VbaArg]:
@@ -2499,14 +2500,15 @@ class MergeDown(VbaTemplate):
                 "合并内容",
                 "Content to merge",
                 kind="choice",
+                radios=True,
                 default="same",
                 choices=[
                     ("same", "合并相同单元格", "Identical cells"),
                     ("blank", "合并空白单元格", "Blank cells"),
                     ("both", "以上两项都要", "Both of them"),
                 ],
-                zh_hint="相同值、空白，或两种都合并；默认只合并相同值",
-                en_hint="Identical values, blanks, or both; identical values by default",
+                zh_hint="相同值相邻合并；空白由上方有值单元格向下吞并；默认只合并相同值",
+                en_hint="Identical values merge; blanks are absorbed by the filled cell above; identical by default",
             ),
             VbaArg(
                 "align",
@@ -2569,11 +2571,9 @@ class MergeDown(VbaTemplate):
     Dim colCount As Long
     Dim columnIndex As Long
     Dim i As Long
-    Dim runStart As Long
+    Dim runEnd As Long
     Dim currentKey As String
-    Dim previousKey As String
-    Dim boundary As Boolean
-    Dim mergeRun As Boolean
+    Dim nextKey As String
     Dim mergeType As String
     Dim mergedCount As Long
     Dim oldCalc As Long
@@ -2623,41 +2623,38 @@ class MergeDown(VbaTemplate):
     colCount = target.Columns.Count
 
     For columnIndex = 1 To colCount
-        runStart = 1
-        previousKey = ClaraMergeKey(data(1, columnIndex))
-        For i = 2 To rowCount + 1
-            If i <= rowCount Then
-                currentKey = ClaraMergeKey(data(i, columnIndex))
+        i = 1
+        Do While i <= rowCount
+            currentKey = ClaraMergeKey(data(i, columnIndex))
+            If Len(currentKey) = 0 Then
+                i = i + 1
             Else
-                currentKey = vbNullString
-            End If
-            boundary = False
-            If i > rowCount Then
-                boundary = True
-            ElseIf StrComp(currentKey, previousKey, vbBinaryCompare) <> 0 Then
-                boundary = True
-            End If
-            If boundary Then
-                mergeRun = False
-                If i - runStart > 1 Then
-                    If Len(previousKey) = 0 Then
-                        mergeRun = (mergeType <> "same")
-                    Else
-                        mergeRun = (mergeType <> "blank")
-                    End If
+                runEnd = i
+                If mergeType = "same" Or mergeType = "both" Then
+                    Do While runEnd < rowCount
+                        nextKey = ClaraMergeKey(data(runEnd + 1, columnIndex))
+                        If StrComp(nextKey, currentKey, vbBinaryCompare) <> 0 Then Exit Do
+                        runEnd = runEnd + 1
+                    Loop
                 End If
-                If mergeRun Then
-                    Set block = ws.Range(ws.Cells(firstRow + runStart - 1, firstColumn + columnIndex - 1), _
-                                         ws.Cells(firstRow + i - 2, firstColumn + columnIndex - 1))
+                If mergeType = "blank" Or mergeType = "both" Then
+                    Do While runEnd < rowCount
+                        nextKey = ClaraMergeKey(data(runEnd + 1, columnIndex))
+                        If Len(nextKey) > 0 Then Exit Do
+                        runEnd = runEnd + 1
+                    Loop
+                End If
+                If runEnd > i Then
+                    Set block = ws.Range(ws.Cells(firstRow + i - 1, firstColumn + columnIndex - 1), _
+                                         ws.Cells(firstRow + runEnd - 1, firstColumn + columnIndex - 1))
                     block.Merge
                     block.HorizontalAlignment = {h_align}
                     block.VerticalAlignment = {v_align}
                     mergedCount = mergedCount + 1
                 End If
-                runStart = i
-                previousKey = currentKey
+                i = runEnd + 1
             End If
-        Next i
+        Loop
     Next columnIndex
 
 Done:

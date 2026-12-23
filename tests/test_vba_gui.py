@@ -491,6 +491,29 @@ def test_two_option_choice_is_a_radio_row(app):
     win.close()
 
 
+def test_merge_type_is_three_radios_not_a_dropdown(app):
+    import mkr.vba_gui as vba_gui
+
+    win = _new_window(app)
+    win._open_vba("MergeDown")
+    app.processEvents()
+    setup = win.vba_setup
+    widget = setup._fields["merge_type"]
+
+    # Every wording sits next to its own dot; nothing hides in a dropdown.
+    assert not isinstance(widget, vba_gui.QComboBox)
+    assert isinstance(widget, vba_gui._ChoiceRadios)
+    assert [button.text() for _value, button in widget._buttons] == [
+        "合并相同单元格",
+        "合并空白单元格",
+        "以上两项都要",
+    ]
+    assert widget.value() == "same"
+    widget.set_value("both")
+    assert setup.values()["merge_type"] == "both"
+    win.close()
+
+
 def test_tier_range_box_takes_the_dragged_tier_table(app, monkeypatch):
     import mkr.vba_gui as vba_gui
 
