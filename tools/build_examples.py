@@ -97,6 +97,8 @@ class TableSpec:
     fmts: dict[int, str] = field(default_factory=dict)
     input_cols: set[int] = field(default_factory=set)
     result_cols: set[int] = field(default_factory=set)
+    # column index → merge runs of identical values vertically (like Excel merges)
+    merge_cols: set[int] = field(default_factory=set)
 
 
 @dataclass
@@ -254,7 +256,32 @@ def _build_table(
         _fit_row(ws, row, spans, font_size=BODY_FONT.sz or 10, minimum=MIN_ROW)
 
     last_row = header_row + len(table.rows)
+    for col in sorted(table.merge_cols):
+        _merge_runs(ws, col + 1, header_row + 1, last_row)
     return last_row + 2
+
+
+def _merge_runs(ws, column: int, first_row: int, last_row: int) -> None:
+    """Merge consecutive identical values in one column, top-aligned like Excel does."""
+    run_start = first_row
+    for row in range(first_row, last_row + 2):
+        current = ws.cell(row=run_start, column=column).value
+        nxt = ws.cell(row=row, column=column).value if row <= last_row else None
+        if row <= last_row and nxt == current and current not in (None, ""):
+            continue
+        if row - run_start > 1:
+            for merged_row in range(run_start, row):
+                cell = ws.cell(row=merged_row, column=column)
+                cell.alignment = Alignment(
+                    horizontal="center", vertical="center", wrap_text=True
+                )
+            ws.merge_cells(
+                start_row=run_start,
+                start_column=column,
+                end_row=row - 1,
+                end_column=column,
+            )
+        run_start = row
 
 
 def build(spec: ExampleSpec) -> Path:
@@ -3281,7 +3308,7 @@ _add_vba(
         ),
         tables=[
             TableSpec(
-                caption="学生名单（学院列已上下合并，这里按重复值显示；A 列留空给序号）",
+                caption="学生名单（学院列已上下合并；A 列留空给序号）",
                 headers=["序号", "学院", "姓名"],
                 rows=[
                     [None, "计算机学院", "张三"],
@@ -3292,6 +3319,7 @@ _add_vba(
                     [None, "体育学院", "孙八"],
                 ],
                 input_cols={0, 1, 2},
+                merge_cols={1},
             )
         ],
         result_intro=(
@@ -3300,28 +3328,29 @@ _add_vba(
         ),
         result_tables=[
             TableSpec(
-                caption="编号后的名单（空白表示这一格已并入上面的合并块）",
+                caption="编号后的名单（序号块与学院块一起合并）",
                 headers=["序号", "学院", "姓名"],
                 rows=[
                     ["一", "计算机学院", "张三"],
-                    [None, None, "李四"],
-                    [None, None, "王五"],
+                    ["一", "计算机学院", "李四"],
+                    ["一", "计算机学院", "王五"],
                     ["二", "外国语学院", "赵六"],
-                    [None, None, "钱七"],
+                    ["二", "外国语学院", "钱七"],
                     ["三", "体育学院", "孙八"],
                 ],
+                merge_cols={0, 1},
             )
         ],
         params=[
             ("工作表名称", "学生名单", "留空表示当前活动工作表。"),
-            ("数据区域（序号写在左边一列）", "B2:B7", "只框选右边的学院列，序号写进它左边的 A 列。"),
+            ("序号列区域", "A8:A13", "框选要放序号的那一列（数据左边空着的一列），序号就写在这一列。"),
             ("序号样式", "中文数字 一、二、三…", "也可以选阿拉伯数字、英文大写字母、英文小写字母。"),
             ("起始序号", "1", "想从 2 开始就填 2，后面的号自动顺延。"),
         ],
         why=[
-            "宏从选区第一行往下走：右边单元格合并了几行，左边序号就合并成几行，一块数据配一个号。",
+            "宏从选区第一行往下走：右边单元格合并了几行，这一列的序号就合并成几行，一块数据配一个号。",
             "每走完一块序号加一，所以合并块占多行也不会跳号或重号。",
-            "序号写在选区左边一列，因此框选要从 B 列或更右开始，把 A 列留空给序号。",
+            "序号就写在选中的这一列，所以框选要放序号的空列（如 A8:A13）；右边是空的或这一列本来就有文字时，宏会拦下来提示选错列。",
             "字母序号按 26 进制顺延（Z 之后是 AA、AB）；中文数字覆盖 1~9999。",
         ],
         widths=[8, 14, 10],

@@ -639,9 +639,9 @@ EXAMPLES: dict[str, Example] = _spec(
         "学校",
         "加序号：合并单元格前也能一行不差地编号",
         "Number rows: merged cells keep their own block number",
-        "学院列已经上下合并，左边编号就容易错位；宏按右侧合并块逐块编号，可选阿拉伯数字、中文数字或英文字母。",
-        "The college column is already merged, so numbering drifts; the macro numbers block by"
-        " block in digits, Chinese numerals or letters.",
+        "学院列已经上下合并，左边编号就容易错位；框选要写序号的那一列，宏按右侧合并块逐块编号，可选阿拉伯数字、中文数字或英文字母。",
+        "The college column is already merged, so numbering drifts; pick the number column and"
+        " the macro numbers block by block in digits, Chinese numerals or letters.",
     ),
 )
 

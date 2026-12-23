@@ -465,28 +465,34 @@ def test_merge_down_blank_mode_absorbs_blanks_below_a_filled_cell():
     assert "If runEnd > i Then" in code
 
 
-def test_serial_numbers_writes_left_of_the_picked_column():
+def test_serial_numbers_writes_into_the_picked_column():
     template = get_template("SerialNumbers")
-    code = template.build(sheet="排班", range="b2:b9", number_style="arabic", start_number="2")
+    code = template.build(sheet="排班", range="a8:a13", number_style="arabic", start_number="2")
     assert "Public Sub Clara_SerialNumbers()" in code
     assert 'sourceName = "排班"' in code
-    assert 'address = "B2:B9"' in code
+    assert 'address = "A8:A13"' in code
     assert 'style = "arabic"' in code
     assert "counter = 2" in code
-    # The numbers land one column to the left of the selected data column.
-    assert "numberColumn = target.Column - 1" in code
+    # The numbers land in the picked column; column A must work, not error out.
+    assert "numberColumn = target.Column" in code
+    assert "dataColumn = numberColumn + 1" in code
     assert "ws.Cells(currentRow, numberColumn)" in code
-    # A merged cell on the right dictates how tall the number block is.
-    assert "anchorCell.MergeArea.Rows.Count" in code
+    assert "numberColumn = target.Column - 1" not in code
+    # A merged cell in the column on the right dictates how tall the number block is.
+    assert "Set anchorCell = ws.Cells(currentRow, dataColumn)" in code
+    assert "anchorCell.MergeArea.Row + anchorCell.MergeArea.Rows.Count - 1" in code
     assert "If block.MergeCells Then block.UnMerge" in code
     assert "block.Merge" in code
-    assert template.validate({"range": "B2:B60", "start_number": "2"}) == []
-    assert template.validate({"range": "B:B", "number_style": "lower"}) == []
+    # A wrong pick is refused instead of overwriting real data.
+    assert "If Not hasRight Then" in code
+    assert "If wrongColumn Then" in code
+    assert template.validate({"range": "A8:A13", "start_number": "2"}) == []
+    assert template.validate({"range": "A:A", "number_style": "lower"}) == []
     assert template.validate({"range": ""})
     assert template.validate({"range": "A2:B9"})
     assert template.validate({"range": "2:9"})
-    assert template.validate({"range": "B2:B9", "start_number": "0"})
-    assert template.validate({"range": "B2:B9", "number_style": "roman"})
+    assert template.validate({"range": "A2:A9", "start_number": "0"})
+    assert template.validate({"range": "A2:A9", "number_style": "roman"})
 
 
 def test_serial_numbers_offers_four_styles_as_radio_dots():

@@ -2718,28 +2718,31 @@ class SerialNumbers(VbaTemplate):
     zh_title = "加序号（支持在普通或者合并单元格前）"
     en_title = "Number rows before plain or merged cells"
     zh_desc = (
-        "在所选数据列的左边一列写序号：可以用阿拉伯数字、中文数字或英文大小写字母，"
-        "起始序号自己定；右边那一列如果是合并单元格，左边的序号也合并成同样高的一块。"
+        "把序号写进所选的那一列（一般是数据左边空着的一列）：可以用阿拉伯数字、中文数字或英文大小写字母，"
+        "起始序号自己定；右边那一列如果合并了几行，左边的序号也合并成同样高的一块。"
     )
     en_desc = (
-        "Writes serial numbers into the column left of the selected data column, as Arabic digits, "
-        "Chinese numerals or letters, starting from any number; a merged cell on the right makes "
-        "the number next to it just as tall."
+        "Writes the serial numbers into the picked column (normally the empty column left of the "
+        "data), as Arabic digits, Chinese numerals or letters, starting from any number; a merged "
+        "cell on the right makes its number just as tall."
     )
     zh_tips = [
-        "先框选要编号的数据列（例如 B2:B60），序号写在它左边一列，所以请从 B 列或更右开始框选。",
+        "框选要放序号的那一列（例如 A2:A60），序号就写进这一列，合并情况照它右边一列。",
         "右边合并了几行，左边的序号就合并成几行：一块数据配一个号，不会错位。",
         "起始序号可以不是 1：填 2 就从 2 开始，中文数字和字母按同样的规则往下顺延。",
         "中文数字支持 1~9999，超出这个范围会退回阿拉伯数字。",
+        "选错了列会自动拦下：右边一列是空的、或这一列本来就有长文字（如部门名），宏会提示改选。",
     ]
     en_tips = [
-        "Pick the data column first (for example B2:B60); the numbers go one column to its left,"
-        " so start from column B or further right.",
+        "Pick the column that should hold the numbers (for example A2:A60); the numbers go there"
+        " and the merges are read from the column on its right.",
         "A merged cell on the right spans several rows, so its number is merged just as tall:"
         " one block keeps one number.",
         "The start number can be anything: fill 2 and the run begins at 2; numerals and letters"
         " continue by the same rule.",
         "Chinese numerals cover 1 to 9999; beyond that the plain digits are used.",
+        "A wrong pick is caught: when the right-hand column is empty or the picked one already"
+        " holds long text, the macro asks you to pick again instead of overwriting data.",
     ]
 
     def args(self) -> list[VbaArg]:
@@ -2753,11 +2756,11 @@ class SerialNumbers(VbaTemplate):
             ),
             VbaArg(
                 "range",
-                "数据区域（序号写在左边一列）",
-                "Data range (numbers go one column left)",
+                "序号列区域（序号写在这一列）",
+                "Number column (the numbers go here)",
                 required=True,
-                zh_hint="先在 Excel 里框选一列，如 B2:B60、C:C",
-                en_hint="Select a single column in Excel, e.g. B2:B60 or C:C",
+                zh_hint="先在 Excel 里框选要放序号的空白列，如 A2:A60",
+                en_hint="Select the empty column that should hold the numbers, e.g. A2:A60",
             ),
             VbaArg(
                 "number_style",
@@ -2793,20 +2796,19 @@ class SerialNumbers(VbaTemplate):
             errors.append("工作表名称不合法 / Invalid worksheet name")
         address = str(values.get("range", "")).strip().upper()
         if not address:
-            errors.append("请先框选要编号的数据列，如 B2:B60 / Pick the data column to number, e.g. B2:B60")
+            errors.append("请先框选要放序号的那一列，如 A2:A60 / Pick the column that holds the numbers")
         elif not re.fullmatch(_RANGE_PATTERN, address):
-            errors.append("区域请写成 B2、B2:B60 或 B:B / Use B2, B2:B60 or B:B")
+            errors.append("区域请写成 A2、A2:A60 或 A:A / Use A2, A2:A60 or A:A")
         else:
             letters = [
                 re.fullmatch(r"\$?([A-Z]+)(?:\$?\d+)?", part)
                 for part in address.split(":")
             ]
             if any(item is None for item in letters):
-                errors.append("区域要带列，请写成 B2:B60 或 B:B / The range needs a column: B2:B60 or B:B")
+                errors.append("区域要带列，请写成 A2:A60 或 A:A / The range needs a column: A2:A60 or A:A")
             elif len({item.group(1) for item in letters if item is not None}) > 1:
                 errors.append(
-                    "请只框选一列，序号写在它左边一列 / "
-                    "Pick a single column; the numbers go into the column on its left"
+                    "请只框选一列，序号就写在这一列 / Pick a single column; the numbers go there"
                 )
         style = str(values.get("number_style", "arabic")).strip() or "arabic"
         if style not in _SERIAL_STYLES:
@@ -2830,18 +2832,23 @@ class SerialNumbers(VbaTemplate):
     Dim target As Range
     Dim block As Range
     Dim anchorCell As Range
+    Dim scan As Range
     Dim sourceName As String
     Dim address As String
     Dim message As String
     Dim style As String
     Dim numberColumn As Long
+    Dim dataColumn As Long
     Dim firstRow As Long
     Dim lastRow As Long
     Dim currentRow As Long
+    Dim mergeEnd As Long
     Dim span As Long
     Dim counter As Long
     Dim written As Long
     Dim mergedCount As Long
+    Dim hasRight As Boolean
+    Dim wrongColumn As Boolean
     Dim oldCalc As Long
 
     sourceName = {vba_literal(sheet)}
@@ -2876,51 +2883,66 @@ class SerialNumbers(VbaTemplate):
     Set target = ws.Range(address)
     Set target = Application.Intersect(target, ws.UsedRange)
     If target Is Nothing Then GoTo Done
-    numberColumn = target.Column - 1
-    If numberColumn < 1 Then
-        Err.Raise vbObjectError + 703, "Clara_SerialNumbers", _
-            "The numbers go into the column left of the selection; start from column B"
-    End If
+    numberColumn = target.Column
+    dataColumn = numberColumn + 1
     firstRow = target.Row
     lastRow = target.Row + target.Rows.Count - 1
-    currentRow = firstRow
 
+    ' The picked column is the number column, so it must sit left of real data.
+    ' Without data on its right the pick is almost certainly a whole other column.
+    hasRight = False
+    wrongColumn = False
+    For Each scan In target.Cells
+        If scan.Column < ws.Columns.Count Then
+            If Not IsEmpty(ws.Cells(scan.Row, scan.Column + 1).Value) Then hasRight = True
+        End If
+        If Not IsEmpty(scan.Value) Then
+            If Not IsNumeric(scan.Value) Then
+                If Len(CStr(scan.Value)) > 4 Then wrongColumn = True
+            End If
+        End If
+    Next scan
+    If Not hasRight Then
+        Err.Raise vbObjectError + 703, "Clara_SerialNumbers", _
+            "选错列了：右边一列是空的。序号写在你选中的这一列，请改选数据左边那一列 / " & _
+            "The column right of the pick is empty: pick the column just left of your data"
+    End If
+    If wrongColumn Then
+        Err.Raise vbObjectError + 704, "Clara_SerialNumbers", _
+            "选错列了：这一列本来就有文字，序号会把它覆盖，请改选左边空白列 / " & _
+            "The picked column already holds text: pick the empty column to its left"
+    End If
+
+    currentRow = firstRow
     Do While currentRow <= lastRow
-        Set anchorCell = ws.Cells(currentRow, target.Column)
         span = 1
-        If anchorCell.MergeCells Then
-            If anchorCell.MergeArea.Cells(1, 1).Row = currentRow Then
-                span = anchorCell.MergeArea.Rows.Count
-                If currentRow + span - 1 > lastRow Then
-                    span = lastRow - currentRow + 1
-                End If
-            Else
-                span = 0
+        If dataColumn <= ws.Columns.Count Then
+            Set anchorCell = ws.Cells(currentRow, dataColumn)
+            If anchorCell.MergeCells Then
+                mergeEnd = anchorCell.MergeArea.Row + anchorCell.MergeArea.Rows.Count - 1
+                If mergeEnd > lastRow Then mergeEnd = lastRow
+                span = mergeEnd - currentRow + 1
             End If
         End If
-        If span > 0 Then
-            Set block = ws.Range(ws.Cells(currentRow, numberColumn), _
-                                 ws.Cells(currentRow + span - 1, numberColumn))
-            If block.MergeCells Then block.UnMerge
-            If style = "arabic" Then
-                block.NumberFormat = "General"
-                block.Value = counter
-            Else
-                block.NumberFormat = "@"
-                block.Value = ClaraSerialText(counter, style)
-            End If
-            If span > 1 Then
-                block.Merge
-                block.HorizontalAlignment = xlCenter
-                block.VerticalAlignment = xlCenter
-                mergedCount = mergedCount + 1
-            End If
-            counter = counter + 1
-            written = written + 1
-            currentRow = currentRow + span
+        Set block = ws.Range(ws.Cells(currentRow, numberColumn), _
+                             ws.Cells(currentRow + span - 1, numberColumn))
+        If block.MergeCells Then block.UnMerge
+        If style = "arabic" Then
+            block.NumberFormat = "General"
+            block.Value = counter
         Else
-            currentRow = currentRow + 1
+            block.NumberFormat = "@"
+            block.Value = ClaraSerialText(counter, style)
         End If
+        If span > 1 Then
+            block.Merge
+            block.HorizontalAlignment = xlCenter
+            block.VerticalAlignment = xlCenter
+            mergedCount = mergedCount + 1
+        End If
+        counter = counter + 1
+        written = written + 1
+        currentRow = currentRow + span
     Loop
 
 Done:
@@ -3011,10 +3033,11 @@ Private Function ClaraChineseNumber(ByVal number As Long) As String
     ClaraChineseNumber = text
 End Function'''
         return module_code(
-            subtitle_zh=f"在 {address or '所选数据列'} 左侧写序号（{_SERIAL_STYLE_ZH[style]}，从 {start_number} 起）",
+            subtitle_zh=(
+                f"在 {address or '所选列'} 写序号（{_SERIAL_STYLE_ZH[style]}，从 {start_number} 起）"
+            ),
             subtitle_en=(
-                f"Number the rows left of {address or 'the selected column'} "
-                f"from {start_number} in style {style}"
+                f"Number {address or 'the picked column'} from {start_number} in style {style}"
             ),
             procedure="Clara_SerialNumbers",
             body=body,

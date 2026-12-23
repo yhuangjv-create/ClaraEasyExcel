@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.26.2-blue)
+![Version](https://img.shields.io/badge/version-1.26.3-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.26.2 — thirty-one macros)
+### VBA automation (v1.26.3 — thirty-one macros)
 
 The home screen puts **VBA automation** first and **Formulas** second, and opens on VBA automation. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -125,7 +125,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Analyse: rows that partly match, de-duplicated by rule | Source sheet, key columns, keep first/last, header rows, result name | Writes to a new sheet; blank key columns compare whole rows |
 | Unmerge and fill down | Worksheet, range | Each former merged area is filled with its top-left value |
 | Merge blank or identical cells downwards | Worksheet, range, content (identical/blank/both), alignment | Merges identical neighbours, lets a filled cell swallow the blanks right below it, or both (content is picked with radio dots); text sits in one of nine positions |
-| Number rows before plain or merged cells | Worksheet, data range (numbers go one column left), style (digits/Chinese/upper/lower), start number | Writes numbers into the column left of the picked data column; a merged cell on the right makes its number just as tall, so one block keeps one number |
+| Number rows before plain or merged cells | Worksheet, number column (the numbers go here), style (digits/Chinese/upper/lower), start number | Numbers are written into the column you pick (e.g. A8:A13); a merged cell in the column on its right makes the number just as tall, so one block keeps one number; an empty column on the right or existing text stops the run with a hint |
 | Amount in financial words | Worksheet, amount range, where the words go (cell below / same cell) | 235.67 → 贰佰叁拾伍元陆角柒分; whole yuan gets 整, a missing jiao gets 零, negatives get 负; write below or replace the cell |
 | Scramble data into look-alike values | Worksheet, range, scope (selection/sheet/file), scrambling (all random / identical stay identical) | Real data becomes plausible fakes: 9887 → 8652, 张三 → 李强, 计算机学院 → 计算数据学院; formulas and merged blocks are skipped |
 | Fill blank cells | Worksheet, range, method, constant | Fill down, fill up, or one constant; whole-column picks are clipped to the used range |
@@ -151,7 +151,7 @@ Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → 
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts the macro, runs it, and removes the temporary module again inside the same file; **Undo run** closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An .xlsx workbook is no longer a dead end**: Run now inserts the module into the open file, runs it, removes the module and saves the results back into that same .xlsx, so no extra .xlsm copy appears. Only **Insert module** still needs a real .xlsm to keep the macro around.
 
-### Bundled examples (v1.26.2 — all 43 formulas + 31 macros)
+### Bundled examples (v1.26.3 — all 43 formulas + 31 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
@@ -319,7 +319,17 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.26.2 (2026-12-23)
+### Latest — v1.26.3 (2026-12-23)
+
+- **Fixed the runtime error `-2147220705 (8004020f)` in 「加序号」 when the range sits in column A**: the old logic treated the pick as the data column and wrote one column to its left, so an A-column pick meant column 0 and the macro aborted.
+- **The picked column is now the number column**: select `A8:A13` and the numbers go straight into A; the column on its right (the merged college column) decides the block height, so every block gets one number and the number block is merged just as tall.
+- A wrong pick is stopped before anything is written: an entirely empty column on the right (a pick outside the data) or text already sitting in the picked column is reported, asking for the column just left of the data.
+- Labels follow: 「数据区域（序号写在左边一列）」 → 「序号列区域（序号写在这一列）」, with `A2:A60` as the hint.
+- **Sample rebuilt**: in `SERIALNUMBERS.xlsx` the college column is now really merged (B8:B10, B11:B12, B13), so a run yields A8:A10 = 一, A11:A12 = 二, A13 = 三.
+- Verified on real Excel: `A8:A13` with Chinese numerals produces three merged number blocks matching the college blocks exactly, and no runtime error pops up.
+- `ruff` clean, **651 tests passing**.
+
+### v1.26.2 (2026-12-23)
 
 - **New macro template 「数据随机模糊」** (`FuzzData`, the 31st macro): real data becomes plausible fakes that look nothing like the source.
   - Numbers are scrambled digit by digit, same length and same decimals: `9887 → 7632`, `52301 → 40128`, `1450.5 → 9200.8`.
