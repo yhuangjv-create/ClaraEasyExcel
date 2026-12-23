@@ -247,7 +247,7 @@ class SplitByColumn(VbaTemplate):
     name = "SplitByColumn"
     level = "simple"
     popularity = 20
-    zh_title = "按一列拆分成多个工作表"
+    zh_title = "拆分Sheet工作表(按列内容)——变成：多Sheet工作表"
     en_title = "Split one sheet into worksheets by a column"
     zh_desc = (
         "读取指定工作表的数据，按某一列的不同取值分到多个新工作表。"
