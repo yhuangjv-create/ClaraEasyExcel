@@ -1,5 +1,7 @@
 """VBA template registry, argument validation, and static checks."""
 
+import pytest
+
 from mkr.vba import all_template_names, check_code, get_template
 
 EXPECTED_ORDER = [
@@ -11,6 +13,7 @@ EXPECTED_ORDER = [
     "REPLACEINRANGE",
     "EXPORTPDF",
     "DEDUPEROWS",
+    "MERGEDOWN",
     "UNMERGEANDFILL",
     "FILLBLANKS",
     "CLEANTEXT",
@@ -386,6 +389,46 @@ def test_unmerge_fill_intersects_used_range_and_fills_areas():
     assert template.validate({"sheet": "", "range": "J:J"}) == []
     assert template.validate({"sheet": "", "range": "A1:"})
     assert template.validate({"sheet": "", "range": "not-a-range"})
+
+
+@pytest.mark.parametrize(
+    "align,horizontal,vertical",
+    [
+        ("left_top", "xlLeft", "xlTop"),
+        ("center_top", "xlCenter", "xlTop"),
+        ("right_top", "xlRight", "xlTop"),
+        ("left_center", "xlLeft", "xlCenter"),
+        ("center", "xlCenter", "xlCenter"),
+        ("right_center", "xlRight", "xlCenter"),
+        ("left_bottom", "xlLeft", "xlBottom"),
+        ("center_bottom", "xlCenter", "xlBottom"),
+        ("right_bottom", "xlRight", "xlBottom"),
+    ],
+)
+def test_merge_down_supports_nine_alignments(align, horizontal, vertical):
+    code = get_template("MergeDown").build(sheet="部门", range="A2:B20", align=align)
+    assert f"block.HorizontalAlignment = {horizontal}" in code
+    assert f"block.VerticalAlignment = {vertical}" in code
+
+
+def test_merge_down_merges_runs_and_skips_blanks():
+    template = get_template("MergeDown")
+    code = template.build(sheet="部门", range="a2:b20")
+    assert "Public Sub Clara_MergeDown()" in code
+    assert 'sourceName = "部门"' in code
+    assert 'address = "A2:B20"' in code
+    assert "Application.Intersect(target, ws.UsedRange)" in code
+    assert "block.Merge" in code
+    # Every column is handled on its own, run by run, and blanks end a run
+    # without ever being merged.
+    assert "For columnIndex = 1 To colCount" in code
+    assert "If i - runStart > 1 And Len(previousKey) > 0 Then" in code
+    assert "ClaraMergeKey" in code
+    assert "If target.MergeCells Then GoTo Done" in code
+    assert template.validate({"sheet": "", "range": "", "align": "center"}) == []
+    assert template.validate({"align": "left_bottom"}) == []
+    assert template.validate({"align": "diagonal"})
+    assert template.validate({"range": "A1:"})
 
 
 def test_fill_blanks_copies_formulas_and_only_touches_empty_cells():

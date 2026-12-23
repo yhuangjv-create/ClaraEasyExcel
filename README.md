@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.66-blue)
+![Version](https://img.shields.io/badge/version-1.25.67-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -61,7 +61,7 @@ stable for a decade — we rely on that.
 
 ### Formula engine (v1.14.0 — 43 guided formulas + complete official catalog)
 
-The home screen opens on the 27 **VBA automation** cards; the **Formulas** tab sits to their right. The formula tab still shows just the 43 bespoke guided cards. Search by function name to reach every name in Microsoft's [official alphabetical catalog](https://support.microsoft.com/en-us/excel/excel-functions-alphabetical), archived offline in `mkr/formulas/catalog.py`. The source has 517 function rows; seven rows contain two names (such as `FIND, FINDB`), producing **524 distinct names** after expansion. Existing guided formulas and aliases are reused, and **477 additional generic entries** cover the rest without flooding the home screen with hundreds of cards.
+The home screen opens on the 28 **VBA automation** cards; the **Formulas** tab sits to their right. The formula tab still shows just the 43 bespoke guided cards. Search by function name to reach every name in Microsoft's [official alphabetical catalog](https://support.microsoft.com/en-us/excel/excel-functions-alphabetical), archived offline in `mkr/formulas/catalog.py`. The source has 517 function rows; seven rows contain two names (such as `FIND, FINDB`), producing **524 distinct names** after expansion. Existing guided formulas and aliases are reused, and **477 additional generic entries** cover the rest without flooding the home screen with hundreds of cards.
 
 Generic entries use the same output-cell → preview → write → diagnose flow, but truthfully accept raw arguments rather than pretending to be bespoke wizards. Argument signatures and version support are never guessed; the wizard directs users to their installed Excel's function prompt, preserves literal arguments, and allows empty arguments for zero-argument functions. Exact-name search results rank before intent and substring matches.
 
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.66 — twenty-seven macros)
+### VBA automation (v1.25.67 — twenty-eight macros)
 
 The home screen puts **VBA automation** first and **Formulas** second, and opens on VBA automation. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -114,22 +114,23 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 
 | Macro | Parameters | Behaviour |
 |-------|------------|-----------|
-| Merge all worksheets | Summary name, header handling, name prefix | Visible sheets only, pasted as values |
-| Split by a column | Source sheet, column, header | Cleans illegal sheet-name characters and de-duplicates |
-| Rename worksheets | Prefix, separator, start number | Visible sheets only; skips names already in use |
+| Merge every sheet | Summary name, header handling, name prefix | Visible sheets only, pasted as values |
+| Split a sheet by column values into several sheets | Source sheet, column, header | Cleans illegal sheet-name characters and de-duplicates |
+| Rename sheets in bulk | Prefix, separator, start number | Visible sheets only; skips names already in use |
 | Delete blank rows | Worksheet, key column | Whole-row blank unless a key column is chosen |
 | Find & replace in a range | Sheet, range, find/replace, case, whole cell | Touches only the selected range |
 | Export PDF | Source file (optional), one per sheet or one workbook, output folder | Runs without an open workbook; defaults to a `PDF` folder beside the source |
 | Merge every Excel file in a folder | Folder, sheet name or number, header rows, source column, summary name | Reads every Excel file (open ones as they currently are), merges one sheet, and saves `Summary_timestamp.xlsx` into that folder; optionally adds a source-file column |
 | Split into separate workbooks | Source file, source sheet, column, header rows, naming style (custom/pinyin/original order), number of digits, leading text, output folder | Runs without an open workbook; three naming styles with optional numbered files; pinyin uses Excel's locale-aware sort engine; one `.xlsx` per value in the source file's folder (or the chosen folder); names cleaned and never overwritten |
-| De-duplicate by multiple columns | Source sheet, key columns, keep first/last, header rows, result name | Writes to a new sheet; blank key columns compare whole rows |
+| Analyse: rows that partly match, de-duplicated by rule | Source sheet, key columns, keep first/last, header rows, result name | Writes to a new sheet; blank key columns compare whole rows |
 | Unmerge and fill down | Worksheet, range | Each former merged area is filled with its top-left value |
+| Merge identical cells downwards | Worksheet, range, alignment | Merges runs of identical adjacent cells column by column; blanks are left alone and the text sits in one of nine positions |
 | Fill blank cells | Worksheet, range, method, constant | Fill down, fill up, or one constant; whole-column picks are clipped to the used range |
 | Clean text | Worksheet, range, space/break/invisible toggles | Text cells only; handles full-width and non-breaking spaces |
 | Split one column into several | Worksheet, column, header rows, split style (delimiter/fixed width/key=value), delimiter, widths, output, result sheet | Splits one column into new columns on the right, one row per part on a new sheet, or one column per key; leading-zero codes stay text |
 | Tiered calculation | Worksheet, value column, header rows, tier range, result column, method (progressive/flat), decimals | Runs a 下限/上限/费率 tier table over a column for commission, progressive tax or freight; unsorted tiers are reported instead of mis-calculated |
 | Distance / freight matrix | Worksheet, point range, output (distance/freight), unit (km/mile), base fee, price per unit, decimals, matrix sheet | Builds an N×N Haversine distance matrix from name/latitude/longitude, or a freight matrix with base fee + unit price; symmetric with a zero diagonal |
-| Monte Carlo simulation | Worksheet, item range, trials, distribution (triangular/uniform), seed, decimals, result sheet | Samples each item between minimum/most-likely/maximum thousands of times and reports P10/P50/P90, mean, standard deviation and a 10-bin histogram; the same seed reproduces the run |
+| Monte Carlo | Worksheet, item range, trials, distribution (triangular/uniform), seed, decimals, result sheet | Samples each item between minimum/most-likely/maximum thousands of times and reports P10/P50/P90, mean, standard deviation and a 10-bin histogram; the same seed reproduces the run |
 | Reconcile two sheets | A/B Excel files (drag them into the boxes), optional worksheet names, key columns, value columns, header rows, scope | Runs without an open workbook; opens both files and lists only-A, only-B, and value differences, optionally including matches; the result is saved beside the A file as 对账结果.xlsx and left open |
 | Subtotal by group | Source file, group columns, value column, function, header rows, result file name | Sum/average/count/min/max, one row per group, saved beside the source in the source's style |
 | Move columns into another table | A/B Excel files (drag them into the boxes), optional worksheet names, columns to move from A, target columns in B, header rows, format option, write target (a new 移动结果 file by default, or into B directly) | Runs without an open workbook; copies A's chosen columns row by row into B's target columns and leaves A read-only; keeps A's formatting or B's own; by default B is copied first and the data goes into a 移动结果 file beside it, leaving B untouched, or B itself is written (saved when it was closed); the result (B or the new file) opens, saved, and is brought to the front for a preview; settings can be imported and exported |
@@ -145,15 +146,15 @@ Safety: no `MsgBox`, `Shell`, external programs, or file deletion in any templat
 
 Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → Trust Center → Macro Settings → Trust access to the VBA project object model**. When that setting is off, insertion is disabled while **Copy code** remains available; the tool never edits the registry or lowers macro security.
 
-**Run now** saves the workbook, snapshots the saved file as an undo point, then inserts and runs the macro directly in the live workbook. An **Undo run** button appears beside it; it closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An `.xlsx` workbook is no longer a dead end**: Run now saves a same-named `.xlsm` copy next to it (or `name（宏运行）.xlsm` when that name is taken), inserts and runs there, and leaves the original `.xlsx` untouched — the result window is the copy. Only **Insert module** still needs a real `.xlsm`.
+**Run now** saves the workbook, snapshots the saved file as an undo point, then inserts the macro, runs it, and removes the temporary module again inside the same file; **Undo run** closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An .xlsx workbook is no longer a dead end**: Run now inserts the module into the open file, runs it, removes the module and saves the results back into that same .xlsx, so no extra .xlsm copy appears. Only **Insert module** still needs a real .xlsm to keep the macro around.
 
-### Bundled examples (v1.25.66 — all 43 formulas + 27 macros)
+### Bundled examples (v1.25.67 — all 43 formulas + 28 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
 - Each case is a complete, calculable scenario (school / accounting / business / production), not a fragment: yellow input cells, **output cells called out in bold navy on a light-blue fill with a thick blue border** (an orange accent bar sits under the output-column header), grey reference data and purple explanation, so editing an input recalculates the answer.
 - All 43 formula cards now ship a case: sums and counts, conditional totals (SUMIF/COUNTIF/SUMIFS/COUNTIFS/AVERAGEIF/SUBTOTAL), lookups (VLOOKUP/XLOOKUP/MULTILOOKUP/INDEX+MATCH/COUNTUNIQUE), text clean-up (LEFT/MID/RIGHT/CONCAT/TEXT/TRIM/LEN/UPPER/LOWER/PROPER/CLEAN/VALUE), dates (DATE/TODAY/NOW/YEAR/MONTH/DAY/FIND) and rounding or logic (ROUND/ROUNDUP/ROUNDDOWN/IF/IFS/AND/OR/NOT).
-- All 27 macros now ship a case with the same three sheets: **案例数据** (the raw table before the run, yellow cells editable), **结果预览** (a static snapshot of the result to compare against) and **怎么用** (each parameter, what to type, and why it is set that way); the cross-sheet search case adds a second data sheet (选课记录). Scenarios cover a school (merging monthly test sheets, renaming class tabs, de-duplicating course sign-ups, tidying a sheet list, looking one student ID up across sheets), accounting (bank reconciliation, exporting statements to PDF, merging a folder of monthly reports, payslips, a clickable index, fixing text-numbers), business (splitting by region, replacing part numbers inside one range, cleaning customer names, splitting workbooks per salesperson, tiered commission, subtotal by group) and production (dropping blank log rows, unmerging shop-floor cells, a four-warehouse freight matrix, Monte Carlo cost P90). **When the output lands in a new sheet, its tab is highlighted blue**, while the three tabs read orange (input) / blue (output) / purple (guide) at a glance.
+- All 28 macros now ship a case with the same three sheets: **案例数据** (the raw table before the run, yellow cells editable), **结果预览** (a static snapshot of the result to compare against) and **怎么用** (each parameter, what to type, and why it is set that way); the cross-sheet search case adds a second data sheet (选课记录). Scenarios cover a school (merging monthly test sheets, renaming class tabs, de-duplicating course sign-ups, tidying a sheet list, looking one student ID up across sheets), accounting (bank reconciliation, exporting statements to PDF, merging a folder of monthly reports, payslips, a clickable index, fixing text-numbers), business (splitting by region, replacing part numbers inside one range, cleaning customer names, splitting workbooks per salesperson, tiered commission, subtotal by group) and production (dropping blank log rows, unmerging shop-floor cells, a four-warehouse freight matrix, Monte Carlo cost P90). **When the output lands in a new sheet, its tab is highlighted blue**, while the three tabs read orange (input) / blue (output) / purple (guide) at a glance.
 - The palette uses blue / orange / yellow / purple / grey only — **no green anywhere**. The workbooks are generated by `tools/build_examples.py` and ship in `mkr/examples/files`.
 - Examples are teaching material only; nothing is ever written into your workbook automatically.
 
@@ -315,7 +316,17 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.66 (2026-12-23)
+### Latest — v1.25.67 (2026-12-23)
+
+- **New macro template 「自动向下合并相同单元格」** (`MergeDown`, the 28th macro): merges runs of identical adjacent cells downwards, column by column — the usual tidy-up for department, store or class columns.
+  - Three arguments: **worksheet** (blank = the active sheet), **range** (pick it in Excel; blank = the used range) and **alignment** (top-left through bottom-right, nine positions, centred by default).
+  - Rules: each column is judged on its own; only cells with identical content merge; blanks never merge (no giant empty blocks); the top-left value and formatting survive; a range that already contains merged cells is skipped untouched; protected worksheets raise an error instead of being forced.
+  - Verified on real Excel (sales ×3 / tech ×2 / admin / blank / admin in column A): two blocks merged (`A2:A4`, `A5:A6`) with the chosen alignment, single cells and the blank left alone, and rerunning does not stack.
+- **New sample `MERGEDOWN`**: a store rota where the store column collapses into three blocks. 71 samples now (43 formulas + 28 macros), so every macro ships a case again.
+- The macro table above was refreshed to the current template names, and the **Run now** note now matches the behaviour since v1.25.59 (insert, run, remove the module and save back into the same `.xlsx`).
+- `ruff` clean, **624 tests pass** (10 new: the nine-alignments matrix plus the merge rules and argument checks).
+
+### v1.25.66 (2026-12-23)
 
 - **Five templates were renamed as requested** (keys, arguments, generated module names and behaviour unchanged):
   - 「批量重命名工作表」→「批量重命名Sheet工作表」

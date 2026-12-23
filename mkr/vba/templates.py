@@ -2435,6 +2435,239 @@ End Sub'''
         )
 
 
+_MERGE_ALIGN = {
+    "left_top": ("xlLeft", "xlTop"),
+    "center_top": ("xlCenter", "xlTop"),
+    "right_top": ("xlRight", "xlTop"),
+    "left_center": ("xlLeft", "xlCenter"),
+    "center": ("xlCenter", "xlCenter"),
+    "right_center": ("xlRight", "xlCenter"),
+    "left_bottom": ("xlLeft", "xlBottom"),
+    "center_bottom": ("xlCenter", "xlBottom"),
+    "right_bottom": ("xlRight", "xlBottom"),
+}
+
+
+@register("MergeDown")
+class MergeDown(VbaTemplate):
+    name = "MergeDown"
+    level = "simple"
+    popularity = 75
+    zh_title = "自动向下合并相同单元格"
+    en_title = "Merge identical cells downwards"
+    zh_desc = (
+        "在选定区域里逐列把上下相邻、内容相同的单元格合并成一个，"
+        "常用于部门、班级这类重复值的纵向合并；合并后的文字位置可选 9 个方向。"
+    )
+    en_desc = (
+        "Merges runs of identical cells downwards, column by column, inside the chosen range — "
+        "handy for department or class columns — and places the text in one of nine positions."
+    )
+    zh_tips = [
+        "只合并内容完全相同的相邻单元格，空白单元格不会被合并。",
+        "每列各自判断：部门列合成一大格时，旁边的姓名列保持原样。",
+        "合并后保留左上角单元格的值和格式，其余单元格的内容本来就和它相同。",
+        "留空区域表示整张已用区域；选中数据区再运行，避免把标题行也并进去。",
+    ]
+    en_tips = [
+        "Only adjacent cells with identical content merge; blanks are left alone.",
+        "Each column is judged on its own: a merged department column leaves names untouched.",
+        "The top-left cell keeps its value and formatting; the rest held the same text anyway.",
+        "Leave the range blank for the used range; select the data block to spare the header row.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "sheet",
+                "工作表名称",
+                "Worksheet",
+                zh_hint="留空表示当前活动工作表",
+                en_hint="Leave blank to use the active worksheet",
+            ),
+            VbaArg(
+                "range",
+                "处理区域",
+                "Range",
+                zh_hint="先在 Excel 里框选，如 A2:B200、J:J；留空表示整张已用区域",
+                en_hint="e.g. A2:B200 or J:J; leave blank for the whole used range",
+            ),
+            VbaArg(
+                "align",
+                "合并后对齐方式",
+                "Alignment",
+                kind="choice",
+                default="center",
+                choices=[
+                    ("left_top", "左上", "Top left"),
+                    ("center_top", "中上", "Top centre"),
+                    ("right_top", "右上", "Top right"),
+                    ("left_center", "左中", "Middle left"),
+                    ("center", "居中", "Centre"),
+                    ("right_center", "右中", "Middle right"),
+                    ("left_bottom", "左下", "Bottom left"),
+                    ("center_bottom", "中下", "Bottom centre"),
+                    ("right_bottom", "右下", "Bottom right"),
+                ],
+                zh_hint="文字在合并后单元格里的位置，默认居中",
+                en_hint="Where the text sits inside each merged cell; centred by default",
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        sheet = str(values.get("sheet", "")).strip()
+        if sheet and _bad_sheet_name(sheet):
+            errors.append("工作表名称不合法 / Invalid worksheet name")
+        address = str(values.get("range", "")).strip()
+        if address and not re.fullmatch(_RANGE_PATTERN, address):
+            errors.append("区域请写成 A1、A1:D200 或 J:J / Use A1, A1:D200 or J:J")
+        align = str(values.get("align", "center")).strip() or "center"
+        if align not in _MERGE_ALIGN:
+            errors.append("对齐方式只能是 9 个方向之一 / Alignment must be one of nine positions")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        sheet = str(kwargs.get("sheet", "")).strip()
+        address = str(kwargs.get("range", "")).strip().upper()
+        align = str(kwargs.get("align", "center")).strip() or "center"
+        h_align, v_align = _MERGE_ALIGN.get(align, _MERGE_ALIGN["center"])
+        body = rf'''Public Sub Clara_MergeDown()
+    Dim wb As Workbook
+    Dim ws As Worksheet
+    Dim target As Range
+    Dim data As Variant
+    Dim block As Range
+    Dim sourceName As String
+    Dim address As String
+    Dim message As String
+    Dim firstRow As Long
+    Dim firstColumn As Long
+    Dim rowCount As Long
+    Dim colCount As Long
+    Dim columnIndex As Long
+    Dim i As Long
+    Dim runStart As Long
+    Dim currentKey As String
+    Dim previousKey As String
+    Dim boundary As Boolean
+    Dim mergedCount As Long
+    Dim oldCalc As Long
+
+    sourceName = {vba_literal(sheet)}
+    address = {vba_literal(address)}
+
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+    oldCalc = Application.Calculation
+    Application.Calculation = xlCalculationManual
+
+    Set wb = ThisWorkbook
+    If Len(sourceName) = 0 Then
+        Set ws = wb.ActiveSheet
+        If ws Is Nothing Then
+            Err.Raise vbObjectError + 690, "Clara_MergeDown", "No active worksheet"
+        End If
+        If Not ws.Parent Is wb Then
+            Err.Raise vbObjectError + 691, "Clara_MergeDown", _
+                "The active sheet belongs to another workbook; open the workbook you want to merge"
+        End If
+    Else
+        Set ws = wb.Worksheets(sourceName)
+    End If
+    If ws.ProtectContents Then
+        Err.Raise vbObjectError + 692, "Clara_MergeDown", "Worksheet is protected: " & ws.Name
+    End If
+
+    If Len(address) = 0 Then
+        Set target = ws.UsedRange
+    Else
+        Set target = ws.Range(address)
+    End If
+    Set target = Application.Intersect(target, ws.UsedRange)
+    If target Is Nothing Then GoTo Done
+    If target.Cells.CountLarge < 2 Then GoTo Done
+    If target.MergeCells Then GoTo Done
+
+    data = target.Value
+    firstRow = target.Row
+    firstColumn = target.Column
+    rowCount = target.Rows.Count
+    colCount = target.Columns.Count
+
+    For columnIndex = 1 To colCount
+        runStart = 1
+        previousKey = ClaraMergeKey(data(1, columnIndex))
+        For i = 2 To rowCount + 1
+            If i <= rowCount Then
+                currentKey = ClaraMergeKey(data(i, columnIndex))
+            Else
+                currentKey = vbNullString
+            End If
+            boundary = False
+            If i > rowCount Then
+                boundary = True
+            ElseIf Len(currentKey) = 0 Then
+                boundary = True
+            ElseIf Len(previousKey) = 0 Then
+                boundary = True
+            ElseIf StrComp(currentKey, previousKey, vbBinaryCompare) <> 0 Then
+                boundary = True
+            End If
+            If boundary Then
+                If i - runStart > 1 And Len(previousKey) > 0 Then
+                    Set block = ws.Range(ws.Cells(firstRow + runStart - 1, firstColumn + columnIndex - 1), _
+                                         ws.Cells(firstRow + i - 2, firstColumn + columnIndex - 1))
+                    block.Merge
+                    block.HorizontalAlignment = {h_align}
+                    block.VerticalAlignment = {v_align}
+                    mergedCount = mergedCount + 1
+                End If
+                runStart = i
+                previousKey = currentKey
+            End If
+        Next i
+    Next columnIndex
+
+Done:
+    Application.StatusBar = "ClaraEasyExcel: merged " & CStr(mergedCount) & _
+        " block(s) in " & ws.Name
+    Application.Calculation = oldCalc
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    Application.Calculation = oldCalc
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Err.Raise vbObjectError + 689, "Clara_MergeDown", message
+End Sub
+
+Private Function ClaraMergeKey(ByVal value As Variant) As String
+    If IsError(value) Then
+        ClaraMergeKey = vbNullString
+    ElseIf IsEmpty(value) Then
+        ClaraMergeKey = vbNullString
+    ElseIf VarType(value) = vbDate Then
+        ClaraMergeKey = Format$(value, "yyyy-mm-dd hh:nn:ss")
+    Else
+        ClaraMergeKey = CStr(value)
+    End If
+End Function'''
+        return module_code(
+            subtitle_zh=f"自动向下合并 {address or '已用区域'}",
+            subtitle_en=f"Merge identical cells downwards in {address or 'the used range'}",
+            procedure="Clara_MergeDown",
+            body=body,
+        )
+
+
 @register("FillBlanks")
 class FillBlanks(VbaTemplate):
     name = "FillBlanks"
