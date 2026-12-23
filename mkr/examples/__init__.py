@@ -634,12 +634,53 @@ def example_path(key: str) -> Path | None:
 
 
 def preview_example(key: str) -> Path:
-    """Open the workbook with the system's default spreadsheet app."""
+    """Open the shipped workbook read-only so the sample never changes.
+
+    A sample is teaching material: shown read-only, the user can type over the
+    data, close the window and never be asked to save, and the copy on disk
+    stays exactly as shipped.
+    """
     path = example_path(key)
     if path is None:
         raise FileNotFoundError(key)
-    os.startfile(str(path))  # noqa: S606 — intentional: hand the file to Windows
+    if not _open_example_read_only(path):
+        os.startfile(str(path))  # noqa: S606 — fallback when Excel is unavailable
     return path
+
+
+def _open_example_read_only(path: Path) -> bool:
+    """Show `path` in Excel with ReadOnly on, reusing the running instance."""
+    try:
+        import win32com.client as win32
+    except ImportError:
+        return False
+    target = str(path).lower()
+    try:
+        app = win32.GetActiveObject("Excel.Application")
+    except Exception:
+        try:
+            app = win32.DispatchEx("Excel.Application")
+        except Exception:
+            return False
+    try:
+        app.Visible = True
+    except Exception:
+        pass
+    try:
+        for book in app.Workbooks:
+            if str(book.FullName).lower() != target:
+                continue
+            if book.ReadOnly:
+                book.Activate()
+                return True
+            # An earlier writable copy would let the sample be overwritten, so
+            # drop it (unsaved edits and all) and reopen the file read-only.
+            book.Close(SaveChanges=False)
+            break
+        app.Workbooks.Open(str(path), 0, True)  # UpdateLinks=0, ReadOnly=True
+        return True
+    except Exception:
+        return False
 
 
 def save_example(key: str, destination: str | Path) -> Path:

@@ -190,8 +190,86 @@ def test_save_example_overwrites(tmp_path: Path) -> None:
     assert target.read_bytes()[:2] == b"PK"
 
 
-def test_preview_example_uses_shell(monkeypatch: pytest.MonkeyPatch) -> None:
-    opened: list[str] = []
-    monkeypatch.setattr("mkr.examples.os.startfile", opened.append, raising=False)
+def test_preview_example_opens_it_read_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[Path] = []
+    shelled: list[str] = []
+    monkeypatch.setattr(
+        "mkr.examples._open_example_read_only", lambda p: seen.append(p) or True
+    )
+    monkeypatch.setattr("mkr.examples.os.startfile", shelled.append, raising=False)
     path = preview_example("VLOOKUP")
-    assert opened == [str(path)]
+    assert seen == [path]
+    assert shelled == []
+
+
+def test_preview_example_falls_back_to_the_shell(monkeypatch: pytest.MonkeyPatch) -> None:
+    shelled: list[str] = []
+    monkeypatch.setattr("mkr.examples._open_example_read_only", lambda p: False)
+    monkeypatch.setattr("mkr.examples.os.startfile", shelled.append, raising=False)
+    path = preview_example("VLOOKUP")
+    assert shelled == [str(path)]
+
+
+class _FakeBooks:
+    def __init__(self, open_books=()):
+        self.open_books = list(open_books)
+        self.opened: list[tuple[str, bool]] = []
+
+    def __iter__(self):
+        return iter(self.open_books)
+
+    def Open(self, path, update_links=0, read_only=False):  # noqa: N803
+        self.opened.append((path, read_only))
+        return object()
+
+
+class _FakeExcel:
+    def __init__(self, books):
+        self.Workbooks = books
+        self.Visible = False
+
+
+def _fake_win32(monkeypatch: pytest.MonkeyPatch, app) -> None:
+    import sys
+    import types
+
+    package = types.ModuleType("win32com")
+    client = types.ModuleType("win32com.client")
+    client.GetActiveObject = lambda name: app
+    client.DispatchEx = lambda name: app
+    package.client = client
+    monkeypatch.setitem(sys.modules, "win32com", package)
+    monkeypatch.setitem(sys.modules, "win32com.client", client)
+
+
+def test_read_only_helper_asks_excel_for_read_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from mkr.examples import _open_example_read_only
+
+    books = _FakeBooks()
+    _fake_win32(monkeypatch, _FakeExcel(books))
+    path = example_path("VLOOKUP")
+    assert _open_example_read_only(path) is True
+    assert books.opened == [(str(path), True)]
+
+
+def test_read_only_helper_replaces_a_writable_copy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from mkr.examples import _open_example_read_only
+
+    class _OpenBook:
+        FullName = str(example_path("VLOOKUP"))
+        ReadOnly = False
+        closed: list[bool] = []
+
+        def Close(self, SaveChanges=True):  # noqa: N803 - COM argument name
+            self.closed.append(SaveChanges)
+
+    live = _OpenBook()
+    books = _FakeBooks([live])
+    _fake_win32(monkeypatch, _FakeExcel(books))
+    assert _open_example_read_only(example_path("VLOOKUP")) is True
+    assert live.closed == [False]
+    assert books.opened == [(str(example_path("VLOOKUP")), True)]

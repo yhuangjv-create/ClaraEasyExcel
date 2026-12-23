@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.63-blue)
+![Version](https://img.shields.io/badge/version-1.25.64-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.63 — twenty-seven macros)
+### VBA automation (v1.25.64 — twenty-seven macros)
 
 The home screen puts **VBA automation** first and **Formulas** second, and opens on VBA automation. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -147,7 +147,7 @@ Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → 
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts and runs the macro directly in the live workbook. An **Undo run** button appears beside it; it closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An `.xlsx` workbook is no longer a dead end**: Run now saves a same-named `.xlsm` copy next to it (or `name（宏运行）.xlsm` when that name is taken), inserts and runs there, and leaves the original `.xlsx` untouched — the result window is the copy. Only **Insert module** still needs a real `.xlsm`.
 
-### Bundled examples (v1.25.63 — all 43 formulas + 27 macros)
+### Bundled examples (v1.25.64 — all 43 formulas + 27 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
@@ -315,7 +315,14 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.63 (2026-12-23)
+### Latest — v1.25.64 (2026-12-23)
+
+- **Samples now open read-only**: the 「Example」 button hands the workbook to Excel with ReadOnly on, so you can retype data to see what a macro does and closing never writes it back — the shipped samples stay exactly as built.
+- **A sample left open writable earlier** is closed first (discarding unsaved edits) and reopened read-only, so it cannot be saved over by accident.
+- **All sample files were restored** to the repository versions: leftovers from earlier macro runs (an extra 「目录」 sheet in `SHEETINDEX`, a 「工资条」 sheet in `PAYSLIPS`) and Excel's own resaves are gone, along with stale `~$` lock files.
+- Three new tests (read-only open, shell fallback, writable copy replaced); `ruff` clean, **609 tests pass**.
+
+### v1.25.63 (2026-12-23)
 
 - **Renamed**: the macro template 「合并工作簿里的所有工作表」 is now 「合并所有Sheet工作表」 (key `MergeSheets`). Arguments, the generated module name and the merge rules are unchanged.
 - Search finds it with 「合并」, 「Sheet」 or 「工作表」; the old name is gone from code and docs.
