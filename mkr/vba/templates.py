@@ -472,7 +472,7 @@ class RenameSheets(VbaTemplate):
     name = "RenameSheets"
     level = "simple"
     popularity = 30
-    zh_title = "批量重命名工作表"
+    zh_title = "批量重命名Sheet工作表"
     en_title = "Rename worksheets in bulk"
     zh_desc = "按「前缀 + 分隔符 + 序号」的规则，依次重命名当前工作簿里的可见工作表。"
     en_desc = (
@@ -869,7 +869,7 @@ class ExportPdf(VbaTemplate):
     name = "ExportPdf"
     level = "simple"
     popularity = 60
-    zh_title = "导出当前工作簿为 PDF"
+    zh_title = "导出PDF"
     en_title = "Export the workbook as PDF"
     needs_workbook = False  # can export a chosen file without an open workbook
     zh_desc = (
@@ -2000,7 +2000,7 @@ class DedupeRows(VbaTemplate):
     name = "DedupeRows"
     level = "simple"
     popularity = 70
-    zh_title = "按多列组合去重"
+    zh_title = "分析：行数据部分相同、部分不同，按规则去重复行"
     en_title = "Remove duplicate rows by multiple columns"
     zh_desc = (
         "按一个或多个关键列的组合判断重复，把保留的行写入一张新表。"
@@ -2312,7 +2312,7 @@ class UnmergeAndFill(VbaTemplate):
     name = "UnmergeAndFill"
     level = "simple"
     popularity = 80
-    zh_title = "取消合并并向下填充"
+    zh_title = "取消合并单元格并向下单元格填充"
     en_title = "Unmerge cells and fill them down"
     zh_desc = (
         "把指定区域里的合并单元格全部取消合并，并把合并区域左上角的值"
@@ -7842,7 +7842,7 @@ class SearchRows(VbaTemplate):
     popularity = 45
     # Most people search every column, so never fill this box from a selection.
     no_pick = frozenset({"column"})
-    zh_title = "跨表查找：把命中的整行连表头抄到新表"
+    zh_title = "快速展示：跨Sheet工作表查找：命中多处整行（连表头）复制到新Sheet工作表"
     en_title = "Search every sheet and collect the matching rows"
     zh_desc = (
         "在本工作簿的所有工作表里找某个值（如学号），把命中的整行连同表头"
