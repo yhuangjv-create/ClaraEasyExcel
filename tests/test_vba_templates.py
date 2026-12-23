@@ -22,6 +22,7 @@ EXPECTED_ORDER = [
     "SPLITCELLTEXT",
     "MERGEFOLDERWORKBOOKS",
     "SPLITTOWORKBOOKS",
+    "FUZZDATA",
     "TIEREDCALC",
     "MOVECOLUMNSTOSHEET",
     "RECONCILESHEETS",
@@ -556,6 +557,57 @@ def test_amount_words_argument_choices():
     assert template.validate({"range": ""})
     assert template.validate({"range": "D2:", "output": "below"})
     assert template.validate({"range": "D2:D9", "output": "sideways"})
+
+
+def test_fuzz_data_covers_range_sheet_and_workbook():
+    template = get_template("FuzzData")
+    for scope in ("selection", "sheet", "workbook"):
+        code = template.build(sheet="客户", range="A2:F200", scope=scope, consistency="paired")
+        assert "Public Sub Clara_FuzzData()" in code
+        assert f'scope = "{scope}"' in code
+    workbook = template.build(scope="workbook", consistency="random")
+    assert "For Each sheetItem In wb.Worksheets" in workbook
+    assert 'mode = "random"' in workbook or 'gMode = "random"' in workbook
+    sheet = template.build(sheet="客户", scope="sheet", consistency="random")
+    assert "ClaraFuzzSheet ws, ws.UsedRange" in sheet
+    selection = template.build(sheet="客户", range="A2:F200", consistency="random")
+    assert "Application.Intersect(ws.Range(address), ws.UsedRange)" in selection
+    assert 'gMode = "random"' in selection
+
+
+def test_fuzz_data_keeps_look_alike_shapes():
+    code = get_template("FuzzData").build(range="A2:F200", scope="selection")
+    # Numbers are scrambled digit by digit, institutions keep their suffix, and
+    # identical values can map to one fake through the dictionary cache.
+    assert "Private Function ClaraFuzzNumber(" in code
+    assert 'Format$(whole, "0")' in code
+    assert "Private Function ClaraFuzzSuffix(" in code
+    assert '"股份有限公司", "有限责任公司", "有限公司"' in code
+    assert "Private Function ClaraInstitution(" in code
+    assert "Private Function ClaraIsPersonName(" in code
+    assert "ClaraSurname() & ClaraGivenName(Len(text) - 1)" in code
+    assert 'CreateObject("Scripting.Dictionary")' in code
+    assert "If cell.HasFormula Then" in code
+    assert "Private Function ClaraIsMergedTail(" in code
+
+
+def test_fuzz_data_arguments_and_validation():
+    template = get_template("FuzzData")
+    scope_arg = template.args()[2]
+    assert scope_arg.key == "scope"
+    assert scope_arg.radios is True
+    assert [choice[0] for choice in scope_arg.choices] == ["selection", "sheet", "workbook"]
+    consistency_arg = template.args()[3]
+    assert consistency_arg.key == "consistency"
+    assert consistency_arg.radios is True
+    assert [choice[0] for choice in consistency_arg.choices] == ["random", "paired"]
+    assert template.validate({"scope": "selection", "range": "A2:F200"}) == []
+    assert template.validate({"scope": "sheet", "range": ""}) == []
+    assert template.validate({"scope": "workbook", "consistency": "paired"}) == []
+    assert template.validate({"scope": "selection", "range": ""})
+    assert template.validate({"scope": "selection", "range": "A2:"})
+    assert template.validate({"scope": "planet"})
+    assert template.validate({"scope": "sheet", "consistency": "maybe"})
 
 
 def test_fill_blanks_copies_formulas_and_only_touches_empty_cells():

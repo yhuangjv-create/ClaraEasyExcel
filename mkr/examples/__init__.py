@@ -617,6 +617,15 @@ EXAMPLES: dict[str, Example] = _spec(
         " swallows the blanks below it, with a chosen alignment.",
     ),
     (
+        "FUZZDATA",
+        "通用",
+        "数据随机模糊：真名真号换成「长得像」的假数据",
+        "Scramble data: look-alike fakes for names, units and amounts",
+        "外发名单不能带真实姓名电话；宏把数字、人名、单位换成另一套同样真实的假数据，后缀保留、位数不变，还可让相同内容换成同一份假数据。",
+        "Rosters cannot leave the office with real names; the macro swaps numbers, people and"
+        " organisations for look-alike fakes, keeping suffixes and digit counts.",
+    ),
+    (
         "AMOUNTWORDS",
         "会计",
         "财务钱数大写：报销金额下面补一行大写",

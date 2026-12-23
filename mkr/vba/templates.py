@@ -3362,6 +3362,561 @@ End Function'''
         )
 
 
+_FUZZ_SCOPE = ("selection", "sheet", "workbook")
+
+_FUZZ_CONSISTENCY = ("random", "paired")
+
+
+@register("FuzzData")
+class FuzzData(VbaTemplate):
+    name = "FuzzData"
+    level = "intermediate"
+    popularity = 600
+    zh_title = "数据随机模糊"
+    en_title = "Scramble data into look-alike values"
+    zh_desc = (
+        "把真实数据换成「长得像、内容全不同」的假数据：9887 → 8652、张三 → 李强、"
+        "计算机学院 → 计算数据学院、山东农业大学 → 广州职业技术大学。"
+        "范围可选框选区域、整个工作表或整个文件，还能让相同内容换成同一份假数据。"
+    )
+    en_desc = (
+        "Replaces real data with look-alike fakes: 9887 becomes 8652, 张三 becomes 李强, "
+        "计算机学院 becomes 计算数据学院, 山东农业大学 becomes 广州职业技术大学. "
+        "Scope can be the picked range, one worksheet or the whole file, and identical values"
+        " can be scrambled into the same fake."
+    )
+    zh_tips = [
+        "先保存一份副本再跑：换成假数据后无法从结果反推原值（旁边有「撤销运行」可以还原）。",
+        "机构名保留后缀、换掉主体：大学/学院/公司/银行/医院换成「城市 + 行业 + 类型」的另一种名字。",
+        "2~3 个汉字且首字是常见姓氏时按人名处理（张三 → 李强）；其他文字逐字替换，数字与字母原样保留。",
+        "选「相同单元格处理成同样数据」时，同一个「计算机学院」在整张表里都会换成同一个新名字，方便做关联分析。",
+        "公式单元格不处理：公式照常计算，把它引用的假数据算成结果。",
+    ]
+    en_tips = [
+        "Keep a copy before running: the fake values cannot be turned back (Undo run restores it).",
+        "Institution names keep their suffix and swap the body: a university, company, bank or"
+        " hospital becomes another city + industry + type.",
+        "Two or three Chinese characters starting with a common surname are treated as a person"
+        " (张三 → 李强); other text is replaced character by character, digits and letters stay.",
+        "With identical-to-same consistency, every 计算机学院 on the sheet becomes the same new"
+        " name, so joins still line up.",
+        "Formula cells are skipped: the formulas recalculate over the faked data.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "sheet",
+                "工作表名称",
+                "Worksheet",
+                zh_hint="留空表示当前活动工作表；处理整个文件时忽略此项",
+                en_hint="Blank = the active worksheet; ignored when the whole file is scrambled",
+            ),
+            VbaArg(
+                "range",
+                "处理区域",
+                "Range",
+                zh_hint="选「用户选择区域」时先在 Excel 里框选，如 A2:F200",
+                en_hint="Pick it in Excel when the scope is a selection, e.g. A2:F200",
+            ),
+            VbaArg(
+                "scope",
+                "处理范围",
+                "Scope",
+                kind="choice",
+                radios=True,
+                default="selection",
+                choices=[
+                    ("selection", "用户选择区域", "The selected range"),
+                    ("sheet", "整个工作表", "The whole worksheet"),
+                    ("workbook", "整个 EXCEL 文件（所有工作表）", "The whole file (every worksheet)"),
+                ],
+                zh_hint="默认只处理框选的区域",
+                en_hint="Only the picked range by default",
+            ),
+            VbaArg(
+                "consistency",
+                "模糊方式",
+                "Scrambling",
+                kind="choice",
+                radios=True,
+                default="random",
+                choices=[
+                    ("random", "全部随机模糊（每格各随机）", "Everything at random, cell by cell"),
+                    ("paired", "相同单元格处理成同样数据", "Identical values become the same fake"),
+                ],
+                zh_hint="想要「同一家公司还是同一家公司」就选第二项",
+                en_hint="Pick the second one to keep equal values equal",
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        sheet = str(values.get("sheet", "")).strip()
+        if sheet and _bad_sheet_name(sheet):
+            errors.append("工作表名称不合法 / Invalid worksheet name")
+        scope = str(values.get("scope", "selection")).strip() or "selection"
+        if scope not in _FUZZ_SCOPE:
+            errors.append("处理范围只能是选区、工作表或整个文件 / Unknown scope")
+        address = str(values.get("range", "")).strip()
+        if scope == "selection" and not address:
+            errors.append("选「用户选择区域」时请先框选区域 / Pick a range for the selection scope")
+        if address and not re.fullmatch(_RANGE_PATTERN, address):
+            errors.append("区域请写成 A1、A2:F200 或 J:J / Use A1, A2:F200 or J:J")
+        consistency = str(values.get("consistency", "random")).strip() or "random"
+        if consistency not in _FUZZ_CONSISTENCY:
+            errors.append("模糊方式只能是全部随机或相同同值 / Unknown scrambling choice")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        sheet = str(kwargs.get("sheet", "")).strip()
+        address = str(kwargs.get("range", "")).strip().upper()
+        scope = str(kwargs.get("scope", "selection")).strip() or "selection"
+        if scope not in _FUZZ_SCOPE:
+            scope = "selection"
+        consistency = str(kwargs.get("consistency", "random")).strip() or "random"
+        if consistency not in _FUZZ_CONSISTENCY:
+            consistency = "random"
+        body = rf'''Private gMode As String
+Private gCache As Object
+Private gWritten As Long
+Private gSkipped As Long
+
+Public Sub Clara_FuzzData()
+    Dim wb As Workbook
+    Dim ws As Worksheet
+    Dim sheetItem As Variant
+    Dim target As Range
+    Dim sourceName As String
+    Dim address As String
+    Dim message As String
+    Dim scope As String
+    Dim sheetCount As Long
+    Dim oldCalc As Long
+
+    sourceName = {vba_literal(sheet)}
+    address = {vba_literal(address)}
+    scope = {vba_literal(scope)}
+    gMode = {vba_literal(consistency)}
+
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+    oldCalc = Application.Calculation
+    Application.Calculation = xlCalculationManual
+    Set gCache = CreateObject("Scripting.Dictionary")
+    Randomize
+
+    Set wb = ThisWorkbook
+    If scope = "workbook" Then
+        For Each sheetItem In wb.Worksheets
+            If TypeName(sheetItem) = "Worksheet" Then
+                Set ws = sheetItem
+                ClaraFuzzSheet ws, ws.UsedRange
+                sheetCount = sheetCount + 1
+            End If
+        Next sheetItem
+    Else
+        If Len(sourceName) = 0 Then
+            Set ws = wb.ActiveSheet
+            If ws Is Nothing Then
+                Err.Raise vbObjectError + 720, "Clara_FuzzData", "No active worksheet"
+            End If
+            If Not ws.Parent Is wb Then
+                Err.Raise vbObjectError + 721, "Clara_FuzzData", _
+                    "The active sheet belongs to another workbook; open the workbook you want to scramble"
+            End If
+        Else
+            Set ws = wb.Worksheets(sourceName)
+        End If
+        If ws.ProtectContents Then
+            Err.Raise vbObjectError + 722, "Clara_FuzzData", "Worksheet is protected: " & ws.Name
+        End If
+        If scope = "sheet" Then
+            ClaraFuzzSheet ws, ws.UsedRange
+        Else
+            If Len(address) = 0 Then
+                Err.Raise vbObjectError + 723, "Clara_FuzzData", _
+                    "Pick a range first, or choose the whole worksheet or file"
+            End If
+            Set target = Application.Intersect(ws.Range(address), ws.UsedRange)
+            If Not target Is Nothing Then ClaraFuzzSheet ws, target
+        End If
+        sheetCount = 1
+    End If
+
+Done:
+    Application.StatusBar = "ClaraEasyExcel: scrambled " & CStr(gWritten) & " cell(s), skipped " & _
+        CStr(gSkipped) & " in " & CStr(sheetCount) & " sheet(s)"
+    Application.Calculation = oldCalc
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    Application.Calculation = oldCalc
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Err.Raise vbObjectError + 729, "Clara_FuzzData", message
+End Sub
+
+Private Sub ClaraFuzzSheet(ByVal ws As Worksheet, ByVal target As Range)
+    Dim data As Variant
+    Dim firstRow As Long
+    Dim firstColumn As Long
+    Dim rowCount As Long
+    Dim colCount As Long
+    Dim rowIndex As Long
+    Dim colIndex As Long
+    Dim cell As Range
+    Dim replacement As Variant
+    Dim packed As Boolean
+
+    If target Is Nothing Then Exit Sub
+    data = target.Value
+    packed = IsArray(data)
+    firstRow = target.Row
+    firstColumn = target.Column
+    rowCount = target.Rows.Count
+    colCount = target.Columns.Count
+
+    For rowIndex = 1 To rowCount
+        For colIndex = 1 To colCount
+            Set cell = ws.Cells(firstRow + rowIndex - 1, firstColumn + colIndex - 1)
+            If cell.HasFormula Then
+                gSkipped = gSkipped + 1
+            ElseIf ClaraIsMergedTail(cell) Then
+                gSkipped = gSkipped + 1
+            Else
+                If packed Then
+                    replacement = ClaraFuzzPair(data(rowIndex, colIndex))
+                Else
+                    replacement = ClaraFuzzPair(data)
+                End If
+                If IsEmpty(replacement) Then
+                    gSkipped = gSkipped + 1
+                Else
+                    cell.Value = replacement
+                    gWritten = gWritten + 1
+                End If
+            End If
+        Next colIndex
+    Next rowIndex
+End Sub
+
+Private Function ClaraIsMergedTail(ByVal cell As Range) As Boolean
+    ClaraIsMergedTail = False
+    If cell.MergeCells Then
+        If StrComp(cell.Address, cell.MergeArea.Cells(1, 1).Address, vbTextCompare) <> 0 Then
+            ClaraIsMergedTail = True
+        End If
+    End If
+End Function
+
+Private Function ClaraFuzzPair(ByVal value As Variant) As Variant
+    Dim key As String
+
+    ClaraFuzzPair = Empty
+    If IsEmpty(value) Then Exit Function
+    If IsError(value) Then Exit Function
+    If gMode <> "paired" Then
+        ClaraFuzzPair = ClaraFuzzValue(value)
+        Exit Function
+    End If
+    key = TypeName(value) & "|" & CStr(value)
+    If gCache.Exists(key) Then
+        ClaraFuzzPair = gCache(key)
+    Else
+        ClaraFuzzPair = ClaraFuzzValue(value)
+        gCache.Add key, ClaraFuzzPair
+    End If
+End Function
+
+Private Function ClaraFuzzValue(ByVal value As Variant) As Variant
+    ClaraFuzzValue = Empty
+    If IsEmpty(value) Then Exit Function
+    If IsError(value) Then Exit Function
+    If VarType(value) = vbDate Then
+        ClaraFuzzValue = DateAdd("d", ClaraRandomBetween(1, 180) * ClaraSign(), CDate(value))
+    ElseIf IsNumeric(value) Then
+        ClaraFuzzValue = ClaraFuzzNumber(CDbl(value))
+    Else
+        ClaraFuzzValue = ClaraFuzzText(CStr(value))
+    End If
+End Function
+
+Private Function ClaraSign() As Long
+    If Rnd() < 0.5 Then
+        ClaraSign = -1
+    Else
+        ClaraSign = 1
+    End If
+End Function
+
+Private Function ClaraRandomBetween(ByVal low As Long, ByVal high As Long) As Long
+    If high <= low Then
+        ClaraRandomBetween = low
+    Else
+        ClaraRandomBetween = low + Int(Rnd() * (high - low + 1))
+    End If
+End Function
+
+Private Function ClaraFuzzNumber(ByVal value As Double) As Double
+    Dim negative As Boolean
+    Dim whole As Double
+    Dim fraction As Double
+    Dim wholeText As String
+    Dim fractionText As String
+    Dim result As String
+    Dim fracResult As String
+    Dim changed As Boolean
+    Dim digit As Long
+    Dim i As Long
+
+    negative = value < 0
+    value = Abs(value)
+    whole = Int(value)
+    ' 58.9 - 58 is 0.900000000000006 in binary floating point; round it or the
+    ' fraction would be scrambled into fifteen digits.
+    fraction = Round(value - whole, 10)
+    wholeText = Format$(whole, "0")
+    result = vbNullString
+    changed = False
+    For i = 1 To Len(wholeText)
+        digit = ClaraRandomBetween(0, 9)
+        If i = 1 And digit = 0 Then digit = ClaraRandomBetween(1, 9)
+        If Mid$(wholeText, i, 1) <> CStr(digit) Then changed = True
+        result = result & CStr(digit)
+    Next i
+    If Not changed Then
+        If Len(result) > 0 Then
+            digit = (CLng(Mid$(result, Len(result), 1)) + 1) Mod 10
+            result = Left$(result, Len(result) - 1) & CStr(digit)
+            If Len(result) = 1 And Left$(result, 1) = "0" Then result = "7"
+        End If
+    End If
+    fracResult = vbNullString
+    If fraction > 0 Then
+        fractionText = Replace$(Mid$(CStr(fraction), 3), ",", ".")
+        For i = 1 To Len(fractionText)
+            fracResult = fracResult & CStr(ClaraRandomBetween(0, 9))
+        Next i
+    End If
+    If Len(fracResult) > 0 Then
+        ClaraFuzzNumber = CDbl(result & "." & fracResult)
+    Else
+        ClaraFuzzNumber = CDbl(result)
+    End If
+    If negative Then ClaraFuzzNumber = -ClaraFuzzNumber
+End Function
+
+Private Function ClaraFuzzText(ByVal text As String) As String
+    Dim suffix As String
+    Dim core As String
+    Dim result As String
+    Dim guard As Long
+
+    result = text
+    If Len(text) = 0 Then
+        ClaraFuzzText = text
+        Exit Function
+    End If
+    If ClaraIsDigits(text) Then
+        ClaraFuzzText = ClaraFuzzDigits(text)
+        Exit Function
+    End If
+    suffix = ClaraFuzzSuffix(text)
+    If Len(suffix) > 0 Then
+        core = Left$(text, Len(text) - Len(suffix))
+        If Len(core) > 0 Then
+            ClaraFuzzText = ClaraInstitution(core, suffix)
+            Exit Function
+        End If
+    End If
+    If ClaraIsPersonName(text) Then
+        guard = 0
+        Do While result = text And guard < 20
+            guard = guard + 1
+            result = ClaraSurname() & ClaraGivenName(Len(text) - 1)
+        Loop
+        ClaraFuzzText = result
+        Exit Function
+    End If
+    result = vbNullString
+    For guard = 1 To Len(text)
+        If ClaraIsHanzi(Mid$(text, guard, 1)) Then
+            result = result & ClaraRandomHanziChar()
+        Else
+            result = result & Mid$(text, guard, 1)
+        End If
+    Next guard
+    guard = 0
+    Do While result = text And Len(result) > 0 And guard < 20
+        guard = guard + 1
+        result = Left$(result, Len(result) - 1) & ClaraRandomHanziChar()
+    Loop
+    ClaraFuzzText = result
+End Function
+
+Private Function ClaraIsDigits(ByVal text As String) As Boolean
+    Dim i As Long
+
+    ClaraIsDigits = False
+    If Len(text) < 2 Then Exit Function
+    For i = 1 To Len(text)
+        If Mid$(text, i, 1) < "0" Or Mid$(text, i, 1) > "9" Then Exit Function
+    Next i
+    ClaraIsDigits = True
+End Function
+
+Private Function ClaraFuzzDigits(ByVal text As String) As String
+    Dim result As String
+    Dim digit As Long
+    Dim i As Long
+
+    result = vbNullString
+    For i = 1 To Len(text)
+        digit = ClaraRandomBetween(0, 9)
+        If i = 1 And digit = 0 Then digit = ClaraRandomBetween(1, 9)
+        result = result & CStr(digit)
+    Next i
+    If result = text Then
+        digit = (CLng(Mid$(result, Len(result), 1)) + 1) Mod 10
+        result = Left$(result, Len(result) - 1) & CStr(digit)
+        If Left$(result, 1) = "0" Then result = "6" & Mid$(result, 2)
+    End If
+    ClaraFuzzDigits = result
+End Function
+
+Private Function ClaraFuzzSuffix(ByVal text As String) As String
+    Dim pool As Variant
+    Dim item As Variant
+    Dim best As String
+
+    pool = Array("股份有限公司", "有限责任公司", "有限公司", "分公司", "研究院", "研究所", _
+                 "事务所", "大学", "学院", "中学", "小学", "学校", "医院", "银行", "支行", _
+                 "分行", "集团", "公司", "中心", "超市", "酒店", "工厂", "商店", "餐厅")
+    best = vbNullString
+    For Each item In pool
+        If Len(text) > Len(CStr(item)) Then
+            If Right$(text, Len(CStr(item))) = CStr(item) Then
+                If Len(CStr(item)) > Len(best) Then best = CStr(item)
+            End If
+        End If
+    Next item
+    ClaraFuzzSuffix = best
+End Function
+
+Private Function ClaraInstitution(ByVal core As String, ByVal suffix As String) As String
+    Dim city As String
+    Dim field As String
+    Dim brand As String
+    Dim kind As String
+
+    city = ClaraPick(Array("北京", "上海", "广州", "深圳", "杭州", "南京", "武汉", "成都", _
+                           "西安", "重庆", "苏州", "天津", "青岛", "长沙", "郑州", "济南", _
+                           "合肥", "福州", "厦门", "大连", "沈阳", "昆明", "南昌", "太原"))
+    field = ClaraPick(Array("理工", "科技", "师范", "财经", "医科", "农业", "交通", "建筑", _
+                            "电子", "政法", "艺术", "体育", "化工", "纺织", "海事", "邮电", _
+                            "旅游", "外语", "信息", "工业"))
+    brand = ClaraPick(Array("华信", "恒通", "金桥", "瑞达", "联合", "远东", "中盛", "天成", _
+                            "宏图", "新元", "广联", "博远", "安泰", "振华", "嘉禾", "正泰", _
+                            "鼎盛", "汇通", "利民", "启明"))
+    If suffix = "大学" Or suffix = "学院" Or suffix = "研究院" Or suffix = "研究所" Then
+        kind = ClaraPick(Array("职业技术", "应用技术", "工程", "信息", "管理", "商贸"))
+        ClaraInstitution = city & field & kind & suffix
+    ElseIf suffix = "股份有限公司" Or suffix = "有限责任公司" Or suffix = "有限公司" _
+        Or suffix = "公司" Or suffix = "集团" Or suffix = "分公司" Or suffix = "事务所" Then
+        ClaraInstitution = city & brand & field & suffix
+    Else
+        ClaraInstitution = city & brand & suffix
+    End If
+End Function
+
+Private Function ClaraPick(ByVal pool As Variant) As String
+    ClaraPick = CStr(pool(ClaraRandomBetween(0, UBound(pool))))
+End Function
+
+Private Function ClaraIsHanzi(ByVal ch As String) As Boolean
+    Dim code As Long
+
+    ClaraIsHanzi = False
+    If Len(ch) = 0 Then Exit Function
+    code = AscW(ch)
+    If code < 0 Then code = code + 65536
+    If code >= 19968 And code <= 40959 Then ClaraIsHanzi = True
+End Function
+
+Private Function ClaraIsPersonName(ByVal text As String) As Boolean
+    Dim pool As String
+    Dim i As Long
+
+    ClaraIsPersonName = False
+    If Len(text) < 2 Or Len(text) > 3 Then Exit Function
+    For i = 1 To Len(text)
+        If Not ClaraIsHanzi(Mid$(text, i, 1)) Then Exit Function
+    Next i
+    pool = "王李张刘陈杨赵黄周吴徐孙胡朱高林何郭马罗梁宋郑谢韩唐冯于董萧程" & _
+           "曹袁邓许傅沈曾彭吕苏卢蒋蔡贾丁魏薛叶阎余潘杜戴夏钟汪田"
+    If InStr(pool, Left$(text, 1)) > 0 Then ClaraIsPersonName = True
+End Function
+
+Private Function ClaraSurname() As String
+    Dim pool As String
+
+    pool = "王李张刘陈杨赵黄周吴徐孙胡朱高林何郭马罗梁宋郑谢韩唐冯于董萧程" & _
+           "曹袁邓许傅沈曾彭吕苏卢蒋蔡贾丁魏薛叶阎余潘杜戴夏钟汪田"
+    ClaraSurname = Mid$(pool, ClaraRandomBetween(1, Len(pool)), 1)
+End Function
+
+Private Function ClaraGivenName(ByVal count As Long) As String
+    Dim pool As String
+    Dim i As Long
+    Dim result As String
+
+    pool = "伟芳娜敏静强磊军洋勇艳杰娟涛明超秀霞平刚英华玉兰春梅鹏辉红玲斌宁鹏飞宇轩子墨浩然欣怡雨欣嘉豪思远"
+    result = vbNullString
+    If count < 1 Then count = 1
+    For i = 1 To count
+        result = result & Mid$(pool, ClaraRandomBetween(1, Len(pool)), 1)
+    Next i
+    ClaraGivenName = result
+End Function
+
+Private Function ClaraRandomHanziChar() As String
+    Dim pool As String
+
+    pool = "天地人和正大光明网络科技数据信息文化教育经济发展建设管理服务系统工程贸易实业" & _
+           "咨询设计传媒生物医药环保能源材料机械电子航空海洋商贸物流仓储制造精密智能创优" & _
+           "品质恒信通达东方南山北国新城"
+    ClaraRandomHanziChar = Mid$(pool, ClaraRandomBetween(1, Len(pool)), 1)
+End Function'''
+        scope_zh = {
+            "selection": "所选区域",
+            "sheet": "整张工作表",
+            "workbook": "整个文件",
+        }[scope]
+        mode_zh = {"random": "全部随机", "paired": "相同值同结果"}[consistency]
+        scope_en = {
+            "selection": "the picked range",
+            "sheet": "the whole worksheet",
+            "workbook": "every worksheet in the file",
+        }[scope]
+        mode_en = {"random": "everything at random", "paired": "identical values kept identical"}[
+            consistency
+        ]
+        return module_code(
+            subtitle_zh=f"数据随机模糊：{scope_zh}（{mode_zh}）",
+            subtitle_en=f"Scramble data in {scope_en} ({mode_en})",
+            procedure="Clara_FuzzData",
+            body=body,
+        )
+
+
 @register("FillBlanks")
 class FillBlanks(VbaTemplate):
     name = "FillBlanks"

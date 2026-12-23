@@ -21,7 +21,7 @@ from mkr.examples import (
 from mkr.formulas.base import all_formula_names
 from mkr.vba import all_template_names
 
-EXPECTED_COUNT = 73
+EXPECTED_COUNT = 74
 
 FORMULA_KEYS = [key for key in all_example_keys() if key in set(all_formula_names())]
 VBA_KEYS = [key for key in all_example_keys() if key in set(all_template_names())]
