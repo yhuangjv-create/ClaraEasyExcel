@@ -5777,7 +5777,7 @@ class SheetIndex(VbaTemplate):
     name = "SheetIndex"
     level = "advanced"
     popularity = 780
-    zh_title = "生成工作表目录超链接"
+    zh_title = "生成工作表Sheet目录超链接"
     en_title = "Build a clickable worksheet index"
     zh_desc = (
         "在当前工作簿里重建一张目录表，为每个可见工作表生成可点击的超链接；"
