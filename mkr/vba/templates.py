@@ -2435,6 +2435,8 @@ End Sub'''
         )
 
 
+_MERGE_TYPE = ("same", "blank", "both")
+
 _MERGE_ALIGN = {
     "left_top": ("xlLeft", "xlTop"),
     "center_top": ("xlCenter", "xlTop"),
@@ -2453,24 +2455,24 @@ class MergeDown(VbaTemplate):
     name = "MergeDown"
     level = "simple"
     popularity = 75
-    zh_title = "自动向下合并相同单元格"
-    en_title = "Merge identical cells downwards"
+    zh_title = "自动向下合并空白或者相同单元格"
+    en_title = "Merge blank or identical cells downwards"
     zh_desc = (
-        "在选定区域里逐列把上下相邻、内容相同的单元格合并成一个，"
+        "在选定区域里逐列把上下相邻、内容相同或同为空白（可只做其中一种，也可两种都做）的单元格合并成一个，"
         "常用于部门、班级这类重复值的纵向合并；合并后的文字位置可选 9 个方向。"
     )
     en_desc = (
-        "Merges runs of identical cells downwards, column by column, inside the chosen range — "
-        "handy for department or class columns — and places the text in one of nine positions."
+        "Merges runs of adjacent cells downwards, column by column, when their content is identical, "
+        "when they are all blank, or both; the merged text can sit in one of nine positions."
     )
     zh_tips = [
-        "只合并内容完全相同的相邻单元格，空白单元格不会被合并。",
+        "合并内容可选三种：只合并相同值（空白不动）、只合并空白、两项都合并。",
         "每列各自判断：部门列合成一大格时，旁边的姓名列保持原样。",
         "合并后保留左上角单元格的值和格式，其余单元格的内容本来就和它相同。",
         "留空区域表示整张已用区域；选中数据区再运行，避免把标题行也并进去。",
     ]
     en_tips = [
-        "Only adjacent cells with identical content merge; blanks are left alone.",
+        "Three modes: identical values only (blanks untouched), blanks only, or both.",
         "Each column is judged on its own: a merged department column leaves names untouched.",
         "The top-left cell keeps its value and formatting; the rest held the same text anyway.",
         "Leave the range blank for the used range; select the data block to spare the header row.",
@@ -2491,6 +2493,20 @@ class MergeDown(VbaTemplate):
                 "Range",
                 zh_hint="先在 Excel 里框选，如 A2:B200、J:J；留空表示整张已用区域",
                 en_hint="e.g. A2:B200 or J:J; leave blank for the whole used range",
+            ),
+            VbaArg(
+                "merge_type",
+                "合并内容",
+                "Content to merge",
+                kind="choice",
+                default="same",
+                choices=[
+                    ("same", "合并相同单元格", "Identical cells"),
+                    ("blank", "合并空白单元格", "Blank cells"),
+                    ("both", "以上两项都要", "Both of them"),
+                ],
+                zh_hint="相同值、空白，或两种都合并；默认只合并相同值",
+                en_hint="Identical values, blanks, or both; identical values by default",
             ),
             VbaArg(
                 "align",
@@ -2525,6 +2541,9 @@ class MergeDown(VbaTemplate):
         align = str(values.get("align", "center")).strip() or "center"
         if align not in _MERGE_ALIGN:
             errors.append("对齐方式只能是 9 个方向之一 / Alignment must be one of nine positions")
+        merge_type = str(values.get("merge_type", "same")).strip() or "same"
+        if merge_type not in _MERGE_TYPE:
+            errors.append("合并内容只能是相同单元格、空白单元格或两者 / Unknown merge content")
         return errors
 
     def build(self, **kwargs) -> str:
@@ -2532,6 +2551,9 @@ class MergeDown(VbaTemplate):
         address = str(kwargs.get("range", "")).strip().upper()
         align = str(kwargs.get("align", "center")).strip() or "center"
         h_align, v_align = _MERGE_ALIGN.get(align, _MERGE_ALIGN["center"])
+        merge_type = str(kwargs.get("merge_type", "same")).strip() or "same"
+        if merge_type not in _MERGE_TYPE:
+            merge_type = "same"
         body = rf'''Public Sub Clara_MergeDown()
     Dim wb As Workbook
     Dim ws As Worksheet
@@ -2551,11 +2573,14 @@ class MergeDown(VbaTemplate):
     Dim currentKey As String
     Dim previousKey As String
     Dim boundary As Boolean
+    Dim mergeRun As Boolean
+    Dim mergeType As String
     Dim mergedCount As Long
     Dim oldCalc As Long
 
     sourceName = {vba_literal(sheet)}
     address = {vba_literal(address)}
+    mergeType = {vba_literal(merge_type)}
 
     On Error GoTo Failed
     Application.ScreenUpdating = False
@@ -2609,15 +2634,19 @@ class MergeDown(VbaTemplate):
             boundary = False
             If i > rowCount Then
                 boundary = True
-            ElseIf Len(currentKey) = 0 Then
-                boundary = True
-            ElseIf Len(previousKey) = 0 Then
-                boundary = True
             ElseIf StrComp(currentKey, previousKey, vbBinaryCompare) <> 0 Then
                 boundary = True
             End If
             If boundary Then
-                If i - runStart > 1 And Len(previousKey) > 0 Then
+                mergeRun = False
+                If i - runStart > 1 Then
+                    If Len(previousKey) = 0 Then
+                        mergeRun = (mergeType <> "same")
+                    Else
+                        mergeRun = (mergeType <> "blank")
+                    End If
+                End If
+                If mergeRun Then
                     Set block = ws.Range(ws.Cells(firstRow + runStart - 1, firstColumn + columnIndex - 1), _
                                          ws.Cells(firstRow + i - 2, firstColumn + columnIndex - 1))
                     block.Merge
@@ -2660,9 +2689,15 @@ Private Function ClaraMergeKey(ByVal value As Variant) As String
         ClaraMergeKey = CStr(value)
     End If
 End Function'''
+        mode_zh = {"same": "相同值", "blank": "空白", "both": "相同值与空白"}[merge_type]
+        mode_en = {
+            "same": "identical cells",
+            "blank": "blank cells",
+            "both": "identical and blank cells",
+        }[merge_type]
         return module_code(
-            subtitle_zh=f"自动向下合并 {address or '已用区域'}",
-            subtitle_en=f"Merge identical cells downwards in {address or 'the used range'}",
+            subtitle_zh=f"自动向下合并 {mode_zh}：{address or '已用区域'}",
+            subtitle_en=f"Merge {mode_en} downwards in {address or 'the used range'}",
             procedure="Clara_MergeDown",
             body=body,
         )

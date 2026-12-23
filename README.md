@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.67-blue)
+![Version](https://img.shields.io/badge/version-1.25.68-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.67 — twenty-eight macros)
+### VBA automation (v1.25.68 — twenty-eight macros)
 
 The home screen puts **VBA automation** first and **Formulas** second, and opens on VBA automation. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -124,7 +124,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Split into separate workbooks | Source file, source sheet, column, header rows, naming style (custom/pinyin/original order), number of digits, leading text, output folder | Runs without an open workbook; three naming styles with optional numbered files; pinyin uses Excel's locale-aware sort engine; one `.xlsx` per value in the source file's folder (or the chosen folder); names cleaned and never overwritten |
 | Analyse: rows that partly match, de-duplicated by rule | Source sheet, key columns, keep first/last, header rows, result name | Writes to a new sheet; blank key columns compare whole rows |
 | Unmerge and fill down | Worksheet, range | Each former merged area is filled with its top-left value |
-| Merge identical cells downwards | Worksheet, range, alignment | Merges runs of identical adjacent cells column by column; blanks are left alone and the text sits in one of nine positions |
+| Merge blank or identical cells downwards | Worksheet, range, content (identical/blank/both), alignment | Merges runs of adjacent cells column by column: identical values only, runs of blanks only, or both; the text sits in one of nine positions |
 | Fill blank cells | Worksheet, range, method, constant | Fill down, fill up, or one constant; whole-column picks are clipped to the used range |
 | Clean text | Worksheet, range, space/break/invisible toggles | Text cells only; handles full-width and non-breaking spaces |
 | Split one column into several | Worksheet, column, header rows, split style (delimiter/fixed width/key=value), delimiter, widths, output, result sheet | Splits one column into new columns on the right, one row per part on a new sheet, or one column per key; leading-zero codes stay text |
@@ -148,7 +148,7 @@ Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → 
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts the macro, runs it, and removes the temporary module again inside the same file; **Undo run** closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An .xlsx workbook is no longer a dead end**: Run now inserts the module into the open file, runs it, removes the module and saves the results back into that same .xlsx, so no extra .xlsm copy appears. Only **Insert module** still needs a real .xlsm to keep the macro around.
 
-### Bundled examples (v1.25.67 — all 43 formulas + 28 macros)
+### Bundled examples (v1.25.68 — all 43 formulas + 28 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
@@ -316,7 +316,26 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.67 (2026-12-23)
+### Latest — v1.25.68 (2026-12-23)
+
+- **Renamed**: 「自动向下合并相同单元格」 is now 「自动向下合并空白或者相同单元格」 (key stays `MergeDown`).
+- **New argument 「合并内容」** with three choices:
+  - `合并相同单元格` — merge runs of identical values only; blanks stay put (the previous behaviour, default).
+  - `合并空白单元格` — merge runs of blank cells into one empty block; text is never touched.
+  - `以上两项都要` — merge both identical values and runs of blanks.
+- Implementation note: the run boundary now only depends on whether the key changes, so a run of blanks stays one segment (breaking on empty keys used to make blanks impossible to merge); the mode then decides whether that segment is merged, keeping the top-left value and formatting.
+- Verified on real Excel (column A: sales / sales / blank / blank / tech / tech / blank):
+
+  | Content | Result |
+  | --- | --- |
+  | Identical cells | `A2:A3` and `A6:A7`, blanks untouched |
+  | Blank cells | `A4:A5` |
+  | Both | `A2:A3`, `A4:A5`, `A6:A7` |
+
+- The `MERGEDOWN` sample lists the new argument and explains the three modes; the workbook was rebuilt.
+- `ruff` clean, **626 tests pass** (3 new: the three modes, blanks kept as one run, argument checks).
+
+### v1.25.67 (2026-12-23)
 
 - **New macro template 「自动向下合并相同单元格」** (`MergeDown`, the 28th macro): merges runs of identical adjacent cells downwards, column by column — the usual tidy-up for department, store or class columns.
   - Three arguments: **worksheet** (blank = the active sheet), **range** (pick it in Excel; blank = the used range) and **alignment** (top-left through bottom-right, nine positions, centred by default).

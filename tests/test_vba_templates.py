@@ -419,16 +419,42 @@ def test_merge_down_merges_runs_and_skips_blanks():
     assert 'address = "A2:B20"' in code
     assert "Application.Intersect(target, ws.UsedRange)" in code
     assert "block.Merge" in code
-    # Every column is handled on its own, run by run, and blanks end a run
-    # without ever being merged.
+    # Every column is handled on its own, run by run; the mode decides whether
+    # a run of blanks or a run of equal values gets merged.
     assert "For columnIndex = 1 To colCount" in code
-    assert "If i - runStart > 1 And Len(previousKey) > 0 Then" in code
+    assert "mergeRun = (mergeType <> \"same\")" in code
+    assert "mergeRun = (mergeType <> \"blank\")" in code
     assert "ClaraMergeKey" in code
     assert "If target.MergeCells Then GoTo Done" in code
     assert template.validate({"sheet": "", "range": "", "align": "center"}) == []
     assert template.validate({"align": "left_bottom"}) == []
     assert template.validate({"align": "diagonal"})
     assert template.validate({"range": "A1:"})
+
+
+def test_merge_down_offers_three_merge_modes():
+    template = get_template("MergeDown")
+    assert [c[0] for c in template.args()[2].choices] == ["same", "blank", "both"]
+    assert template.args()[2].default == "same"
+    same = template.build(merge_type="same")
+    blank = template.build(merge_type="blank")
+    both = template.build(merge_type="both")
+    assert 'mergeType = "same"' in same
+    assert 'mergeType = "blank"' in blank
+    assert 'mergeType = "both"' in both
+    assert "自动向下合并 空白：" in blank or "自动向下合并 空白" in blank
+    assert "相同值与空白" in both
+    assert template.validate({"merge_type": "blank"}) == []
+    assert template.validate({"merge_type": "both"}) == []
+    assert template.validate({"merge_type": "all"})
+
+
+def test_merge_down_runs_a_blank_run_without_splitting_it():
+    """A run of blanks is one key run, not a boundary per cell."""
+    code = get_template("MergeDown").build(merge_type="blank")
+    assert "ElseIf Len(currentKey) = 0 Then" not in code
+    assert "boundary = True" in code
+    assert 'If Len(previousKey) = 0 Then' in code
 
 
 def test_fill_blanks_copies_formulas_and_only_touches_empty_cells():
