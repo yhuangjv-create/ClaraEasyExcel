@@ -12,6 +12,7 @@ EXPECTED_ORDER = [
     "SEARCHROWS",
     "REPLACEINRANGE",
     "EXPORTPDF",
+    "SERIALNUMBERS",
     "DEDUPEROWS",
     "MERGEDOWN",
     "UNMERGEANDFILL",
@@ -460,6 +461,51 @@ def test_merge_down_blank_mode_absorbs_blanks_below_a_filled_cell():
     # The run always starts at the filled cell, so leading blanks stay alone.
     assert "runEnd = i" in code
     assert "If runEnd > i Then" in code
+
+
+def test_serial_numbers_writes_left_of_the_picked_column():
+    template = get_template("SerialNumbers")
+    code = template.build(sheet="排班", range="b2:b9", number_style="arabic", start_number="2")
+    assert "Public Sub Clara_SerialNumbers()" in code
+    assert 'sourceName = "排班"' in code
+    assert 'address = "B2:B9"' in code
+    assert 'style = "arabic"' in code
+    assert "counter = 2" in code
+    # The numbers land one column to the left of the selected data column.
+    assert "numberColumn = target.Column - 1" in code
+    assert "ws.Cells(currentRow, numberColumn)" in code
+    # A merged cell on the right dictates how tall the number block is.
+    assert "anchorCell.MergeArea.Rows.Count" in code
+    assert "If block.MergeCells Then block.UnMerge" in code
+    assert "block.Merge" in code
+    assert template.validate({"range": "B2:B60", "start_number": "2"}) == []
+    assert template.validate({"range": "B:B", "number_style": "lower"}) == []
+    assert template.validate({"range": ""})
+    assert template.validate({"range": "A2:B9"})
+    assert template.validate({"range": "2:9"})
+    assert template.validate({"range": "B2:B9", "start_number": "0"})
+    assert template.validate({"range": "B2:B9", "number_style": "roman"})
+
+
+def test_serial_numbers_offers_four_styles_as_radio_dots():
+    template = get_template("SerialNumbers")
+    style_arg = template.args()[2]
+    assert style_arg.key == "number_style"
+    assert style_arg.radios is True
+    assert [choice[0] for choice in style_arg.choices] == ["arabic", "chinese", "upper", "lower"]
+    assert style_arg.default == "arabic"
+
+
+def test_serial_numbers_translates_styles_in_the_helpers():
+    code = get_template("SerialNumbers").build(number_style="chinese", start_number="9")
+    assert "Private Function ClaraSerialText(" in code
+    assert "Private Function ClaraLetterNumber(" in code
+    assert "Private Function ClaraChineseNumber(" in code
+    assert 'Case "chinese"' in code
+    # 12 becomes 十二: the leading 一 is dropped for 10-19 only.
+    assert 'If Left$(text, 2) = "一十" Then text = Mid$(text, 2)' in code
+    assert "Chr$(65 + ((rest - 1) Mod 26))" in code
+    assert "counter = 9" in code
 
 
 def test_fill_blanks_copies_formulas_and_only_touches_empty_cells():

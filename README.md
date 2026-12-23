@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.25.69-blue)
+![Version](https://img.shields.io/badge/version-1.26.0-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -61,7 +61,7 @@ stable for a decade — we rely on that.
 
 ### Formula engine (v1.14.0 — 43 guided formulas + complete official catalog)
 
-The home screen opens on the 28 **VBA automation** cards; the **Formulas** tab sits to their right. The formula tab still shows just the 43 bespoke guided cards. Search by function name to reach every name in Microsoft's [official alphabetical catalog](https://support.microsoft.com/en-us/excel/excel-functions-alphabetical), archived offline in `mkr/formulas/catalog.py`. The source has 517 function rows; seven rows contain two names (such as `FIND, FINDB`), producing **524 distinct names** after expansion. Existing guided formulas and aliases are reused, and **477 additional generic entries** cover the rest without flooding the home screen with hundreds of cards.
+The home screen opens on the 29 **VBA automation** cards; the **Formulas** tab sits to their right. The formula tab still shows just the 43 bespoke guided cards. Search by function name to reach every name in Microsoft's [official alphabetical catalog](https://support.microsoft.com/en-us/excel/excel-functions-alphabetical), archived offline in `mkr/formulas/catalog.py`. The source has 517 function rows; seven rows contain two names (such as `FIND, FINDB`), producing **524 distinct names** after expansion. Existing guided formulas and aliases are reused, and **477 additional generic entries** cover the rest without flooding the home screen with hundreds of cards.
 
 Generic entries use the same output-cell → preview → write → diagnose flow, but truthfully accept raw arguments rather than pretending to be bespoke wizards. Argument signatures and version support are never guessed; the wizard directs users to their installed Excel's function prompt, preserves literal arguments, and allows empty arguments for zero-argument functions. Exact-name search results rank before intent and substring matches.
 
@@ -104,7 +104,7 @@ Home cards use an editorial common-use ranking informed by
 This is not a claim of measured global call frequency. Exact-name intent matches outrank substring matches,
 and the generic IFERROR repair remains last.
 
-### VBA automation (v1.25.69 — twenty-eight macros)
+### VBA automation (v1.26.0 — twenty-nine macros)
 
 The home screen puts **VBA automation** first and **Formulas** second, and opens on VBA automation. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
@@ -125,6 +125,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Analyse: rows that partly match, de-duplicated by rule | Source sheet, key columns, keep first/last, header rows, result name | Writes to a new sheet; blank key columns compare whole rows |
 | Unmerge and fill down | Worksheet, range | Each former merged area is filled with its top-left value |
 | Merge blank or identical cells downwards | Worksheet, range, content (identical/blank/both), alignment | Merges identical neighbours, lets a filled cell swallow the blanks right below it, or both (content is picked with radio dots); text sits in one of nine positions |
+| Number rows before plain or merged cells | Worksheet, data range (numbers go one column left), style (digits/Chinese/upper/lower), start number | Writes numbers into the column left of the picked data column; a merged cell on the right makes its number just as tall, so one block keeps one number |
 | Fill blank cells | Worksheet, range, method, constant | Fill down, fill up, or one constant; whole-column picks are clipped to the used range |
 | Clean text | Worksheet, range, space/break/invisible toggles | Text cells only; handles full-width and non-breaking spaces |
 | Split one column into several | Worksheet, column, header rows, split style (delimiter/fixed width/key=value), delimiter, widths, output, result sheet | Splits one column into new columns on the right, one row per part on a new sheet, or one column per key; leading-zero codes stay text |
@@ -148,13 +149,13 @@ Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → 
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts the macro, runs it, and removes the temporary module again inside the same file; **Undo run** closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An .xlsx workbook is no longer a dead end**: Run now inserts the module into the open file, runs it, removes the module and saves the results back into that same .xlsx, so no extra .xlsm copy appears. Only **Insert module** still needs a real .xlsm to keep the macro around.
 
-### Bundled examples (v1.25.69 — all 43 formulas + 28 macros)
+### Bundled examples (v1.26.0 — all 43 formulas + 29 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
 - Each case is a complete, calculable scenario (school / accounting / business / production), not a fragment: yellow input cells, **output cells called out in bold navy on a light-blue fill with a thick blue border** (an orange accent bar sits under the output-column header), grey reference data and purple explanation, so editing an input recalculates the answer.
 - All 43 formula cards now ship a case: sums and counts, conditional totals (SUMIF/COUNTIF/SUMIFS/COUNTIFS/AVERAGEIF/SUBTOTAL), lookups (VLOOKUP/XLOOKUP/MULTILOOKUP/INDEX+MATCH/COUNTUNIQUE), text clean-up (LEFT/MID/RIGHT/CONCAT/TEXT/TRIM/LEN/UPPER/LOWER/PROPER/CLEAN/VALUE), dates (DATE/TODAY/NOW/YEAR/MONTH/DAY/FIND) and rounding or logic (ROUND/ROUNDUP/ROUNDDOWN/IF/IFS/AND/OR/NOT).
-- All 28 macros now ship a case with the same three sheets: **案例数据** (the raw table before the run, yellow cells editable), **结果预览** (a static snapshot of the result to compare against) and **怎么用** (each parameter, what to type, and why it is set that way); the cross-sheet search case adds a second data sheet (选课记录). Scenarios cover a school (merging monthly test sheets, renaming class tabs, de-duplicating course sign-ups, tidying a sheet list, looking one student ID up across sheets), accounting (bank reconciliation, exporting statements to PDF, merging a folder of monthly reports, payslips, a clickable index, fixing text-numbers), business (splitting by region, replacing part numbers inside one range, cleaning customer names, splitting workbooks per salesperson, tiered commission, subtotal by group) and production (dropping blank log rows, unmerging shop-floor cells, a four-warehouse freight matrix, Monte Carlo cost P90). **When the output lands in a new sheet, its tab is highlighted blue**, while the three tabs read orange (input) / blue (output) / purple (guide) at a glance.
+- All 29 macros now ship a case with the same three sheets: **案例数据** (the raw table before the run, yellow cells editable), **结果预览** (a static snapshot of the result to compare against) and **怎么用** (each parameter, what to type, and why it is set that way); the cross-sheet search case adds a second data sheet (选课记录). Scenarios cover a school (merging monthly test sheets, renaming class tabs, de-duplicating course sign-ups, tidying a sheet list, looking one student ID up across sheets), accounting (bank reconciliation, exporting statements to PDF, merging a folder of monthly reports, payslips, a clickable index, fixing text-numbers), business (splitting by region, replacing part numbers inside one range, cleaning customer names, splitting workbooks per salesperson, tiered commission, subtotal by group) and production (dropping blank log rows, unmerging shop-floor cells, a four-warehouse freight matrix, Monte Carlo cost P90). **When the output lands in a new sheet, its tab is highlighted blue**, while the three tabs read orange (input) / blue (output) / purple (guide) at a glance.
 - The palette uses blue / orange / yellow / purple / grey only — **no green anywhere**. The workbooks are generated by `tools/build_examples.py` and ship in `mkr/examples/files`.
 - Examples are teaching material only; nothing is ever written into your workbook automatically.
 
@@ -316,7 +317,18 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.25.69 (2026-12-23)
+### Latest — v1.26.0 (2026-12-23)
+
+- **New macro template 「加序号（支持在普通或者合并单元格前）」** (`SerialNumbers`, the 29th macro): pick the data column to number and the numbers go into the column on its left.
+  - **Style** is a set of radio dots: Arabic digits 1, 2, 3 ... / Chinese numerals 一, 二, 三 ... / upper-case letters A, B, C ... / lower-case letters a, b, c ...
+  - **Start number** is yours to choose: fill 2 and the run begins at 2 (letters continue after Z as AA, AB; Chinese numerals cover 1 to 9999).
+  - **Merged cells on the right are followed automatically**: a cell merged over three rows makes its number merged just as tall and centred, so one block keeps one number without drift or skipped numbers.
+  - The numbers sit left of the selection, so **pick from column B onwards**; column A is filled in for you.
+- **New sample `SERIALNUMBERS`**: a student roster whose college column is already merged; the macro numbers each block 一 / 二 / 三 and the result sheet explains the block-to-number pairing. 72 samples now (43 formulas + 29 macros).
+- Verified on real Excel: `B2:B8` (with `B2:B4` and `B6:B7` merged) produced 一/二/三/四, C/D/E/F, a/b/c/d and 2/3/4/5 in the four styles, every time with the merge pattern matching the right-hand column; a long Chinese run 9→20 read 九、十、十一……二十 with no 「一十一」.
+- `ruff` clean, **635 tests pass** (3 new: numbers land on the left and follow merged blocks, four styles as radio dots, the numeral/letter helpers).
+
+### v1.25.69 (2026-12-23)
 
 - **Corrected what 「合并空白单元格」 means**: it no longer hunts for runs of blanks on its own. Instead, **a filled cell absorbs the blanks right below it** (e.g. a quarter heading takes over the two empty rows under it). Blanks at the top of the range, with nothing above them, stay alone.
   - `合并相同单元格` — merge adjacent identical values only; blanks untouched (default).

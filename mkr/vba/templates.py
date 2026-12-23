@@ -2700,6 +2700,327 @@ End Function'''
         )
 
 
+_SERIAL_STYLES = ("arabic", "chinese", "upper", "lower")
+
+_SERIAL_STYLE_ZH = {
+    "arabic": "阿拉伯数字 1、2、3…",
+    "chinese": "中文数字 一、二、三…",
+    "upper": "英文大写字母 A、B、C…",
+    "lower": "英文小写字母 a、b、c…",
+}
+
+
+@register("SerialNumbers")
+class SerialNumbers(VbaTemplate):
+    name = "SerialNumbers"
+    level = "simple"
+    popularity = 65
+    zh_title = "加序号（支持在普通或者合并单元格前）"
+    en_title = "Number rows before plain or merged cells"
+    zh_desc = (
+        "在所选数据列的左边一列写序号：可以用阿拉伯数字、中文数字或英文大小写字母，"
+        "起始序号自己定；右边那一列如果是合并单元格，左边的序号也合并成同样高的一块。"
+    )
+    en_desc = (
+        "Writes serial numbers into the column left of the selected data column, as Arabic digits, "
+        "Chinese numerals or letters, starting from any number; a merged cell on the right makes "
+        "the number next to it just as tall."
+    )
+    zh_tips = [
+        "先框选要编号的数据列（例如 B2:B60），序号写在它左边一列，所以请从 B 列或更右开始框选。",
+        "右边合并了几行，左边的序号就合并成几行：一块数据配一个号，不会错位。",
+        "起始序号可以不是 1：填 2 就从 2 开始，中文数字和字母按同样的规则往下顺延。",
+        "中文数字支持 1~9999，超出这个范围会退回阿拉伯数字。",
+    ]
+    en_tips = [
+        "Pick the data column first (for example B2:B60); the numbers go one column to its left,"
+        " so start from column B or further right.",
+        "A merged cell on the right spans several rows, so its number is merged just as tall:"
+        " one block keeps one number.",
+        "The start number can be anything: fill 2 and the run begins at 2; numerals and letters"
+        " continue by the same rule.",
+        "Chinese numerals cover 1 to 9999; beyond that the plain digits are used.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "sheet",
+                "工作表名称",
+                "Worksheet",
+                zh_hint="留空表示当前活动工作表",
+                en_hint="Leave blank to use the active worksheet",
+            ),
+            VbaArg(
+                "range",
+                "数据区域（序号写在左边一列）",
+                "Data range (numbers go one column left)",
+                required=True,
+                zh_hint="先在 Excel 里框选一列，如 B2:B60、C:C",
+                en_hint="Select a single column in Excel, e.g. B2:B60 or C:C",
+            ),
+            VbaArg(
+                "number_style",
+                "序号样式",
+                "Number style",
+                kind="choice",
+                radios=True,
+                default="arabic",
+                choices=[(key, _SERIAL_STYLE_ZH[key], label) for key, label in (
+                    ("arabic", "Arabic digits (1, 2, 3 ...)"),
+                    ("chinese", "Chinese numerals (一, 二, 三 ...)"),
+                    ("upper", "Upper-case letters (A, B, C ...)"),
+                    ("lower", "Lower-case letters (a, b, c ...)"),
+                )],
+                zh_hint="四种样式选一种，默认阿拉伯数字",
+                en_hint="Pick one of the four styles; Arabic digits by default",
+            ),
+            VbaArg(
+                "start_number",
+                "起始序号",
+                "Start number",
+                default="1",
+                required=True,
+                zh_hint="想从几开始就填几，例如 2",
+                en_hint="The first number in the run, e.g. 2",
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        sheet = str(values.get("sheet", "")).strip()
+        if sheet and _bad_sheet_name(sheet):
+            errors.append("工作表名称不合法 / Invalid worksheet name")
+        address = str(values.get("range", "")).strip().upper()
+        if not address:
+            errors.append("请先框选要编号的数据列，如 B2:B60 / Pick the data column to number, e.g. B2:B60")
+        elif not re.fullmatch(_RANGE_PATTERN, address):
+            errors.append("区域请写成 B2、B2:B60 或 B:B / Use B2, B2:B60 or B:B")
+        else:
+            letters = [
+                re.fullmatch(r"\$?([A-Z]+)(?:\$?\d+)?", part)
+                for part in address.split(":")
+            ]
+            if any(item is None for item in letters):
+                errors.append("区域要带列，请写成 B2:B60 或 B:B / The range needs a column: B2:B60 or B:B")
+            elif len({item.group(1) for item in letters if item is not None}) > 1:
+                errors.append(
+                    "请只框选一列，序号写在它左边一列 / "
+                    "Pick a single column; the numbers go into the column on its left"
+                )
+        style = str(values.get("number_style", "arabic")).strip() or "arabic"
+        if style not in _SERIAL_STYLES:
+            errors.append("序号样式只能是四种之一 / Unknown number style")
+        start = str(values.get("start_number", "1")).strip() or "1"
+        if not re.fullmatch(r"\d{1,4}", start) or int(start) < 1:
+            errors.append("起始序号请填 1~9999 的整数 / Start number must be an integer from 1 to 9999")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        sheet = str(kwargs.get("sheet", "")).strip()
+        address = str(kwargs.get("range", "")).strip().upper()
+        style = str(kwargs.get("number_style", "arabic")).strip() or "arabic"
+        if style not in _SERIAL_STYLES:
+            style = "arabic"
+        start = str(kwargs.get("start_number", "1")).strip() or "1"
+        start_number = int(start) if re.fullmatch(r"\d{1,4}", start) and int(start) >= 1 else 1
+        body = rf'''Public Sub Clara_SerialNumbers()
+    Dim wb As Workbook
+    Dim ws As Worksheet
+    Dim target As Range
+    Dim block As Range
+    Dim anchorCell As Range
+    Dim sourceName As String
+    Dim address As String
+    Dim message As String
+    Dim style As String
+    Dim numberColumn As Long
+    Dim firstRow As Long
+    Dim lastRow As Long
+    Dim currentRow As Long
+    Dim span As Long
+    Dim counter As Long
+    Dim written As Long
+    Dim mergedCount As Long
+    Dim oldCalc As Long
+
+    sourceName = {vba_literal(sheet)}
+    address = {vba_literal(address)}
+    style = {vba_literal(style)}
+    counter = {start_number}
+
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+    oldCalc = Application.Calculation
+    Application.Calculation = xlCalculationManual
+
+    Set wb = ThisWorkbook
+    If Len(sourceName) = 0 Then
+        Set ws = wb.ActiveSheet
+        If ws Is Nothing Then
+            Err.Raise vbObjectError + 700, "Clara_SerialNumbers", "No active worksheet"
+        End If
+        If Not ws.Parent Is wb Then
+            Err.Raise vbObjectError + 701, "Clara_SerialNumbers", _
+                "The active sheet belongs to another workbook; open the workbook you want to number"
+        End If
+    Else
+        Set ws = wb.Worksheets(sourceName)
+    End If
+    If ws.ProtectContents Then
+        Err.Raise vbObjectError + 702, "Clara_SerialNumbers", "Worksheet is protected: " & ws.Name
+    End If
+
+    Set target = ws.Range(address)
+    Set target = Application.Intersect(target, ws.UsedRange)
+    If target Is Nothing Then GoTo Done
+    numberColumn = target.Column - 1
+    If numberColumn < 1 Then
+        Err.Raise vbObjectError + 703, "Clara_SerialNumbers", _
+            "The numbers go into the column left of the selection; start from column B"
+    End If
+    firstRow = target.Row
+    lastRow = target.Row + target.Rows.Count - 1
+    currentRow = firstRow
+
+    Do While currentRow <= lastRow
+        Set anchorCell = ws.Cells(currentRow, target.Column)
+        span = 1
+        If anchorCell.MergeCells Then
+            If anchorCell.MergeArea.Cells(1, 1).Row = currentRow Then
+                span = anchorCell.MergeArea.Rows.Count
+                If currentRow + span - 1 > lastRow Then
+                    span = lastRow - currentRow + 1
+                End If
+            Else
+                span = 0
+            End If
+        End If
+        If span > 0 Then
+            Set block = ws.Range(ws.Cells(currentRow, numberColumn), _
+                                 ws.Cells(currentRow + span - 1, numberColumn))
+            If block.MergeCells Then block.UnMerge
+            If style = "arabic" Then
+                block.NumberFormat = "General"
+                block.Value = counter
+            Else
+                block.NumberFormat = "@"
+                block.Value = ClaraSerialText(counter, style)
+            End If
+            If span > 1 Then
+                block.Merge
+                block.HorizontalAlignment = xlCenter
+                block.VerticalAlignment = xlCenter
+                mergedCount = mergedCount + 1
+            End If
+            counter = counter + 1
+            written = written + 1
+            currentRow = currentRow + span
+        Else
+            currentRow = currentRow + 1
+        End If
+    Loop
+
+Done:
+    Application.StatusBar = "ClaraEasyExcel: wrote " & CStr(written) & " number(s) and merged " & _
+        CStr(mergedCount) & " block(s) in " & ws.Name
+    Application.Calculation = oldCalc
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    Application.Calculation = oldCalc
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Err.Raise vbObjectError + 709, "Clara_SerialNumbers", message
+End Sub
+
+Private Function ClaraSerialText(ByVal number As Long, ByVal style As String) As String
+    Select Case LCase$(style)
+    Case "chinese"
+        ClaraSerialText = ClaraChineseNumber(number)
+    Case "upper"
+        ClaraSerialText = ClaraLetterNumber(number, True)
+    Case "lower"
+        ClaraSerialText = ClaraLetterNumber(number, False)
+    Case Else
+        ClaraSerialText = CStr(number)
+    End Select
+End Function
+
+Private Function ClaraLetterNumber(ByVal number As Long, ByVal upperCase As Boolean) As String
+    Dim text As String
+    Dim rest As Long
+
+    rest = number
+    If rest < 1 Then
+        ClaraLetterNumber = CStr(number)
+        Exit Function
+    End If
+    Do While rest > 0
+        text = Chr$(65 + ((rest - 1) Mod 26)) & text
+        rest = (rest - 1) \ 26
+    Loop
+    If upperCase Then
+        ClaraLetterNumber = text
+    Else
+        ClaraLetterNumber = LCase$(text)
+    End If
+End Function
+
+Private Function ClaraChineseNumber(ByVal number As Long) As String
+    Dim digits As Variant
+    Dim units As Variant
+    Dim text As String
+    Dim rest As Long
+    Dim place As Long
+    Dim unitIndex As Long
+    Dim digit As Long
+    Dim pendingZero As Boolean
+
+    If number < 1 Or number > 9999 Then
+        ClaraChineseNumber = CStr(number)
+        Exit Function
+    End If
+    digits = Array("零", "一", "二", "三", "四", "五", "六", "七", "八", "九")
+    units = Array("", "十", "百", "千")
+    rest = number
+    place = 1000
+    unitIndex = 3
+    Do While place >= 1
+        digit = (rest \ place) Mod 10
+        If digit = 0 Then
+            If Len(text) > 0 Then pendingZero = True
+        Else
+            If pendingZero Then
+                text = text & "零"
+                pendingZero = False
+            End If
+            text = text & digits(digit) & units(unitIndex)
+        End If
+        place = place \ 10
+        unitIndex = unitIndex - 1
+    Loop
+    If Left$(text, 2) = "一十" Then text = Mid$(text, 2)
+    ClaraChineseNumber = text
+End Function'''
+        return module_code(
+            subtitle_zh=f"在 {address or '所选数据列'} 左侧写序号（{_SERIAL_STYLE_ZH[style]}，从 {start_number} 起）",
+            subtitle_en=(
+                f"Number the rows left of {address or 'the selected column'} "
+                f"from {start_number} in style {style}"
+            ),
+            procedure="Clara_SerialNumbers",
+            body=body,
+        )
+
+
 @register("FillBlanks")
 class FillBlanks(VbaTemplate):
     name = "FillBlanks"
