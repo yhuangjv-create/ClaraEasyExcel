@@ -12,7 +12,15 @@ from pathlib import Path
 from typing import Any, Callable
 
 from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor, QGuiApplication, QLinearGradient, QPainter, QPen
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QGuiApplication,
+    QIcon,
+    QLinearGradient,
+    QPainter,
+    QPen,
+)
 from PySide6.QtWidgets import (
     QAbstractButton,
     QAbstractItemView,
@@ -2986,6 +2994,9 @@ def launch() -> int:
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(True)
     app.setStyle("Fusion")
+    icon = Path(__file__).resolve().parent / "assets" / "clara.ico"
+    if icon.is_file():  # shipped with the EXE; missing in bare source checkouts
+        app.setWindowIcon(QIcon(str(icon)))
 
     bridge = ExcelComBridge()
     cfg = Config.get()

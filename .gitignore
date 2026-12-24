@@ -5,8 +5,11 @@ __pycache__/
 venv/
 env/
 dist/
+installer/
 build/
 *.spec
+!packaging/ClaraEasyExcel.spec
+packaging/build/
 *.egg-info/
 .ruff_cache/
 .pytest_cache/

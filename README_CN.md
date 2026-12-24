@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.26.6-blue)
+![版本](https://img.shields.io/badge/version-1.26.7-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -262,12 +262,29 @@ pythonw entry.py          # 无黑色控制台（推荐）
 python entry.py           # 显示控制台（调试时用）
 ```
 
-### 打包为单文件 EXE
+### 打包成用户可安装的 EXE（推荐）
 
 ```powershell
-pyinstaller --onefile --windowed --name ClaraEasyExcel entry.py
-# 输出：dist\ClaraEasyExcel.exe
+pip install pyinstaller            # 仅构建机需要
+python packaging\build.py          # 一条命令：图标 → PyInstaller → Inno Setup
 ```
+
+产物：
+
+| 文件 | 说明 |
+|------|------|
+| `dist\installer\ClaraEasyExcel-<版本>-setup.exe` | **发给用户的安装包**（约 35 MB，LZMA2 压缩） |
+| `dist\ClaraEasyExcel\` | 免安装的绿色版文件夹（约 120 MB，解压即可用） |
+
+安装包的行为：
+
+- **目标机器**：Windows 10 1809+ / Windows 11（x64 或 ARM64），已装 Microsoft Office（2010 及以后 / Microsoft 365）。
+- **默认按用户安装**：装到 `%LOCALAPPDATA%\Programs\ClaraEasyExcel`，**不弹 UAC、不需要管理员**；安装向导里也能选「为所有用户安装」（这时才走 Program Files + UAC）。
+- 中文安装向导（English 也可切换），自动创建开始菜单项 + 桌面快捷方式，可在「应用和功能」里正常卸载；卸载只删程序与随程序生成的 `config.json`，不动用户的 Excel 文件。
+- 安装/卸载均为静默可用：`...setup.exe /VERYSILENT /DIR="D:\Tools\ClaraEasyExcel"`。
+- 安装包不碰任何 Excel 安全设置；「信任对 VBA 工程对象模型的访问」仍是首次点「直接运行」时由程序自动完成。
+
+构建脚本要点：`packaging\ClaraEasyExcel.spec`（PyInstaller，一目录、无控制台、内嵌图标与版本信息、打包 74 个示例表格）、`packaging\installer.iss`（Inno Setup 6）、`packaging\build.py`（串起全流程，版本号取自 `mkr.__version__`）。首次构建前若缺 `mkr\assets\clara.ico`，`tools\make_icon.py` 会自动生成。只想要绿色版：`python packaging\build.py --skip-setup`。
 
 ### 独立小工具：跨表查找.exe
 
@@ -319,7 +336,17 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.26.6（2026-12-24）
+### 最新 — v1.26.7（2026-12-24）
+
+- **可以直接发给用户安装了**：新增 `packaging\` 构建链，一条命令 `python packaging\build.py` 产出 `ClaraEasyExcel-<版本>-setup.exe`（约 35 MB）——应用图标、EXE 文件版本信息、74 个示例表格、中文安装向导、开始菜单/桌面快捷方式、卸载入口全部自动带上。
+- **默认按用户安装**（`%LOCALAPPDATA%\Programs\ClaraEasyExcel`，不弹 UAC、不要管理员），向导里可改选「为所有用户安装」；支持 `setup.exe /VERYSILENT /DIR=...` 静默部署；卸载只删程序与它自己生成的 `config.json`，绝不动用户的表格文件。
+- **为什么打成目录而不是单文件**：PySide6 的 Qt 动态库约 200 MB，单文件 EXE 每次启动都要解包（3–5 秒空窗、退出还要清临时目录）；安装包本身用 LZMA2 压缩，装完启动是即时的。
+- 新增应用图标 `mkr/assets/clara.ico`（由 `tools\make_icon.py` 生成：紫色圆角 + 白色 C），窗口、任务栏、快捷方式、安装向导统一使用；EXE 属性里能看到版本号、产品名、版权。
+- 运行环境写进安装包：Windows 10 1809+ / Windows 11（x64/ARM64）+ Office 2010 及以后；检测不到 Excel 时安装仍可继续，但会明确提示。
+- 新增 `tests/test_packaging.py`：校验图标尺寸齐全、spec 带上示例与图标、安装包为按用户安装 + Win10 门槛 + 中文向导，以及 `pyproject.toml` 与 `mkr.__version__` 不再版本漂移。
+- `ruff` 通过，**673 项测试通过**。
+
+### v1.26.6（2026-12-24）
 
 - **新用户点「直接运行」不再需要进 Excel 选项设置**：程序自动写入「信任对 VBA 工程对象模型的访问」（`HKCU\Software\Microsoft\Office\<版本>\Excel\Security\AccessVBOM=1`，覆盖本机所有已装 Office 版本），无弹窗、无需管理员权限。
 - 实测确认两个 Excel 行为，据此定顺序：开关**只在启动时读取**（运行中改了不生效），而运行中的 Excel **退出时会把内存里的旧值写回注册表**。所以自动流程固定为「保存工作簿 → 关闭 Excel → 写注册表 → 重新打开原来的工作簿并置前」，一次之后永久生效，整轮约 2.9 秒。

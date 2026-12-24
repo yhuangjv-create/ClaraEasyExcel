@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import traceback
+from pathlib import Path
 
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
@@ -446,6 +447,11 @@ def main() -> int:
         return 0
     app = QApplication(sys.argv)
     app.setApplicationName("跨表查找")
+    icon = Path(__file__).resolve().parent / "assets" / "clara.ico"
+    if icon.is_file():
+        from PySide6.QtGui import QIcon
+
+        app.setWindowIcon(QIcon(str(icon)))
     window = SearchWindow()
     window.show()
     return app.exec()
