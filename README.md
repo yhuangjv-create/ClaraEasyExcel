@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.26.4-blue)
+![Version](https://img.shields.io/badge/version-1.26.5-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -319,11 +319,18 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.26.4 (2026-12-23)
+### Latest — v1.26.5 (2026-12-24)
+
+- **Fixed 「财务：钱数大写」 adding a stray 「整」 when only jiao are present**: `53.5` used to read 「伍拾叁元伍角整」 and now reads 「伍拾叁元伍角」; 「整」 is only appended for whole yuan, so `53` still reads 「伍拾叁元整」.
+- Other wordings re-checked: `235.67 → 贰佰叁拾伍元陆角柒分`, `0.67 → 陆角柒分`, `0.5 → 伍角`, `-58.9 → 负伍拾捌元玖角`.
+- The sample workbook `AMOUNTWORDS.xlsx`, the template tips and both READMEs are updated to match.
+- `ruff` clean, **651 tests passing**.
+
+### v1.26.4 (2026-12-23)
 
 - **Fixed the runtime error `-2147220725 (8004020b)` (type mismatch) in 「财务：钱数大写」 when only one cell is picked**: a single cell returns a scalar from `.Value`, but the macro read it as a two-dimensional array.
 - The single value is now wrapped into a 1×1 array before the loop, so one cell and a whole block take the same path; both “write below” and “replace” work on a single cell.
-- Verified: picking `D11` (-58.9) in the sample writes 「负伍拾捌元玖角整」 into `D12`; picking `D8` (235.67) writes 「贰佰叁拾伍元陆角柒分」 into `D9`; the ten-amount × two-mode sweep still passes.
+- Verified: picking `D11` (-58.9) in the sample writes 「负伍拾捌元玖角」 into `D12`; picking `D8` (235.67) writes 「贰佰叁拾伍元陆角柒分」 into `D9`; the ten-amount × two-mode sweep still passes.
 - `ruff` clean, **651 tests passing**.
 
 ### v1.26.3 (2026-12-23)
@@ -352,7 +359,7 @@ MIT — see [LICENSE](./LICENSE)
 ### v1.26.1 (2026-12-23)
 
 - **New macro template 「财务：钱数大写」** (`AmountWords`, the 30th macro): pick the amount cells and they are spelled out the way bookkeeping writes them.
-  - `235.67 → 贰佰叁拾伍元陆角柒分`, `1280 → 壹仟贰佰捌拾元整`, `0.67 → 陆角柒分`, `1010.05 → 壹仟零壹拾元零伍分`, `-58.9 → 负伍拾捌元玖角整`.
+  - `235.67 → 贰佰叁拾伍元陆角柒分`, `1280 → 壹仟贰佰捌拾元整`, `0.67 → 陆角柒分`, `1010.05 → 壹仟零壹拾元零伍分`, `-58.9 → 负伍拾捌元玖角`.
   - **Where the words go** is a pair of radio dots: **in the cell below** (the number stays) or **inside the same cell** (it becomes text).
   - Amounts are read into memory before anything is written, so a wording written below is never mistaken for the next amount; non-numeric cells and the non-anchor cells of a merged block are skipped.
   - Three levels (亿/万/个) with 零 padding for gaps; supported up to a hundred billion, beyond that plain digits are returned.

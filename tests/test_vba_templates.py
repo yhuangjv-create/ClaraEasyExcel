@@ -547,7 +547,7 @@ def test_amount_words_builds_financial_numerals():
     # Whole yuan, missing fen, missing jiao and plain jiao+fen each get their
     # own wording, exactly like bookkeeping expects.
     assert 'text = text & "整"' in code
-    assert 'text = text & ClaraDigitWords(jiao) & "角整"' in code
+    assert 'text = text & ClaraDigitWords(jiao) & "角"' in code
     assert 'text = text & "零" & ClaraDigitWords(fen) & "分"' in code
     assert "ClaraAmountWords = \"负\" & text" in code
     assert 'ClaraAmountWords = "零元整"' in code

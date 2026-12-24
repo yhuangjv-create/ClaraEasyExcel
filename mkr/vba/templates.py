@@ -3068,7 +3068,7 @@ class AmountWords(VbaTemplate):
         "「在下方单元格生成大写」保留原数字，大写写在它下面一行；原格是合并单元格时写在整块下方。",
         "金额在列里连着排时，下方就是下一笔钱数，大写会把它盖住——这种场合请改用「直接大写」，或只选单个钱数格。",
         "「在当前单元格直接大写」会把原格换成文字，原公式也会被结果值取代，请先备份。",
-        "支持负数（前面加「负」）与角分缺位：0.67 写成「陆角柒分」，2.30 写成「贰元叁角整」，2.00 写成「贰元整」。",
+        "支持负数（前面加「负」）与角分缺位：0.67 写成「陆角柒分」，2.30 写成「贰元叁角」，2.00 写成「贰元整」。",
     ]
     en_tips = [
         "Pick the amount cells first (for example D2:D20); every one is translated and"
@@ -3080,7 +3080,7 @@ class AmountWords(VbaTemplate):
         "With “replace”, the cell itself becomes text, so a formula there is replaced by its value —"
         " take a backup first.",
         "Negatives get a 负 prefix; missing jiao/fen follow bookkeeping rules: 0.67 → 陆角柒分,"
-        " 2.30 → 贰元叁角整, 2.00 → 贰元整.",
+        " 2.30 → 贰元叁角, 2.00 → 贰元整.",
     ]
 
     def args(self) -> list[VbaArg]:
@@ -3290,7 +3290,7 @@ Private Function ClaraAmountWords(ByVal amount As Double) As String
     ElseIf jiao = 0 Then
         text = text & "零" & ClaraDigitWords(fen) & "分"
     ElseIf fen = 0 Then
-        text = text & ClaraDigitWords(jiao) & "角整"
+        text = text & ClaraDigitWords(jiao) & "角"
     Else
         text = text & ClaraDigitWords(jiao) & "角" & ClaraDigitWords(fen) & "分"
     End If
