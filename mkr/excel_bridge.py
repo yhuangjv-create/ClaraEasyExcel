@@ -40,6 +40,8 @@ import threading
 import time
 from typing import Any
 
+from . import vbom
+
 try:
     import pythoncom  # type: ignore[import-not-found]
     import win32com.client  # type: ignore[import-not-found]
@@ -114,6 +116,9 @@ class ExcelComBridge:
         self._excel: Any = None
         self._hwnd: int | None = None  # main window of the Excel we are bound to
         self._co_inited = False
+        # True once we restarted Excel to apply AccessVBOM; restarting twice
+        # would loop forever when a policy keeps denying VBProject access.
+        self._vbom_restart_attempted = False
 
     # ---------- apartment ----------
     def co_init(self) -> None:
@@ -850,11 +855,174 @@ class ExcelComBridge:
         return self._with_protection(_work)
 
     # ---------- VBA project ----------
+    def _vbom_ok(self) -> bool | None:
+        """Can this Excel's VBProject be touched right now?  None = no workbook."""
+        app = self._excel
+        if app is None:
+            return None
+        workbook = None
+        try:
+            workbook = app.ActiveWorkbook
+        except Exception:
+            return None
+        if workbook is None:
+            try:
+                workbook = app.Workbooks(1)
+            except Exception:
+                return None
+        try:
+            _ = workbook.VBProject.Name
+        except Exception:
+            return False
+        return True
+
+    def prepare_vba_access(self) -> dict:
+        """Make VBA module insertion work on a machine that never ticked the box.
+
+        Writing a module through COM needs "Trust access to the VBA project
+        object model".  A new user has it off, so we turn it on ourselves
+        (per-user registry, no admin rights) and, when the Excel we are bound
+        to started before that, restart that one instance so it picks the value
+        up — Excel reads it at start-up only and even writes its cached copy
+        back on Quit.
+
+        Returns ``{"ok", "changed", "restarted", "error"}``.  Never raises: a
+        failure here only means the UI offers the manual Trust Center route.
+        """
+        if self._vbom_ok() is True:
+            return {"ok": True, "changed": False, "restarted": False, "error": ""}
+        if self._excel is None:
+            state = vbom.enable_access_vbom()
+            return {
+                "ok": bool(state.get("ok")),
+                "changed": bool(state.get("changed")),
+                "restarted": False,
+                "error": "" if state.get("ok") else str(state.get("error") or ""),
+            }
+        restarted = self._restart_excel_for_vbom()
+        if restarted.get("ok"):
+            data = restarted.get("data") or {}
+            return {
+                "ok": True,
+                "changed": bool(data.get("changed")),
+                "restarted": True,
+                "error": "",
+            }
+        return {
+            "ok": False,
+            "changed": False,
+            "restarted": False,
+            "error": str(restarted.get("error") or "restart_failed"),
+        }
+
+    def _restart_excel_for_vbom(self) -> dict:
+        """Close and reopen the bound Excel so it reads the new trust value.
+
+        Every open workbook is saved before the restart and reopened after it,
+        so the user ends up on the same file.  An untitled workbook with
+        unsaved edits cannot be replayed that way, and quitting would throw
+        that work away — there we stop and leave the manual route to the UI.
+        """
+        if win32com is None or pythoncom is None:
+            return {"ok": False, "error": "pywin32_missing"}
+        app = self._excel
+        if app is None:
+            return {"ok": False, "error": "restart_failed"}
+        if self._vbom_restart_attempted:
+            return {"ok": False, "error": "restart_failed"}
+        self._vbom_restart_attempted = True
+
+        try:
+            books = [book for book in app.Workbooks]
+        except Exception as exc:
+            return {"ok": False, "error": "restart_failed", "detail": str(exc)}
+        if not books:
+            return {"ok": False, "error": "restart_failed"}
+
+        try:
+            target = os.path.normcase(str(app.ActiveWorkbook.FullName or ""))
+        except Exception:
+            target = ""
+
+        paths: list[str] = []
+        for book in books:
+            try:
+                full = str(book.FullName or "")
+                read_only = bool(book.ReadOnly)
+            except Exception:
+                return {"ok": False, "error": "restart_failed"}
+            if not full or not os.path.isfile(full):
+                return {"ok": False, "error": "unsaved_workbook"}
+            paths.append(full)
+            if read_only:
+                continue  # nothing can be changed in it, so nothing to save
+            try:
+                if not bool(book.Saved):
+                    book.Save()
+            except Exception as exc:
+                return {"ok": False, "error": "save_failed", "detail": str(exc)}
+
+        hwnd = self._hwnd
+        started = bool(getattr(self, "_started_standalone", False))
+        self._excel = None
+        self._hwnd = None
+        try:
+            app.Quit()
+        except Exception as exc:
+            return {"ok": False, "error": "restart_failed", "detail": str(exc)}
+        del books
+        del app
+
+        # Wait for the window to go away: reopening while the old process still
+        # holds the files would fail or come up read-only.
+        for _ in range(60):
+            if hwnd is None or hwnd not in self._excel_hwnds():
+                break
+            time.sleep(0.2)
+
+        # Only now may we touch the value — an Excel that is still alive writes
+        # its own (old) copy back to the registry when it quits.
+        state = vbom.enable_access_vbom()
+        if not state.get("ok"):
+            return {"ok": False, "error": str(state.get("error") or "registry_denied")}
+
+        try:
+            fresh = win32com.client.DispatchEx("Excel.Application")
+            fresh.Visible = True
+            fresh.DisplayAlerts = False
+        except Exception as exc:
+            return {"ok": False, "error": "restart_failed", "detail": str(exc)}
+        for path in paths:
+            try:
+                fresh.Workbooks.Open(path)
+            except Exception:
+                continue
+        if target:
+            try:
+                for book in fresh.Workbooks:
+                    if os.path.normcase(str(book.FullName or "")) == target:
+                        book.Activate()
+                        break
+            except Exception:
+                pass
+        self._excel = fresh
+        self._started_standalone = started
+        try:
+            self._hwnd = int(fresh.Hwnd)
+        except Exception:
+            self._hwnd = None
+        return {
+            "ok": True,
+            "data": {"reopened": len(paths), "changed": bool(state.get("changed"))},
+        }
+
     def vba_status(self) -> dict:
         """Check the live workbook before offering VBA insertion.
 
-        Returns `vbom_disabled` when the Trust Center setting is off, and
-        `macro_workbook_required` when the file cannot store a module.
+        Returns `vbom_disabled` when the Trust Center setting is off and could
+        not be turned on automatically, `vbom_pending_restart` when it is on
+        but the running Excel still needs the restart that "Run now" performs,
+        and `macro_workbook_required` when the file cannot store a module.
         """
 
         def _work() -> dict:
@@ -864,7 +1032,17 @@ class ExcelComBridge:
             try:
                 _ = wb.VBProject.Name
             except Exception as exc:
-                return {"ok": False, "error": "vbom_disabled", "detail": str(exc)}
+                state = vbom.enable_access_vbom()
+                try:
+                    _ = wb.VBProject.Name
+                except Exception:
+                    # The value only applies on the next Excel start; the run
+                    # itself does that restart, so this is not a dead end.
+                    return {
+                        "ok": False,
+                        "error": "vbom_pending_restart" if state.get("ok") else "vbom_disabled",
+                        "detail": str(exc),
+                    }
             try:
                 file_format = int(wb.FileFormat)
             except Exception:
@@ -1107,6 +1285,10 @@ class ExcelComBridge:
         if not self.is_connected():
             return {"ok": False, "error": "excel_not_connected"}
 
+        # A new user has "Trust access to the VBA project object model" off;
+        # turn it on (and restart this Excel once) so "Run now" just works.
+        access = self.prepare_vba_access()
+
         def _work() -> dict:
             workbook = self._excel.ActiveWorkbook
             if workbook is None:
@@ -1181,7 +1363,18 @@ class ExcelComBridge:
                 },
             }
 
-        return self._with_protection(_work)
+        result = self._with_protection(_work)
+        if not result.get("ok") and result.get("error") == "vbom_disabled":
+            # The automatic route failed (policy-locked key, or an untitled
+            # workbook we may not close) — the UI then offers the manual steps.
+            if access.get("error"):
+                return {"ok": False, "error": "vbom_restart_needed"}
+        elif result.get("ok"):
+            data = result.get("data") or {}
+            if access.get("changed") or access.get("restarted"):
+                data["vbom_prepared"] = True
+                data["vbom_restarted"] = bool(access.get("restarted"))
+        return result
 
     def run_vba_module_standalone(self, module_name: str, code: str) -> dict:
         """Run a macro that builds its own output file — no user workbook needed.
@@ -1201,8 +1394,11 @@ class ExcelComBridge:
             return {"ok": False, "error": "empty_code"}
 
         self.co_init()
+        # No module can be inserted without VBOM access; set it before Excel is
+        # started so a fresh instance already reads it at start-up.
+        vbom.enable_access_vbom()
         try:
-            app, started_excel = self._excel_for_standalone()
+            app, started_excel = self._excel_for_standalone(trusted=True)
         except Exception as exc:
             return {"ok": False, "error": "run_failed", "detail": str(exc)}
         if app is None:
@@ -1265,26 +1461,36 @@ class ExcelComBridge:
         except Exception:
             pass
 
-    def _excel_for_standalone(self) -> tuple[Any, bool]:
+    def _excel_for_standalone(self, trusted: bool = False) -> tuple[Any, bool]:
         """Excel instance for a folder-level run: reuse the open one, else start.
 
         Returns ``(None, False)`` when a window exists but cannot be reached
         (modal dialog, protected view) — starting a second instance there
         would silently work against a different desktop state.
+
+        With ``trusted`` the instance must also accept a VBA module.  An Excel
+        that was started before AccessVBOM was turned on does not, and a fresh
+        instance reads the new value at start-up, so one is started instead of
+        restarting the user's window for a job that does not need it.
         """
         if self._excel is not None:
             try:
                 _ = self._excel.Workbooks.Count
-                self._started_standalone = False
-                return self._excel, False
             except Exception:
                 self._excel = None
                 self._hwnd = None
+            else:
+                if not trusted or self._vbom_ok() is not False:
+                    self._started_standalone = False
+                    return self._excel, False
         windows = self._excel_hwnds()
         if windows:
-            if self._try_attach():
+            if not self._try_attach():
+                return None, False
+            if not trusted or self._vbom_ok() is not False:
                 return self._excel, False
-            return None, False
+            # The open Excel refuses VBProject; the brand-new instance below
+            # reads the new value at start-up, so one is started for this job.
         app = win32com.client.DispatchEx("Excel.Application")
         app.Visible = True
         app.DisplayAlerts = False

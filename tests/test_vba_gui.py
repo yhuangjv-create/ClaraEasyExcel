@@ -414,6 +414,22 @@ def test_vbom_off_offers_guided_trust_flow(app):
     win.close()
 
 
+def test_vbom_pending_restart_keeps_run_available(app):
+    # The value is on; only the running Excel still caches the old one.  Run
+    # now restarts Excel itself, so the button must stay usable.
+    win = _new_window(app)
+    win.bridge.status = {"ok": False, "error": "vbom_pending_restart"}
+    win._open_vba("RenameSheets")
+    win._show_vba_preview()
+    app.processEvents()
+
+    assert not win.vba_preview.btn_insert.isEnabled()
+    assert win.vba_preview.btn_run.isEnabled()
+    assert not win.vba_preview.btn_trust.isVisible()
+    assert "重启" in win.vba_preview.status_label.text()
+    win.close()
+
+
 def test_xlsx_workbook_requires_macro_format(app):
     win = _new_window(app)
     win.bridge.status = {

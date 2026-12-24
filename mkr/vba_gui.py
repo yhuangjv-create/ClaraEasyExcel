@@ -1638,6 +1638,8 @@ class VbaPreviewScreen(QWidget):
     def _error_text(self, error: str, detail: str, lang: str) -> str:
         mapping = {
             "vbom_disabled": "vba_vbom_off",
+            "vbom_pending_restart": "vba_vbom_pending",
+            "vbom_restart_needed": "vba_restart_needed",
             "macro_workbook_required": "vba_xlsm_required",
             "save_workbook_first": "vba_saved_required",
             "excel_not_connected": "vba_no_excel",
@@ -1648,7 +1650,7 @@ class VbaPreviewScreen(QWidget):
         text = tr(key, lang=lang) if key else error
         # The raw COM text ("not trusted for the VB project") is noise once the
         # UI already explains the setting; keep it for other failures.
-        if detail and error != "vbom_disabled":
+        if detail and not error.startswith("vbom_"):
             text = f"{text}\n{detail}"
         return text
 
@@ -1664,6 +1666,14 @@ class VbaPreviewScreen(QWidget):
             self._status is not None
             and not self._status.get("ok")
             and self._status.get("error") == "vbom_disabled"
+        )
+        # Setting is on, but the running Excel only reads it at start-up: "Run
+        # now" restarts it once, so this state must not disable anything.
+        vbom_pending = bool(
+            self._status is not None
+            and not self._status.get("ok")
+            and self._status.get("error")
+            in ("vbom_pending_restart", "vbom_restart_needed")
         )
         # .xlsx cannot store a module; offer the guided Save As flow.
         need_macro = False
@@ -1687,6 +1697,8 @@ class VbaPreviewScreen(QWidget):
                 str(self._status.get("detail") or ""),
                 lang,
             )
+            if vbom_pending and not blocking:
+                run_enabled = True
         else:
             data = self._status.get("data") or {}
             if not data.get("macro_enabled"):

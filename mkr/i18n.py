@@ -179,9 +179,26 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     },
     "vba_status_none": {"zh": "Excel 未连接", "en": "Excel is not connected"},
     "vba_vbom_off": {
-        "zh": "未开启“信任对 VBA 工程对象模型的访问”，暂时无法插入模块。",
-        "en": "Trust access to the VBA project object model is off; "
-              "insertion is unavailable.",
+        "zh": "没能自动完成 Excel 的 VBA 信任设置（可能被公司策略锁定），"
+              "暂时无法插入模块。",
+        "en": "Excel's VBA trust setting could not be enabled automatically "
+              "(likely locked by policy); insertion is unavailable.",
+    },
+    "vba_vbom_pending": {
+        "zh": "VBA 信任设置已自动开启；点「直接运行」会重启一次 Excel 让它生效，"
+              "不需要任何手动设置。",
+        "en": "VBA trust was enabled automatically; Run now restarts Excel once "
+              "to apply it — no manual setting needed.",
+    },
+    "vba_vbom_ready": {
+        "zh": "已自动完成 Excel 的 VBA 信任设置。",
+        "en": "Excel's VBA trust setting was enabled automatically.",
+    },
+    "vba_restart_needed": {
+        "zh": "VBA 信任设置已自动开启，但需要重启一次 Excel 才能生效；"
+              "请先保存或关闭未命名的工作簿，再点「直接运行」。",
+        "en": "VBA trust is on now but needs one Excel restart; save or close "
+              "untitled workbooks, then press Run now.",
     },
     "vba_trust_open": {"zh": "打开信任中心设置", "en": "Open Trust Center settings"},
     "vba_trust_recheck": {"zh": "重新检测", "en": "Recheck"},

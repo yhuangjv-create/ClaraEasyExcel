@@ -2434,6 +2434,8 @@ class SidecarWindow(QWidget):
         detail = str(result.get("detail") or "")
         mapping = {
             "vbom_disabled": "vba_vbom_off",
+            "vbom_pending_restart": "vba_vbom_pending",
+            "vbom_restart_needed": "vba_restart_needed",
             "macro_workbook_required": "vba_xlsm_required",
             "save_workbook_first": "vba_saved_required",
             "excel_not_connected": "vba_no_excel",
@@ -2449,7 +2451,7 @@ class SidecarWindow(QWidget):
         key = mapping.get(error)
         text = tr(key, lang=lang) if key else (error or "Unknown")
         # The raw COM message is noise once the UI already explains the toggle.
-        if detail and error != "vbom_disabled":
+        if detail and not error.startswith("vbom_"):
             return f"{text}\n{detail}"
         return text
 
@@ -2542,6 +2544,8 @@ class SidecarWindow(QWidget):
             self.vba_setup.set_undo_available(self._vba_undo is not None)
             ok_key = "vba_run_ok_standalone" if standalone else "vba_run_ok"
             text = tr(ok_key, lang=lang, sec=data.get("elapsed", ""))
+            if data.get("vbom_prepared"):
+                text += "\n" + tr("vba_vbom_ready", lang=lang)
             if data.get("saved") is False:
                 text += "\n" + tr("vba_run_unsaved", lang=lang)
             self.vba_preview.show_message(text)

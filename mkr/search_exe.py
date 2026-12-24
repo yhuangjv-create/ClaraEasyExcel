@@ -385,8 +385,13 @@ class SearchWindow(QWidget):
             "file_not_found": "找不到这个文件，请重新拖一次。",
             "open_failed": "这个工作簿打不开，请先在 Excel 里打开它。",
             "vbom_disabled": (
-                "Excel 的「信任对 VBA 工程对象模型的访问」未开启："
-                "文件 → 选项 → 信任中心 → 宏设置，勾选后重试。"
+                "没能自动完成 Excel 的 VBA 信任设置（可能被公司策略锁定）："
+                "请打开 文件 → 选项 → 信任中心 → 宏设置，勾选"
+                "「信任对 VBA 工程对象模型的访问」后重试。"
+            ),
+            "vbom_restart_needed": (
+                "VBA 信任设置已自动开启，但需要重启一次 Excel 才能生效："
+                "请先保存或关闭未命名的工作簿，再运行一次。"
             ),
             "invalid_module_name": "模块名不合法。",
             "empty_code": "生成的代码为空。",

@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.26.5-blue)
+![Version](https://img.shields.io/badge/version-1.26.6-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -24,8 +24,9 @@ novice Excel users write common internal formulas and everyday VBA macros. It of
 - **Live error diagnosis** — Excel returns `#N/A`? ClaraEasyExcel tells you why and how to fix it
 - **One-click write** — formula lands in your active cell, perfect
 
-We ship as a **pure sidecar** (not an Excel add-in) — one PyInstaller EXE, zero registry
-changes, zero deployment hassle. See [Why a sidecar?](#why-a-sidecar-not-an-excel-add-in).
+We ship as a **pure sidecar** (not an Excel add-in) — one PyInstaller EXE, no installation
+and no deployment hassle; the first **Run now** completes Excel's VBA trust setting for you.
+See [Why a sidecar?](#why-a-sidecar-not-an-excel-add-in).
 
 ---
 
@@ -108,7 +109,20 @@ and the generic IFERROR repair remains last.
 
 The home screen puts **VBA automation** first and **Formulas** second, and opens on VBA automation. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
 
-When Excel lacks “Trust access to the VBA project object model”, the preview offers an **Open Trust Center settings** button: it brings up Excel's Trust Center (`Tools → Macro → Security…`, falling back to `Tools → Options…`) and lists steps ①–③. After ticking the box, press **Recheck** — no need to regenerate the code.
+**The first run needs no Excel settings.** The app turns on “Trust access to the VBA project
+object model” itself (per-user registry `HKCU\Software\Microsoft\Office\<version>\Excel\Security\AccessVBOM=1`,
+written for every installed Office version; no admin rights, no change to macro security).
+
+Excel reads that flag only at start-up and writes its cached copy back on Quit, so when **Run now**
+finds it not yet in effect it restarts Excel once in this order: save the workbooks → close Excel →
+write the value → reopen the same workbooks (saved files come back as they were, the active file
+in front). One time only. An untitled workbook with unsaved edits is never thrown away for that
+restart — you are asked to save it first — and folder-level macros (batch merge, …) use a separate
+instance instead of touching the Excel you already have open.
+
+The manual **Open Trust Center settings** button only shows up when the value is locked by policy:
+it brings up Excel's Trust Center (`Tools → Macro → Security…`, falling back to `Tools → Options…`),
+lists steps ①–③, and **Recheck** picks the setting up without regenerating the code.
 
 Search is shared by both modes: a keyword always queries formulas and macro templates together, macro cards carry a `VBA` badge, and clicking a result opens the matching wizard or macro setup page. The mode button only decides what the empty state lists.
 
@@ -147,7 +161,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 
 Safety: no `MsgBox`, `Shell`, external programs, or file deletion in any template. Screen updating, alerts, and events are restored on both the success and failure paths. Before insertion the code is checked for `Option Explicit`, balanced blocks, dangerous APIs, unrestored Excel state, and hard-coded paths. Replacing an existing module exports a `.bas` backup first.
 
-Insertion requires a `.xlsm / .xlsb / .xls` workbook and **File → Options → Trust Center → Macro Settings → Trust access to the VBA project object model**. When that setting is off, insertion is disabled while **Copy code** remains available; the tool never edits the registry or lowers macro security.
+Insertion requires a `.xlsm / .xlsb / .xls` workbook; “Trust access to the VBA project object model” is turned on automatically on the first run (see above). Only that one value is written — macro security (`VBAWarnings`) and every other Excel setting stay exactly as they were.
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts the macro, runs it, and removes the temporary module again inside the same file; **Undo run** closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An .xlsx workbook is no longer a dead end**: Run now inserts the module into the open file, runs it, removes the module and saves the results back into that same .xlsx, so no extra .xlsm copy appears. Only **Insert module** still needs a real .xlsm to keep the macro around.
 
@@ -273,7 +287,7 @@ pyinstaller --onefile --windowed --name ClaraEasyExcel entry.py
 
 跨表查找 ships as its own EXE: **any Windows 10 / 11 machine with Microsoft Office installed can double-click it** — no Python, no ClaraEasyExcel install needed.
 
-Open Excel with the workbook you want to search → launch `跨表查找.exe` → type what to find → click 直接运行. The hits land in a new sheet (原表不动); 撤销运行 restores the pre-run file. First run needs "Trust access to the VBA project object model" enabled in Excel's Trust Center.
+Open Excel with the workbook you want to search → launch `跨表查找.exe` → type what to find → click 直接运行. The hits land in a new sheet (原表不动); 撤销运行 restores the pre-run file. The first run turns on "Trust access to the VBA project object model" automatically — no Excel options to visit.
 
 - **使用的工作簿**: leave it empty to use the active Excel window, or **drag an Excel file onto the window** (onto the box or anywhere in the window). The run then switches to that workbook, so multiple open files can't confuse it; if Excel is not running yet it opens the file for you and waits until it is ready.
 - **Excel window untouched**: when the result workbook is brought to the front, its previous size and maximised state are restored afterwards.
@@ -319,7 +333,17 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.26.5 (2026-12-24)
+### Latest — v1.26.6 (2026-12-24)
+
+- **A new user no longer has to visit Excel's options before the first Run now**: the app writes “Trust access to the VBA project object model” itself (`HKCU\Software\Microsoft\Office\<version>\Excel\Security\AccessVBOM=1`, for every installed Office version) — no dialog, no admin rights.
+- Two measured Excel behaviours set the order: the flag is **read only at start-up** (changing it in a running Excel has no effect), and a running Excel **writes its cached value back on Quit**. So the automatic path is fixed to “save the workbooks → close Excel → write the value → reopen the same workbooks, active one in front”; one time only, ~2.9 s end to end.
+- The preview no longer opens with a manual checklist: when the value is on and only the restart is missing it says “Run now restarts Excel once”, and the button stays enabled. The manual **Open Trust Center settings** route appears only when a policy locks the value.
+- **No work is ever dropped for that restart**: an untitled workbook with unsaved edits gets a “save it first” message instead of a silent close, and folder-level macros (batch merge, …) run in their own instance without touching the Excel the user already has open (verified: the user's data stayed untouched).
+- Only that one value is written; `VBAWarnings` and every other macro-security setting keep their original values. New module `mkr/vbom.py` owns the registry access and accepts a fake registry, so tests never touch the machine.
+- Verified on real Excel: with `AccessVBOM` cleared, **Run now** restarted Excel, ran the macro, wrote the correct result to disk, left no module in the `.xlsx`, and the registry ended at 1.
+- `ruff` clean, **667 tests passing**.
+
+### v1.26.5 (2026-12-24)
 
 - **Fixed 「财务：钱数大写」 adding a stray 「整」 when only jiao are present**: `53.5` used to read 「伍拾叁元伍角整」 and now reads 「伍拾叁元伍角」; 「整」 is only appended for whole yuan, so `53` still reads 「伍拾叁元整」.
 - Other wordings re-checked: `235.67 → 贰佰叁拾伍元陆角柒分`, `0.67 → 陆角柒分`, `0.5 → 伍角`, `-58.9 → 负伍拾捌元玖角`.
