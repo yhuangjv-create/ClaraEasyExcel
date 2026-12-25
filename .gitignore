@@ -16,3 +16,7 @@ packaging/build/
 *.log
 config.local.json
 .DS_Store
+
+# VIP signing private key — never commit (leaking it lets anyone mint codes)
+tools/vip_private_key.txt
+licences/

@@ -22,6 +22,9 @@ datas = [
     (str(PROJECT / "mkr" / "examples" / "files"), "mkr/examples/files"),
     # Window icon (also embedded in the EXE below, but Qt loads it at runtime).
     (str(PROJECT / "mkr" / "assets" / "clara.ico"), "mkr/assets"),
+    # Payment QR codes shown in the VIP activation window.
+    (str(PROJECT / "mkr" / "assets" / "qr_wechat.png"), "mkr/assets"),
+    (str(PROJECT / "mkr" / "assets" / "qr_alipay.jpg"), "mkr/assets"),
 ]
 
 # Not imported by the shipped code paths — dropping them keeps the folder small.

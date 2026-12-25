@@ -1,0 +1,89 @@
+name: Release installer
+
+# 全自动发版：改完代码把 mkr/__init__.py 的版本号 +1，然后 git push 到 main，
+# 这个工作流会在 GitHub 的 Windows 机器上打包，并把**安装版 EXE**（不含绿色版）
+# 发布到 ClaraEasyExcel-releases 仓库。软件里的自动更新随即能发现新版本。
+#
+# 版本号没变时不会重复发布，所以平时改代码照样 push，不会有副作用。
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mkr/**"
+      - "packaging/**"
+      - "tools/**"
+      - "entry.py"
+      - "pyproject.toml"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    env:
+      # PAT（classic，勾 repo）或 fine-grained（对 releases 仓库给 Contents: Read and write）
+      GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Read version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = python -c "import mkr; print(mkr.__version__)"
+          if (-not $v) { throw "cannot read mkr.__version__" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "version = $v"
+
+      - name: Skip when this version already exists
+        id: check
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          gh release view "v$v" -R yhuangjv-create/ClaraEasyExcel-releases *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "v$v 已经发布过，本次不重复发布。"
+            "exists=true" >> $env:GITHUB_OUTPUT
+          } else {
+            "exists=false" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Install build dependencies
+        if: steps.check.outputs.exists == 'false'
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "pyinstaller>=6"
+          choco install innosetup --no-progress -y
+
+      - name: Build installer and publish
+        if: steps.check.outputs.exists == 'false'
+        shell: pwsh
+        run: |
+          $subject = git log -1 --pretty=%s
+          $notes = "自动构建（${{ github.sha }}）`n`n$subject"
+          python tools\release.py --publish --notes $notes
+
+      - name: Summary
+        shell: pwsh
+        run: |
+          "版本：v${{ steps.ver.outputs.version }}" >> $env:GITHUB_STEP_SUMMARY
+          if ("${{ steps.check.outputs.exists }}" -eq "true") {
+            "结果：该版本已存在，跳过发布。" >> $env:GITHUB_STEP_SUMMARY
+          } else {
+            "结果：已构建并发布安装包到 ClaraEasyExcel-releases。" >> $env:GITHUB_STEP_SUMMARY
+          }

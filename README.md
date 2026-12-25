@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.26.7-blue)
+![Version](https://img.shields.io/badge/version-1.27.0-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
@@ -33,6 +33,7 @@ See [Why a sidecar?](#why-a-sidecar-not-an-excel-add-in).
 ## Table of contents
 
 - [Why a sidecar?](#why-a-sidecar-not-an-excel-add-in)
+- [Pricing &amp; licence (lifetime VIP)](#pricing--licence-lifetime-vip)
 - [Features](#features)
 - [Architecture](#architecture)
 - [Quick start](#quick-start)
@@ -55,6 +56,35 @@ See [Why a sidecar?](#why-a-sidecar-not-an-excel-add-in).
 The sidecar path is **simpler to build, simpler to ship, simpler to extend**.
 COM automation has been stable since Excel 2007 and will almost certainly remain
 stable for a decade — we rely on that.
+
+---
+
+## Pricing & licence (lifetime VIP)
+
+> In one line: **¥9.9 per PC, paid once** — ten free launches, then pay by scanning and the PC is a lifetime VIP: no further charges, free upgrades.
+
+- **Per-PC licence.** The machine code is derived from Windows `MachineGuid`, the C: volume serial and the CPU name; a VIP code only unlocks the PC it was issued for — copying the app to another machine makes the code useless.
+- **10 free launches.** The 11th launch opens the activation window; without a code the main window does not start.
+- **¥9.9, paid once.** The activation window shows the WeChat Pay and Alipay QR codes directly.
+- **How to activate.** Click **VIP** in the title bar (or wait for the window at launch) → copy the **machine code** and send it to the author → the author replies with the **activation code** or a `.lic` file → paste it (Ctrl+V) or click **Import file**, then **Activate VIP**.
+- **The VIP promise.** This PC keeps working forever, no further charges, free upgrades (reinstalling Windows or swapping the disk changes the machine code — the author re-issues a code for free).
+- **Anti-tamper.**
+  - Codes are **Ed25519 signatures**: the private key stays with the author (`tools/vip_private_key.txt`, git-ignored) while the app only embeds the public key `mkr/license.py: PUBLIC_KEY`. Reversing the EXE yields the public key and nothing else, so nobody can mint codes; each code is bound to one machine code and dies on any other PC.
+  - The trial counter and VIP state are written to three independent places (registry, `%APPDATA%`, `%LOCALAPPDATA%`) and HMAC-signed together with the machine code, so editing the number, deleting a copy or forging the content is detected and treated as "trial used up" (activation still works). That HMAC key is local: extracting it at most buys free launches, never a VIP code.
+  - A code is 103 characters (the signature itself), hence the paste box and the `.lic` import.
+
+Author-side key generation (`tools/make_key.py` and the private key are not shipped in the installer):
+
+```powershell
+python tools\make_key.py 3F7A-91C2-0B54-DE18
+# machine code: 3F7A-91C2-0B54-DE18
+# VIP code:     SKP6IIIFLC7JDZGSKXSW6B354RZRJ4KHAVP4F5Y2KQGQKVD2ETP2...
+# licence file: licences\ClaraEasyExcel-VIP-3F7A91C20B54DE18.lic
+```
+
+- `python tools\make_key.py --genkey` creates a new key pair (replace `PUBLIC_KEY` in `mkr/license.py` and rebuild; older codes stop working).
+- `licences/` and `tools/vip_private_key.txt` are git-ignored. **Back the private key up** — losing it means shipping a new key pair.
+- **Free upgrades without a server.** At start-up (and on demand from **Settings → Check now**) the app asks the public release repository for the newest version, compares tags and offers a one-click upgrade; it never uploads anything, and it stays silent when offline. Settings has a **Check for updates automatically** switch (on by default) for users who want the app to stay offline.
 
 ---
 
@@ -300,6 +330,19 @@ What the installer does:
 
 Under the hood: `packaging\ClaraEasyExcel.spec` (PyInstaller — one folder, no console, icon + version resource, all 74 example workbooks), `packaging\installer.iss` (Inno Setup 6), `packaging\build.py` (drives the whole chain, version taken from `mkr.__version__`). A missing `mkr\assets\clara.ico` is generated on the fly by `tools\make_icon.py`. Portable only: `python packaging\build.py --skip-setup`.
 
+### Releasing an update (no server needed)
+
+`mkr\updater.py` uses the public `yhuangjv-create/ClaraEasyExcel-releases` repository as its feed: it asks the "latest release" API for the tag, the installer asset and its SHA-256, compares versions and — only after the user clicks **Update now** — downloads over HTTPS, verifies the hash, then hands the file to a detached PowerShell that waits for the app to exit, installs silently (`/SILENT /NORESTART`) and reopens it. A release without a `SHA256:` line is never installed automatically, and an offline check is silently ignored.
+
+```powershell
+# Local fallback only — normal releases are published by GitHub Actions.
+python tools\release.py --publish --notes "……"
+```
+
+**Normal releases are fully automatic.** Bump `__version__` in `mkr\__init__.py`, push to `main`, and `.github\workflows\release.yml` builds on a Windows runner and publishes `ClaraEasyExcel-<version>-setup.exe` (installer only — no portable folder) to `yhuangjv-create/ClaraEasyExcel-releases`. Pushing code without bumping the version never republishes: the workflow skips any version that already has a release, so ordinary commits stay harmless.
+
+One-time setup: create a token that may write to the release repository and store it as the `RELEASES_TOKEN` secret of the source repository. The workflow then runs on its own — no commands to type, no server to keep.
+
 ### Standalone tool: 跨表查找.exe
 
 跨表查找 ships as its own EXE: **any Windows 10 / 11 machine with Microsoft Office installed can double-click it** — no Python, no ClaraEasyExcel install needed.
@@ -350,7 +393,19 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.26.7 (2026-12-24)
+### Latest — v1.27.0 (2026-12-25)
+
+- **Now paid, but only once:** ¥9.9 per PC, lifetime. New `mkr/license.py` (machine code, trial counter, VIP codes) and `mkr/license_gui.py` (activation window with the machine code, both payment QR codes and the code box); the title bar gained a **VIP** button.
+- **Ten free launches per PC**; from the 11th, the activation window must be satisfied before the main window opens. Once activated the PC stays VIP forever and upgrades are free.
+- **One PC, one licence:** machine code = first 16 hex of SHA-256(MachineGuid + C: volume serial + CPU name); VIP code = **Ed25519 signature** over it — the app ships the public key only, verifies offline, invalid on any other machine.
+- **Anti-tamper:** the private key lives only in `tools/vip_private_key.txt` (git-ignored), so a reversed EXE cannot mint codes; counter + VIP state live in the registry, `%APPDATA%` and `%LOCALAPPDATA%`, each HMAC-signed and bound to the machine code; the largest valid value wins, and when every copy fails to verify the trial is treated as used up (activation still works).
+- Added `mkr/ed25519.py` (pure-Python RFC 8032, no new dependency); `mkr/license.py` now verifies only. The activation window accepts a pasted 103-char code or an imported `.lic` file.
+- Added the author tool `tools\make_key.py` (issues codes + `.lic` files, `--genkey` rotates the key pair), shipped both QR images in the PyInstaller spec, and 19 tests in `tests/test_license.py` (RFC 8032 vectors, no-key-leak check).
+- **A settings window and free self-updates.** The title bar gained **Settings**: one switch for **Check for updates automatically** (on by default) plus **Check now**, the current version and the manual updater. `mkr/updater.py` reads the public release repository, compares tags, downloads over HTTPS, enforces the published SHA-256 and installs with `/SILENT /NORESTART` through a detached shell that reopens the app — no server of ours is involved, and an offline check is silently ignored.
+- `tools\release.py` packs, hashes and (with `gh`) publishes a release, always writing the `SHA256:` line the updater requires; `mkr/update_gui.py` holds the settings and update dialogs; `config.json` gained `auto_check_update` and `skipped_update_version` (a dismissed version is not offered twice).
+- `ruff` clean, **717 tests pass** (25 in `tests/test_updater.py`: version maths, GitHub payload parsing, checksum enforcement).
+
+### v1.26.7 (2026-12-24)
 
 - **Ready to hand to end users**: new `packaging\` chain — `python packaging\build.py` produces `ClaraEasyExcel-<version>-setup.exe` (~35 MB) with the app icon, EXE version resource, all 74 example workbooks, a Chinese setup wizard, Start-menu/desktop shortcuts and a proper uninstaller.
 - **Per-user install by default** (`%LOCALAPPDATA%\Programs\ClaraEasyExcel`, no UAC, no admin); the wizard also offers "install for all users". Silent deployment works: `setup.exe /VERYSILENT /DIR=...`. Uninstall removes the program and the `config.json` it created — never the user's workbooks.

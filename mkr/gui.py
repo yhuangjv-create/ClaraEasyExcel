@@ -56,6 +56,7 @@ from mkr.formulas import probe
 from mkr.formulas.base import ArgStep, FormulaBase, all_formula_names, get_formula
 from mkr.i18n import tr
 from mkr.intent import detect
+from mkr.license import License
 from mkr.vba import all_template_names, check_code, get_template
 from mkr.vba_gui import VbaPreviewScreen, VbaSetupScreen, _WidePopupComboBox
 
@@ -76,8 +77,9 @@ _OK = "#E9DFFB"
 DEFAULT_BASE = DEFAULT_THEME
 
 # Compact default window (v1.3.4): ~24 % narrower and ~30 % shorter than the
-# original 420x600, so the sidecar covers less of the spreadsheet.
-DEFAULT_W, DEFAULT_H = 320, 420
+# original 420x600, so the sidecar covers less of the spreadsheet.  A little
+# wider since the title bar gained the settings button.
+DEFAULT_W, DEFAULT_H = 356, 420
 MIN_W, MIN_H = 300, 360
 # Size shipped by earlier builds.  A saved geometry identical to it means the
 # user never resized the window, so it is safe to open at the new default.
@@ -2176,11 +2178,21 @@ class SidecarWindow(QWidget):
         title_label = self.title_label
         title_label.setStyleSheet(f"color: {_TEXT}; font-weight: bold; font-size: 12px; padding: 0 2px;")
         title_row.addWidget(title_label, stretch=1)
+        self.btn_vip = QPushButton()
+        self.btn_vip.setStyleSheet(Style.BTN_TITLE)
+        self.btn_vip.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_vip.clicked.connect(self._open_vip)
+        title_row.addWidget(self.btn_vip)
         self.btn_theme = QPushButton()
         self.btn_theme.setStyleSheet(Style.BTN_TITLE)
         self.btn_theme.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_theme.clicked.connect(self._show_theme_menu)
         title_row.addWidget(self.btn_theme)
+        self.btn_settings = QPushButton()
+        self.btn_settings.setStyleSheet(Style.BTN_TITLE)
+        self.btn_settings.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_settings.clicked.connect(self._open_settings)
+        title_row.addWidget(self.btn_settings)
         self.btn_lang = QPushButton()
         self.btn_lang.setStyleSheet(Style.BTN_TITLE)
         self.btn_lang.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -2270,7 +2282,12 @@ class SidecarWindow(QWidget):
             f"color: {_TEXT}; font-weight: bold; font-size: 12px; padding: 0 2px;"
         )
         self.btn_lang.setText(tr("btn_lang_zh", lang=lang) + " / " + tr("btn_lang_en", lang=lang))
+        lic = License.get()
+        self.btn_vip.setText(tr("vip_btn", lang=lang) + (" ✓" if lic.vip else ""))
+        self.btn_vip.setToolTip(tr("vip_btn_tip", lang=lang))
         self.btn_theme.setText(tr("btn_theme", lang=lang))
+        self.btn_settings.setText(tr("btn_settings", lang=lang))
+        self.btn_settings.setToolTip(tr("btn_settings_tip", lang=lang))
         self.btn_min.setText(tr("btn_min", lang=lang))
         self.btn_close.setText(tr("btn_close", lang=lang))
         self.home.refresh_texts()
@@ -2295,6 +2312,19 @@ class SidecarWindow(QWidget):
             self.setGeometry(
                 screen.right() - DEFAULT_W - 20, screen.top() + 40, DEFAULT_W, DEFAULT_H
             )
+
+    # ---------- VIP ----------
+    def _open_vip(self) -> None:
+        from mkr.license_gui import show_vip_dialog
+
+        show_vip_dialog(License.get(), self)
+        self._refresh_static_texts()
+
+    # ---------- settings ----------
+    def _open_settings(self) -> None:
+        from mkr.update_gui import SettingsDialog
+
+        SettingsDialog(self).exec()
 
     # ---------- theme ----------
     def _show_theme_menu(self) -> None:
@@ -3001,9 +3031,24 @@ def launch() -> int:
     bridge = ExcelComBridge()
     cfg = Config.get()
     set_base_color(None if cfg.theme == "auto" else cfg.theme)  # before widgets are built
+
+    # Licence gate: 10 free launches, then the VIP window must be satisfied.
+    # Imported here because mkr.license_gui pulls the palette out of this module.
+    from mkr.license_gui import ensure_licensed
+
+    if not ensure_licensed(License.get()):
+        return 0
+
     window = SidecarWindow(bridge)
     window.restore_last_state()
     window.show()
+
+    # Self-update: a deferred background check so it never delays the window
+    # or the Excel hook-up.  Silent when offline or already up to date.
+    from mkr.update_gui import auto_check
+
+    QTimer.singleShot(1500, lambda: auto_check(window))
+
     bridge.co_init()  # one-time COM apartment init on GUI thread
     if cfg.auto_connect:
         result = bridge.connect()

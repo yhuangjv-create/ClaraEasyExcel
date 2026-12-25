@@ -401,6 +401,114 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "zh": "把多个文本或单元格内容拼成一个字符串。",
         "en": "Joins multiple text items / cell values into one string.",
     },
+
+    # ---------- VIP licence ----------
+    "vip_title": {"zh": "ClaraEasyExcel · 终身 VIP", "en": "ClaraEasyExcel · Lifetime VIP"},
+    "vip_price": {
+        "zh": "9.9 元买断本机：一次付费，终身使用，后续升级免费，不再收费。",
+        "en": "¥9.9 per PC: pay once, use forever, free upgrades — no further charges.",
+    },
+    "vip_status_trial": {
+        "zh": "试用中：本机还可免费使用 {n} 次",
+        "en": "Trial: {n} free launches left on this PC",
+    },
+    "vip_status_expired": {
+        "zh": "免费试用已结束，扫码激活后可以继续使用",
+        "en": "The free trial is over — activate to keep using this PC",
+    },
+    "vip_status_vip": {
+        "zh": "本机已是终身 VIP 会员，感谢支持！",
+        "en": "This PC is a lifetime VIP — thank you!",
+    },
+    "vip_status_tampered": {
+        "zh": "本机试用记录校验失败（可能重装过系统或被修改），请扫码获取激活码",
+        "en": "The trial record on this PC does not verify (reinstalled or edited) — "
+              "scan to get an activation code",
+    },
+    "vip_machine_label": {"zh": "本机机器码", "en": "Machine code"},
+    "vip_copy": {"zh": "复制", "en": "Copy"},
+    "vip_copied": {"zh": "已复制 ✓", "en": "Copied ✓"},
+    "vip_qr_wechat": {"zh": "微信支付 · 9.9 元", "en": "WeChat Pay · ¥9.9"},
+    "vip_qr_alipay": {"zh": "支付宝 · 9.9 元", "en": "Alipay · ¥9.9"},
+    "vip_qr_missing": {"zh": "收款码图片缺失", "en": "Payment QR image missing"},
+    "vip_steps": {
+        "zh": "① 用微信或支付宝扫码支付 9.9 元\n"
+              "② 把上面的机器码发给作者（微信 / 邮箱均可）\n"
+              "③ 作者核对到账后回复本机的激活码（比较长，直接复制）\n"
+              "④ 把激活码粘贴到下面，或点「导入文件」选作者发来的 .lic 文件，"
+              "再点「激活 VIP」即成为终身会员",
+        "en": "① Scan with WeChat or Alipay and pay ¥9.9\n"
+              "② Send the machine code above to the author\n"
+              "③ The author replies with this PC's activation code (long — copy it)\n"
+              "④ Paste it below, or click “Import file” and pick the .lic file, "
+              "then click “Activate VIP”",
+    },
+    "vip_code_placeholder": {
+        "zh": "在这里粘贴激活码（Ctrl+V），或点「导入文件」",
+        "en": "Paste the code here (Ctrl+V), or click Import file",
+    },
+    "vip_import": {"zh": "导入文件", "en": "Import file"},
+    "vip_import_title": {"zh": "选择作者发来的授权文件", "en": "Choose the licence file from the author"},
+    "vip_import_bad": {
+        "zh": "这个文件里没有找到激活码，请让作者重新发送",
+        "en": "No activation code in that file — please ask the author to resend it",
+    },
+    "vip_activate": {"zh": "激活 VIP", "en": "Activate VIP"},
+    "vip_later": {"zh": "稍后再说", "en": "Later"},
+    "vip_quit": {"zh": "退出", "en": "Quit"},
+    "vip_close": {"zh": "关闭", "en": "Close"},
+    "vip_ok_title": {"zh": "激活成功", "en": "Activated"},
+    "vip_ok": {
+        "zh": "本机已永久激活为终身 VIP：后续版本免费升级，不再收费。",
+        "en": "This PC is now a lifetime VIP — free upgrades, no further charges.",
+    },
+    "vip_bad_title": {"zh": "激活失败", "en": "Activation failed"},
+    "vip_bad": {
+        "zh": "激活码不正确，或者不是这台电脑的激活码。请核对后重试。",
+        "en": "That code is wrong, or it belongs to another PC. Please check and retry.",
+    },
+    "vip_btn": {"zh": "VIP", "en": "VIP"},
+    "vip_btn_tip": {"zh": "激活 / 查看 VIP 会员", "en": "Activate / view VIP membership"},
+    # ---------- settings & self-update ----------
+    "btn_settings": {"zh": "设置", "en": "Settings"},
+    "btn_settings_tip": {"zh": "设置（自动更新）", "en": "Settings (auto-update)"},
+    "settings_title": {"zh": "设置", "en": "Settings"},
+    "settings_auto_update": {"zh": "自动检查更新", "en": "Check for updates automatically"},
+    "settings_auto_update_tip": {
+        "zh": "启动时只读取公开的版本号，不上传任何信息；发现新版本可一键升级，升级后仍是 VIP。",
+        "en": "On start-up the app only reads the public version number — nothing is uploaded. "
+        "New versions install in one click and keep your VIP status.",
+    },
+    "settings_dev_build": {
+        "zh": "当前是源码运行模式，自动更新只在安装版里可用。",
+        "en": "Auto-update is only available in the installed build, not when running from source.",
+    },
+    "settings_version": {"zh": "当前版本 {ver}", "en": "Current version {ver}"},
+    "settings_check_now": {"zh": "立即检查", "en": "Check now"},
+    "settings_checking": {"zh": "正在检查…", "en": "Checking…"},
+    "settings_up_to_date": {"zh": "已是最新版本（{ver}）", "en": "You are up to date ({ver})"},
+    "settings_check_failed": {
+        "zh": "检查更新失败：{err}（可稍后再试）",
+        "en": "Update check failed: {err} (try again later)",
+    },
+    "update_title": {"zh": "发现新版本 {ver}", "en": "Version {ver} is available"},
+    "update_current": {"zh": "当前 {cur} · 安装包 {size}", "en": "Current {cur} · installer {size}"},
+    "update_notes_label": {"zh": "更新内容", "en": "What's new"},
+    "update_no_notes": {"zh": "（此次发布没有填写说明）", "en": "(no release notes)"},
+    "update_now": {"zh": "立即更新", "en": "Update now"},
+    "update_later": {"zh": "稍后", "en": "Later"},
+    "update_open_page": {"zh": "打开发布页", "en": "Open download page"},
+    "update_downloading": {"zh": "正在下载 {done} {total}", "en": "Downloading {done} {total}"},
+    "update_ready": {
+        "zh": "下载完成，正在校验并安装。软件会自动关闭，装好后重新打开。",
+        "en": "Download finished — verifying and installing. The app closes and reopens itself.",
+    },
+    "update_failed": {"zh": "更新失败：{err}", "en": "Update failed: {err}"},
+    "update_no_checksum": {
+        "zh": "这次发布没有提供 SHA256 校验值，为保证安全已停止自动安装。请到发布页手动下载。",
+        "en": "This release has no SHA256 checksum, so auto-install is disabled for safety. "
+        "Please download it from the release page.",
+    },
 }
 
 

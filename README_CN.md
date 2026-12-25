@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![版本](https://img.shields.io/badge/version-1.26.7-blue)
+![版本](https://img.shields.io/badge/version-1.27.0-blue)
 [![许可证: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![平台](https://img.shields.io/badge/platform-windows-blue)
@@ -33,6 +33,7 @@ Excel 新手快速编写常用内部公式和常用 VBA 宏：
 ## 目录
 
 - [为什么选外挂而非 Excel 插件？](#为什么选外挂而非-excel-插件)
+- [收费与授权（终身 VIP）](#收费与授权终身-vip)
 - [功能特性](#功能特性)
 - [架构](#架构)
 - [快速开始](#快速开始)
@@ -54,6 +55,35 @@ Excel 新手快速编写常用内部公式和常用 VBA 宏：
 
 外挂路线 **开发更简单、发布更省心、扩展更自由**。COM 自动化接口自 Excel 2007
 以来一直稳定，十年内大概率不会变 —— 我们就赌这一点。
+
+---
+
+## 收费与授权（终身 VIP）
+
+> 一句话：**每台电脑 9.9 元买断**——先免费试用 10 次，之后扫码付费即成为终身 VIP；VIP 不再收费，后续升级免费。
+
+- **按台授权**：一个激活码只对一台电脑有效。机器码由 Windows `MachineGuid`、C 盘卷序列号与 CPU 型号算出，把程序拷到别的电脑上，激活码立刻失效。
+- **10 次免费试用**：同一台电脑可以免费启动 10 次；第 11 次启动会弹出激活窗口，不激活就进不了主界面。
+- **9.9 元买断**：激活窗口里直接给出微信 / 支付宝收款码，扫码付 9.9 元即可。
+- **开通步骤**：点标题栏的「VIP」（试用到期时也会自动弹出）→ 复制窗口中的 **本机机器码** 发给作者（微信 / 邮箱）→ 作者核对到账后回复 **激活码 / `.lic` 授权文件** → 在窗口里 Ctrl+V 粘贴，或点「导入文件」，再点「激活 VIP」，本机即刻终身 VIP。
+- **VIP 承诺**：本机永久有效、不再收任何费用、后续版本免费升级（重装系统或更换硬盘会改变机器码，联系作者免费换发即可）。
+- **防破解**：
+  - 激活码是 **Ed25519 非对称签名**——私钥只在作者手里（`tools/vip_private_key.txt`，已加入 `.gitignore`），程序里只内置公钥 `mkr/license.py: PUBLIC_KEY`。把 EXE 逆向也只能拿到公钥，**造不出激活码**；激活码又与本机机器码绑定，复制到别的电脑立刻失效。
+  - 试用次数与授权状态同时写进注册表、`%APPDATA%`、`%LOCALAPPDATA%` 三处并带 HMAC 签名——改小数字、删文件、伪造内容都会被识破，校验不通过按「试用已用完」处理（仍可正常激活）。这份 HMAC 密钥是本地密钥，逆出来最多伪造试用次数，换不到 VIP。
+  - 激活码有 103 位（签名本身的长度），所以窗口支持直接粘贴，也支持导入作者发来的 `.lic` 文件。
+
+作者侧开码（`tools/make_key.py` 与私钥都不进安装包）：
+
+```powershell
+python tools\make_key.py 3F7A-91C2-0B54-DE18
+# 机器码：3F7A-91C2-0B54-DE18
+# 激活码：SKP6IIIFLC7JDZGSKXSW6B354RZRJ4KHAVP4F5Y2KQGQKVD2ETP2KZRWTCSTRX4HSNZLO6CKV5LORKXD5MKCNFDXQPYJP3U277MXMCI
+# 授权文件已生成：licences\ClaraEasyExcel-VIP-3F7A91C20B54DE18.lic
+```
+
+- `python tools\make_key.py --genkey`：生成一对新密钥（同时要把 `mkr/license.py` 里的 `PUBLIC_KEY` 换成新公钥并重新打包，旧激活码随即失效）。
+- `licences/` 与 `tools/vip_private_key.txt` 都不会进 Git；**私钥务必备份到 U 盘 / 密码管理器**，丢了只能换新密钥重新发版。
+- **免费升级，不占服务器**：软件启动时（以及「设置 → 立即检查」）向公开的发布仓库询问最新版本号，有新版就提示一键升级；只读版本号、不上传任何信息，连不上网就静默跳过。「设置」里可关掉自动检查。
 
 ---
 
@@ -286,6 +316,19 @@ python packaging\build.py          # 一条命令：图标 → PyInstaller → I
 
 构建脚本要点：`packaging\ClaraEasyExcel.spec`（PyInstaller，一目录、无控制台、内嵌图标与版本信息、打包 74 个示例表格）、`packaging\installer.iss`（Inno Setup 6）、`packaging\build.py`（串起全流程，版本号取自 `mkr.__version__`）。首次构建前若缺 `mkr\assets\clara.ico`，`tools\make_icon.py` 会自动生成。只想要绿色版：`python packaging\build.py --skip-setup`。
 
+### 发一个新版本（不需要服务器）
+
+`mkr\updater.py` 把公开仓库 `yhuangjv-create/ClaraEasyExcel-releases` 当作更新源：读取「latest release」的版本标签、安装包与 SHA-256 → 比较版本 → 用户点「立即更新」才通过 HTTPS 下载 → 校验哈希 → 交给一个分离的 PowerShell 等待本程序退出、静默安装（`/SILENT /NORESTART`）并重新打开。**发布说明里没有 `SHA256:` 行的版本一律不会自动安装**，断网时静默跳过。
+
+```powershell
+# 本地兜底命令；正常发版由 GitHub Actions 自动完成，不用手敲。
+python tools\release.py --publish --notes "……"
+```
+
+**正常发版是全自动的**：把 `mkr\__init__.py` 里的 `__version__` 加一，`git push` 到 `main`，`.github\workflows\release.yml` 就会在 GitHub 的 Windows 机器上打包，并把 `ClaraEasyExcel-<版本>-setup.exe`（**只发安装版，不发绿色版**）发布到 `yhuangjv-create/ClaraEasyExcel-releases`。只改代码没升版本号时不会重复发布——工作流会跳过已存在的版本，所以平时提交代码没有任何副作用。
+
+一次性准备：创建一个对该发布仓库有写权限的令牌，存进源码仓库的 `RELEASES_TOKEN` Secret。之后全自动运行，不用敲命令、也不用维护服务器。
+
 ### 独立小工具：跨表查找.exe
 
 「跨表查找」单独打成了一个 EXE，**对方机器只要 Win10 / Win11 + 已安装 Microsoft Office 就能双击使用**，不用装 Python、不用装本软件。
@@ -336,7 +379,19 @@ MIT — 详见 [LICENSE](./LICENSE)
 <a id="版本更迭"></a>
 ## 版本更迭
 
-### 最新 — v1.26.7（2026-12-24）
+### 最新 — v1.27.0（2026-12-25）
+
+- **开始收费了，但只收一次**：每台电脑 9.9 元买断。新模块 `mkr/license.py` 负责机器码、试用计数与激活码校验，`mkr/license_gui.py` 是激活窗口（本机机器码 + 微信 / 支付宝收款码 + 激活码输入），主界面标题栏新增「VIP」按钮可随时查看。
+- **10 次免费试用**：同一台电脑免费启动 10 次，第 11 次启动先弹激活窗口，激活成功才继续进主界面；激活后永久有效、后续版本免费升级。
+- **一台电脑一个授权**：机器码 = SHA-256(MachineGuid + C 盘卷序列号 + CPU 型号) 取前 16 位；激活码 = **Ed25519 签名(机器码)**，程序只内置公钥，离线验签、换机失效。
+- **防破解**：私钥只存在于作者机器的 `tools/vip_private_key.txt`（`.gitignore` 已排除），安装包里只有公钥，逆向 EXE 无法生成激活码；试用次数与 VIP 状态同时写入注册表 `HKCU\Software\ClaraEasyExcel`、`%APPDATA%\ClaraEasyExcel\state.dat`、`%LOCALAPPDATA%\ClaraEasyExcel\.cee_state` 三处，每份都带 HMAC 签名并与机器码绑定；改数字或删单个文件取最大值仍然生效，全部改坏则按「试用已用完」处理（仍可正常激活）。
+- 新增 `mkr/ed25519.py`（纯 Python 的 RFC 8032 实现，无第三方依赖），`mkr/license.py` 改为只做验签；激活窗口支持粘贴长激活码或「导入文件」加载作者生成的 `.lic`。
+- 新增作者工具 `tools\make_key.py`：输入机器码即输出激活码并生成 `.lic` 授权文件，`--genkey` 可换新密钥对（不随安装包发布）；打包 spec 带上两张收款码；`tests/test_license.py` 共 19 项（含 RFC 8032 官方向量、私钥不外泄检查）。
+- **新增「设置」窗口与免费自动升级**：标题栏多了「设置」按钮，里面有 **自动检查更新** 开关（默认开）、**立即检查**、当前版本号与手动更新入口。`mkr/updater.py` 读取公开发布仓库 → 比对版本 → HTTPS 下载 → 强制校验发布说明里的 SHA-256 → 用分离进程静默安装并重开软件；全程不需要作者维护服务器，断网时静默跳过。
+- `tools\release.py` 一条命令完成打包、算哈希、（装了 `gh` 时）发布，并强制写入更新器要求的 `SHA256:` 行；`mkr/update_gui.py` 存放设置与更新两个对话框；`config.json` 新增 `auto_check_update`、`skipped_update_version`（点过「稍后」的版本不会反复打扰）。
+- `ruff` 通过，**717 项测试通过**（`tests/test_updater.py` 25 项：版本比较、GitHub 返回结构解析、校验和不符拒绝安装）。
+
+### v1.26.7（2026-12-24）
 
 - **可以直接发给用户安装了**：新增 `packaging\` 构建链，一条命令 `python packaging\build.py` 产出 `ClaraEasyExcel-<版本>-setup.exe`（约 35 MB）——应用图标、EXE 文件版本信息、74 个示例表格、中文安装向导、开始菜单/桌面快捷方式、卸载入口全部自动带上。
 - **默认按用户安装**（`%LOCALAPPDATA%\Programs\ClaraEasyExcel`，不弹 UAC、不要管理员），向导里可改选「为所有用户安装」；支持 `setup.exe /VERYSILENT /DIR=...` 静默部署；卸载只删程序与它自己生成的 `config.json`，绝不动用户的表格文件。
