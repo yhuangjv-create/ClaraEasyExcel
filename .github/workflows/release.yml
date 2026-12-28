@@ -108,16 +108,32 @@ jobs:
         shell: pwsh
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "pyinstaller>=6"
+          # Runtime deps (PySide6, pywin32) come from pyproject — PyInstaller needs them installed.
+          python -m pip install -e . "pyinstaller>=6"
           choco install innosetup --no-progress -y
 
       - name: Build installer and publish
         if: steps.check.outputs.exists == 'false'
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Continue'
           $subject = git log -1 --pretty=%s
           $notes = "自动构建（${{ github.sha }}）`n`n$subject"
-          python tools\release.py --publish --notes $notes
+          $log = Join-Path $env:RUNNER_TEMP "release.log"
+          python tools\release.py --publish --notes $notes 2>&1 | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) {
+            $line = Get-Content $log | Where-Object { $_ -match 'Error|error:|错误|Traceback|FAILED|failed' } | Select-Object -Last 1
+            if (-not $line) { $line = Get-Content $log | Select-Object -Last 1 }
+            $line = ("$line" -replace '\s+', ' ').Trim()
+            if ($line.Length -gt 130) { $line = $line.Substring(0, 130) }
+            Write-Host "::error::release failed: $line"
+            $env:GH_TOKEN = $env:BUILTIN_TOKEN
+            try {
+              gh api -X POST "repos/${{ github.repository }}/statuses/${{ github.sha }}" `
+                -f state=failure -f context=release-bot -f description="$line" | Out-Null
+            } catch { }
+            exit 1
+          }
 
       - name: Summary
         if: always()
