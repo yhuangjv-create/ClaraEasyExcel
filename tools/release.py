@@ -87,6 +87,13 @@ def publish(version: str, installer: Path, notes_file: Path) -> int:
 
 
 def main(argv: list[str]) -> int:
+    # CI consoles on Windows default to a legacy code page; never die on Chinese output.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
     parser = argparse.ArgumentParser(description="打包并发布新版本")
     parser.add_argument("--skip-build", action="store_true", help="不重新打包，直接用现有安装包")
     parser.add_argument("--notes", default="", help="本次更新说明（会写进发布说明）")

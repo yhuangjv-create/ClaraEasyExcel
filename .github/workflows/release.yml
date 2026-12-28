@@ -33,6 +33,9 @@ jobs:
       # PAT（classic 勾 repo）或 fine-grained（对 releases 仓库给 Contents: Read and write）
       GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
       BUILTIN_TOKEN: ${{ github.token }}
+      # Windows 运行器默认用 cp1252 输出，中文日志会抛 UnicodeEncodeError。
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: "utf-8"
 
     steps:
       - uses: actions/checkout@v4
