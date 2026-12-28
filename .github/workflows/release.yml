@@ -5,6 +5,7 @@ name: Release installer
 # 发布到 ClaraEasyExcel-releases 仓库。软件里的自动更新随即能发现新版本。
 #
 # 版本号没变时不会重复发布，所以平时改代码照样 push，不会有副作用。
+# 需要重跑某次发布时，在 Actions 页面点 “Re-run jobs”，或再改动本文件推一次。
 on:
   push:
     branches: [main]
