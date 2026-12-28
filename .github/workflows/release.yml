@@ -52,15 +52,30 @@ jobs:
       - name: Skip when this version already exists
         id: check
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
         run: |
           $v = "${{ steps.ver.outputs.version }}"
-          gh release view "v$v" -R yhuangjv-create/ClaraEasyExcel-releases *> $null
-          if ($LASTEXITCODE -eq 0) {
-            Write-Host "v$v 已经发布过，本次不重复发布。"
-            "exists=true" >> $env:GITHUB_OUTPUT
-          } else {
-            "exists=false" >> $env:GITHUB_OUTPUT
+          $ErrorActionPreference = 'Continue'
+          if (-not $env:GH_TOKEN) { throw "没有配置 RELEASES_TOKEN 这个 Secret。" }
+          try {
+            Invoke-RestMethod -TimeoutSec 30 `
+              -Uri "https://api.github.com/repos/yhuangjv-create/ClaraEasyExcel-releases/releases/tags/v$v" `
+              -Headers @{ Authorization = "Bearer $env:GH_TOKEN"; "User-Agent" = "release-bot" } | Out-Null
+            $exists = 'true'
+          } catch {
+            $code = 0
+            if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
+            if ($code -eq 404) {
+              $exists = 'false'
+            } elseif ($code -eq 401 -or $code -eq 403) {
+              throw "RELEASES_TOKEN 无效或没有 ClaraEasyExcel-releases 的写权限（HTTP $code）。"
+            } else {
+              throw "查询发布记录失败：HTTP $code"
+            }
           }
+          Write-Host "v$v exists = $exists"
+          "exists=$exists" >> $env:GITHUB_OUTPUT
 
       - name: Install build dependencies
         if: steps.check.outputs.exists == 'false'
