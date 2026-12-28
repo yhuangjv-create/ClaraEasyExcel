@@ -22,8 +22,12 @@ import sys
 import textwrap
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-if str(ROOT) not in sys.path:
+ROOT = (
+    Path(sys.executable).resolve().parent
+    if getattr(sys, "frozen", False)
+    else Path(__file__).resolve().parent.parent
+)
+if not getattr(sys, "frozen", False) and str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from mkr import ed25519  # noqa: E402
@@ -33,26 +37,53 @@ from mkr.license import (  # noqa: E402
     normalize_machine_code,
 )
 
-KEY_FILE = ROOT / "tools" / "vip_private_key.txt"
+FROZEN = bool(getattr(sys, "frozen", False))
 KEY_ENV = "CEE_VIP_KEY"
-OUT_DIR = ROOT / "licences"  # generated .lic files, git-ignored
+KEY_NAME = "vip_private_key.txt"
+# First hit wins: next to the EXE (or the project root), then tools/, then %APPDATA%.
+KEY_CANDIDATES = (
+    ROOT / KEY_NAME,
+    ROOT / "tools" / KEY_NAME,
+    Path(os.environ.get("APPDATA", "")) / "ClaraEasyExcel" / KEY_NAME,
+)
+KEY_FILE = KEY_CANDIDATES[0]  # where --genkey writes
+OUT_DIR = ROOT / "licences"  # generated .lic files
+BANNER = "ClaraEasyExcel 开码器 · 作者专用（内含私钥，切勿外发）"
+
+
+def _token_from(path: Path) -> str:
+    """First non-comment line of a key file (the 64-char hex seed)."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return ""
+    tokens = [ln.strip() for ln in lines if ln.strip() and not ln.strip().startswith("#")]
+    return tokens[0] if tokens else ""
+
+
+def _bundled_key() -> Path | None:
+    """The key baked into the single-file EXE by --add-data, if there is one."""
+    base = getattr(sys, "_MEIPASS", "")
+    if not base:
+        return None
+    path = Path(base) / KEY_NAME
+    return path if path.is_file() else None
 
 
 def load_seed() -> bytes:
-    """32-byte signing seed from the environment or the key file."""
+    """32-byte signing seed from the environment, a key file, or the bundled key."""
     raw = os.environ.get(KEY_ENV, "").strip()
     if not raw:
-        try:
-            lines = KEY_FILE.read_text(encoding="utf-8").splitlines()
-        except OSError:
-            lines = []
-        tokens = [ln.strip() for ln in lines if ln.strip() and not ln.strip().startswith("#")]
-        raw = tokens[0] if tokens else ""
+        for path in (*KEY_CANDIDATES, _bundled_key()):
+            if path is not None and path.is_file():
+                raw = _token_from(path)
+                if raw:
+                    break
     if not raw:
+        searched = "\n".join(f"  - {p}" for p in KEY_CANDIDATES)
         raise SystemExit(
-            f"找不到私钥：{KEY_FILE}\n"
-            f"先运行 python tools\\make_key.py --genkey 生成一对新密钥，"
-            f"或把私钥十六进制放进环境变量 {KEY_ENV}。"
+            f"找不到私钥，已查找：\n{searched}\n"
+            f"把 {KEY_NAME} 放到本程序旁边，或把私钥十六进制放进环境变量 {KEY_ENV}。"
         )
     try:
         seed = bytes.fromhex(raw)
@@ -104,7 +135,9 @@ def generate_keypair(force: bool) -> int:
     return 0
 
 
-def main(argv: list[str]) -> int:
+def _run(argv: list[str]) -> int:
+    print(BANNER)
+    print()
     if "--genkey" in argv[1:]:
         return generate_keypair(force="--force" in argv[1:])
 
@@ -132,6 +165,22 @@ def main(argv: list[str]) -> int:
     print(wrap_code(code))
     print(f"\n授权文件已生成：{path}（可直接发给用户，让他在激活窗口点「导入文件」）")
     return 0
+
+
+def main(argv: list[str]) -> int:
+    """Console entry point; the frozen EXE holds the window open for reading."""
+    try:
+        code = _run(argv)
+    except SystemExit as exc:  # load_seed reports problems by raising
+        if isinstance(exc.code, str):
+            print(exc.code)
+        code = 1
+    if FROZEN:
+        try:
+            input("\n按回车键关闭窗口…")
+        except (EOFError, KeyboardInterrupt):
+            pass
+    return code
 
 
 if __name__ == "__main__":
