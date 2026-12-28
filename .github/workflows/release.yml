@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: read
+  statuses: write # 出问题时的原因会写到提交状态上，方便排查
 
 concurrency:
   group: release
@@ -28,8 +29,9 @@ jobs:
   publish:
     runs-on: windows-latest
     env:
-      # PAT（classic，勾 repo）或 fine-grained（对 releases 仓库给 Contents: Read and write）
+      # PAT（classic 勾 repo）或 fine-grained（对 releases 仓库给 Contents: Read and write）
       GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+      BUILTIN_TOKEN: ${{ github.token }}
 
     steps:
       - uses: actions/checkout@v4
@@ -49,30 +51,53 @@ jobs:
           "version=$v" >> $env:GITHUB_OUTPUT
           Write-Host "version = $v"
 
-      - name: Skip when this version already exists
+      - name: Check the release repository and this version
         id: check
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
         run: |
-          $v = "${{ steps.ver.outputs.version }}"
           $ErrorActionPreference = 'Continue'
-          if (-not $env:GH_TOKEN) { throw "没有配置 RELEASES_TOKEN 这个 Secret。" }
+          $repo = 'yhuangjv-create/ClaraEasyExcel-releases'
+          $v = "${{ steps.ver.outputs.version }}"
+
+          function Fail([string]$text) {
+            Write-Host "::error::$text"
+            # 把原因写到提交状态，仓库首页就能看到（日志本身需要登录）
+            $env:GH_TOKEN = $env:BUILTIN_TOKEN
+            $short = $text
+            if ($short.Length -gt 130) { $short = $short.Substring(0, 130) }
+            try {
+              gh api -X POST "repos/${{ github.repository }}/statuses/${{ github.sha }}" `
+                -f state=failure -f context=release-bot -f description="$short" | Out-Null
+            } catch { }
+            throw $text
+          }
+
+          function StatusOf($err) {
+            if ($err.Exception.Response) { return [int]$err.Exception.Response.StatusCode }
+            return 0
+          }
+
+          if (-not $env:GH_TOKEN) {
+            Fail "没有配置 RELEASES_TOKEN：请在源码仓库 Settings → Secrets and variables → Actions 里添加"
+          }
+
+          # 1) 令牌能不能访问发布仓库（fine-grained 令牌没授权时这里会是 404）
           try {
-            Invoke-RestMethod -TimeoutSec 30 `
-              -Uri "https://api.github.com/repos/yhuangjv-create/ClaraEasyExcel-releases/releases/tags/v$v" `
+            Invoke-RestMethod -TimeoutSec 30 -Uri "https://api.github.com/repos/$repo" `
+              -Headers @{ Authorization = "Bearer $env:GH_TOKEN"; "User-Agent" = "release-bot" } | Out-Null
+          } catch {
+            $code = StatusOf $_
+            Fail "RELEASES_TOKEN 无法访问 $repo（HTTP $code）：检查令牌是否有效、是否勾选了该仓库的 Contents 写权限"
+          }
+
+          # 2) 这个版本是否已经发过
+          try {
+            Invoke-RestMethod -TimeoutSec 30 -Uri "https://api.github.com/repos/$repo/releases/tags/v$v" `
               -Headers @{ Authorization = "Bearer $env:GH_TOKEN"; "User-Agent" = "release-bot" } | Out-Null
             $exists = 'true'
           } catch {
-            $code = 0
-            if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
-            if ($code -eq 404) {
-              $exists = 'false'
-            } elseif ($code -eq 401 -or $code -eq 403) {
-              throw "RELEASES_TOKEN 无效或没有 ClaraEasyExcel-releases 的写权限（HTTP $code）。"
-            } else {
-              throw "查询发布记录失败：HTTP $code"
-            }
+            if ((StatusOf $_) -eq 404) { $exists = 'false' }
+            else { Fail "查询 v$v 的发布记录失败（HTTP $(StatusOf $_)）" }
           }
           Write-Host "v$v exists = $exists"
           "exists=$exists" >> $env:GITHUB_OUTPUT
@@ -94,11 +119,14 @@ jobs:
           python tools\release.py --publish --notes $notes
 
       - name: Summary
+        if: always()
         shell: pwsh
         run: |
           "版本：v${{ steps.ver.outputs.version }}" >> $env:GITHUB_STEP_SUMMARY
           if ("${{ steps.check.outputs.exists }}" -eq "true") {
             "结果：该版本已存在，跳过发布。" >> $env:GITHUB_STEP_SUMMARY
-          } else {
+          } elseif ("${{ job.status }}" -eq "success") {
             "结果：已构建并发布安装包到 ClaraEasyExcel-releases。" >> $env:GITHUB_STEP_SUMMARY
+          } else {
+            "结果：失败，原因见提交状态与日志。" >> $env:GITHUB_STEP_SUMMARY
           }
