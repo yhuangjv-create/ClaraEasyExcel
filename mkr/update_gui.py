@@ -286,10 +286,11 @@ class UpdateDialog(QDialog):
         self.btn_now.setEnabled(True)
         self.btn_later.setEnabled(True)
         self.status.clear()
+        key = "update_cert_failed" if updater.is_cert_error(error) else "update_failed"
         QMessageBox.warning(
             self,
             tr("update_title", lang=self.lang, ver=self.release.version),
-            tr("update_failed", lang=self.lang, err=error),
+            tr(key, lang=self.lang, err=error),
         )
 
 
@@ -367,6 +368,14 @@ class SettingsDialog(QDialog):
         self.btn_check.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_check.clicked.connect(self._check)
         footer.addWidget(self.btn_check)
+        # Escape hatch for a blocked TLS connection: the browser can still open
+        # the release page, so the customer can update by hand.
+        self.btn_page = QPushButton(tr("update_open_page", lang=self.lang))
+        self.btn_page.setStyleSheet(gui.Style.BTN_GHOST)
+        self.btn_page.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_page.clicked.connect(self._open_page)
+        self.btn_page.hide()
+        footer.addWidget(self.btn_page)
         footer.addStretch(1)
         btn_close = QPushButton(tr("vip_close", lang=self.lang))
         btn_close.setStyleSheet(gui.Style.BTN_GHOST)
@@ -376,6 +385,9 @@ class SettingsDialog(QDialog):
         outer.addLayout(footer)
 
     # ---------- behaviour ----------
+    def _open_page(self) -> None:
+        QDesktopServices.openUrl(QUrl(updater.RELEASES_PAGE))
+
     def _toggle_auto(self, checked: bool) -> None:
         cfg = Config.get()
         cfg.auto_check_update = bool(checked)
@@ -385,12 +397,15 @@ class SettingsDialog(QDialog):
         self.btn_check.setEnabled(False)
         self.btn_check.setText(tr("settings_checking", lang=self.lang))
         self.status.clear()
+        self.btn_page.hide()
 
         def _done(release, error) -> None:
             self.btn_check.setEnabled(True)
             self.btn_check.setText(tr("settings_check_now", lang=self.lang))
             if error or release is None:
-                self.status.setText(tr("settings_check_failed", lang=self.lang, err=error))
+                key = "update_cert_failed" if updater.is_cert_error(error) else "settings_check_failed"
+                self.status.setText(tr(key, lang=self.lang, err=error))
+                self.btn_page.show()
                 return
             if not updater.is_newer(release.version):
                 self.status.setText(

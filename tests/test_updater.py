@@ -159,3 +159,24 @@ def test_download_without_checksum_is_allowed_for_manual_use(tmp_path):
 def test_updates_need_a_frozen_build():
     # Pytest runs from source, so the shipped gate must report "unsupported".
     assert updater.updates_supported() is False
+
+
+@pytest.mark.parametrize(
+    "error, expected",
+    [
+        (
+            "<urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: "
+            "certificate has expired (_ssl.c:1006)>",
+            True,
+        ),
+        ("certificate verify failed: self-signed certificate", True),
+        ("<urlopen error [Errno 11001] getaddrinfo failed>", False),
+        ("<urlopen error _ssl.c:990: The handshake operation timed out>", False),
+        ("checksum mismatch", False),
+        ("", False),
+    ],
+)
+def test_certificate_failures_are_recognised(error, expected):
+    # The settings window swaps in a "check your clock / turn off the HTTPS
+    # interceptor" hint only for this class of failure.
+    assert updater.is_cert_error(error) is expected

@@ -58,6 +58,18 @@ def updates_supported() -> bool:
     return bool(getattr(sys, "frozen", False)) and os.name == "nt"
 
 
+# A local HTTPS interceptor (GitHub accelerator, antivirus web shield, company
+# proxy) or a wrong system clock makes the TLS handshake reject the certificate.
+# The failure arrives as a URLError message, so it is matched on its text.
+_CERT_MARKERS = ("CERTIFICATE_VERIFY_FAILED", "certificate verify failed")
+
+
+def is_cert_error(error: object) -> bool:
+    """True when the update server's certificate could not be verified."""
+    text = str(error)
+    return any(marker in text for marker in _CERT_MARKERS)
+
+
 def version_tuple(text: str) -> tuple[int, ...]:
     """'v1.27.1' → (1, 27, 1); 'nope' → ()."""
     numbers: list[int] = []

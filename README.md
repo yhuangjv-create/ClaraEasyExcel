@@ -393,7 +393,12 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.28.1 (2026-12-29)
+### Latest — v1.28.2 (2026-12-29)
+
+- **A readable message when the certificate check fails.** A wrong PC clock, or a GitHub accelerator / antivirus intercepting HTTPS, makes TLS report `CERTIFICATE_VERIFY_FAILED`. Instead of the raw English exception the customer now reads “Cannot reach the update server: its certificate could not be verified — check the PC clock, or turn off any GitHub accelerator / antivirus HTTPS scanning and retry”, with the original error kept as details.
+- **A way out when the check fails.** “Check now” in Settings grows an “Open download page” button so the installer can be fetched in a browser; a one-click update that fails at download time shows the same hint.
+
+### v1.28.1 (2026-12-29)
 
 - **The “check for updates automatically” tick in Settings now uses the app’s gold selection ring**: an 18px circle — hollow when off, gold outline on hover, gold fill with a pale-gold outline when on, exactly like the radio buttons elsewhere (the old 14px purple square was practically invisible on the purple card).
 
