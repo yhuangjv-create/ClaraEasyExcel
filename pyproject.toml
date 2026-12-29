@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ClaraEasyExcel"
-version = "1.26.7"
+version = "1.28.0"
 description = "A lightweight Excel assistant — float-sidecar window that writes and diagnoses common formulas and VBA on the active cell."
 readme = "README.md"
 license = { text = "MIT" }
@@ -27,7 +27,7 @@ packages = ["mkr", "mkr.examples", "mkr.formulas", "mkr.vba"]
 
 [tool.setuptools.package-data]
 "mkr.examples" = ["files/*.xlsx"]
-"mkr" = ["assets/*.ico"]
+"mkr" = ["assets/*.ico", "assets/*.png", "assets/*.jpg"]
 
 [tool.ruff]
 line-length = 120

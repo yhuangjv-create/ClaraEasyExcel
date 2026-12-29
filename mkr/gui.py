@@ -2290,6 +2290,7 @@ class SidecarWindow(QWidget):
         self.btn_settings.setToolTip(tr("btn_settings_tip", lang=lang))
         self.btn_min.setText(tr("btn_min", lang=lang))
         self.btn_close.setText(tr("btn_close", lang=lang))
+        self._sync_trial_lock()
         self.home.refresh_texts()
         self.wizard.refresh_texts()
         self.preview.refresh_texts()
@@ -2312,6 +2313,40 @@ class SidecarWindow(QWidget):
             self.setGeometry(
                 screen.right() - DEFAULT_W - 20, screen.top() + 40, DEFAULT_W, DEFAULT_H
             )
+
+    # ---------- trial ----------
+    def _sync_trial_lock(self) -> bool:
+        """Gray out the paid actions while the free runs are gone.  True → locked."""
+        locked = not License.get().can_run()
+        self.vba_setup.btn_run_now.setEnabled(not locked)
+        self.vba_setup.btn_generate.setEnabled(not locked)
+        return locked
+
+    def _trial_over(self) -> bool:
+        """Explain the lock, then open the VIP window.  True while still not VIP."""
+        self._set_status(lambda lang: tr("vip_locked", lang=lang))
+        self._sync_trial_lock()
+        self._open_vip()
+        return not License.get().can_run()
+
+    def _spend_trial(self) -> bool:
+        """Charge one free run for 生成代码 / 直接运行."""
+        if License.get().consume():
+            self._sync_trial_lock()
+            return True
+        self._trial_over()
+        return False
+
+    def _after_trial(self) -> None:
+        """The last free run has just been spent: lock up and offer VIP."""
+        if self._sync_trial_lock():
+            self._trial_over()
+
+    def _trial_blocked(self) -> bool:
+        """Entry-point gate: no new work once every free run is used up."""
+        if License.get().can_run():
+            return False
+        return self._trial_over()
 
     # ---------- VIP ----------
     def _open_vip(self) -> None:
@@ -2382,6 +2417,8 @@ class SidecarWindow(QWidget):
 
     # ---------- wizard flow ----------
     def _open_wizard(self, name: str) -> None:
+        if self._trial_blocked():
+            return
         self.wizard.start(name)
         self.stack.setCurrentWidget(self.wizard)
         Config.get().remember_feature("formula", name)
@@ -2429,13 +2466,17 @@ class SidecarWindow(QWidget):
 
     # ---------- VBA flow ----------
     def _open_vba(self, name: str) -> None:
+        if self._trial_blocked():
+            return
         self.vba_setup.start(name)
         self.stack.setCurrentWidget(self.vba_setup)
         Config.get().remember_feature("vba", name)
 
-    def _show_vba_preview(self) -> None:
+    def _show_vba_preview(self, *, spend: bool = True) -> None:
         template = self.vba_setup.template
         if template is None:
+            return
+        if spend and not self._spend_trial():
             return
         code = template.build(**self.vba_setup.values())
         issues = check_code(code)
@@ -2444,10 +2485,12 @@ class SidecarWindow(QWidget):
         self.vba_preview.set_undo_available(self._vba_undo is not None)
         self.vba_setup.set_undo_available(self._vba_undo is not None)
         self.stack.setCurrentWidget(self.vba_preview)
+        if spend:
+            self._after_trial()
 
     def _run_vba_from_setup(self) -> None:
         """直接运行 straight from the filled-in form, staying on that form."""
-        self._show_vba_preview()
+        self._show_vba_preview(spend=False)
         if self.stack.currentWidget() is not self.vba_preview:
             return
         self.stack.setCurrentWidget(self.vba_setup)
@@ -2555,6 +2598,8 @@ class SidecarWindow(QWidget):
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
+        if not self._spend_trial():
+            return
         running_key = "vba_run_running_standalone" if standalone else "vba_run_running"
         self._set_status(lambda lang: tr(running_key, lang=lang))
         self.vba_preview.show_message(tr(running_key, lang=lang))
@@ -2601,6 +2646,7 @@ class SidecarWindow(QWidget):
                 f"{tr('vba_run_failed', lang=lang)}\n{text}", warn=True
             )
             self._set_status(lambda lang: tr("vba_run_failed", lang=lang))
+        self._after_trial()
 
     def _undo_vba(self) -> None:
         lang = Config.get().lang
@@ -3032,8 +3078,9 @@ def launch() -> int:
     cfg = Config.get()
     set_base_color(None if cfg.theme == "auto" else cfg.theme)  # before widgets are built
 
-    # Licence gate: 10 free launches, then the VIP window must be satisfied.
-    # Imported here because mkr.license_gui pulls the palette out of this module.
+    # Licence gate: opening the app is free — the 5 free runs are spent by
+    # "Run now" / "Generate code".  Once they are gone this gate keeps the
+    # main window shut until the PC is VIP.
     from mkr.license_gui import ensure_licensed
 
     if not ensure_licensed(License.get()):

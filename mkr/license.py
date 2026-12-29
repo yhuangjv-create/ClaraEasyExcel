@@ -1,14 +1,15 @@
-"""Offline VIP licence — 10 free launches per PC, then a machine-bound code.
+"""Offline VIP licence — 5 free runs per PC, then a machine-bound code.
 
 How it works
 ------------
 * **One licence = one PC.**  The identity is a 16-hex *machine code* built from
   values that do not change between reboots (Windows ``MachineGuid``, the C:
   volume serial and the CPU name).
-* **Trial counter.**  Stored in three independent places (HKCU registry,
-  ``%APPDATA%``, ``%LOCALAPPDATA%``) and HMAC-signed together with the machine
-  code: editing a value, faking a low number or deleting one copy cannot hand
-  the free launches back.
+* **Trial counter.**  Spent by the paid actions — **Run now** and **Generate
+  code** — never by merely opening the window.  Stored in three independent
+  places (HKCU registry, ``%APPDATA%``, ``%LOCALAPPDATA%``) and HMAC-signed
+  together with the machine code: editing a value, faking a low number or
+  deleting one copy cannot hand the free runs back.
 * **VIP code.**  An Ed25519 signature over the machine code, produced by the
   author's private key and checked here with the public key only.  Reversing
   the EXE yields no way to mint codes, and a code is useless on another PC.
@@ -29,7 +30,7 @@ from mkr import ed25519
 
 # ---------- product constants ----------
 APP_NAME = "ClaraEasyExcel"
-TRIAL_LIMIT = 10
+TRIAL_LIMIT = 5
 PRICE_YUAN = "9.9"
 
 _REG_PATH = r"Software\ClaraEasyExcel"
@@ -350,11 +351,20 @@ class License:
         return self.vip or self.used < TRIAL_LIMIT
 
     # ---- writing ----
-    def register_launch(self) -> None:
-        """Count this launch; VIP machines only re-stamp missing copies."""
-        if not self.vip:
-            self.used += 1
+    def consume(self) -> bool:
+        """Spend one trial for Run now / Generate code.
+
+        True when the action may go ahead (VIP machines never count), False
+        once every free run has been used — the caller must then lock the
+        features and show the VIP window.
+        """
+        if self.vip:
+            return True
+        if self.used >= TRIAL_LIMIT:
+            return False
+        self.used += 1
         self._persist()
+        return True
 
     def activate(self, code: str) -> bool:
         if not verify_activation(self.machine, code, self.public_key):

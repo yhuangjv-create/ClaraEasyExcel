@@ -409,8 +409,12 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "en": "¥9.9 per PC: pay once, use forever, free upgrades — no further charges.",
     },
     "vip_status_trial": {
-        "zh": "试用中：本机还可免费使用 {n} 次",
-        "en": "Trial: {n} free launches left on this PC",
+        "zh": "试用中：本机还可免费生成 / 运行 {n} 次",
+        "en": "Trial: {n} free runs (generate or run) left on this PC",
+    },
+    "vip_locked": {
+        "zh": "免费试用次数已用完：功能已锁定，激活 VIP 后继续使用",
+        "en": "Free trials used up — features are locked; activate VIP to continue",
     },
     "vip_status_expired": {
         "zh": "免费试用已结束，扫码激活后可以继续使用",

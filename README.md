@@ -61,10 +61,10 @@ stable for a decade — we rely on that.
 
 ## Pricing & licence (lifetime VIP)
 
-> In one line: **¥9.9 per PC, paid once** — ten free launches, then pay by scanning and the PC is a lifetime VIP: no further charges, free upgrades.
+> In one line: **¥9.9 per PC, paid once** — five free runs (each click on **Run now** or **Generate code** counts as one), then pay by scanning and the PC is a lifetime VIP: no further charges, free upgrades.
 
 - **Per-PC licence.** The machine code is derived from Windows `MachineGuid`, the C: volume serial and the CPU name; a VIP code only unlocks the PC it was issued for — copying the app to another machine makes the code useless.
-- **10 free launches.** The 11th launch opens the activation window; without a code the main window does not start.
+- **5 free runs.** Opening the app is free; the counter only drops when the tool is actually used — one run per click on **Run now** or **Generate code**. After the fifth run every feature locks and the activation window opens; without a code the app cannot generate or run anything (and the window also gates the next launch).
 - **¥9.9, paid once.** The activation window shows the WeChat Pay and Alipay QR codes directly.
 - **How to activate.** Click **VIP** in the title bar (or wait for the window at launch) → copy the **machine code** and send it to the author → the author replies with the **activation code** or a `.lic` file → paste it (Ctrl+V) or click **Import file**, then **Activate VIP**.
 - **The VIP promise.** This PC keeps working forever, no further charges, free upgrades (reinstalling Windows or swapping the disk changes the machine code — the author re-issues a code for free).
@@ -393,7 +393,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.27.0 (2026-12-25)
+### Latest — v1.28.0 (2026-12-28)
+
+- **The trial now counts actions, and 10 → 5.** Opening the app no longer costs anything: only a real use does — each click on **Run now** or **Generate code** counts as one (running straight from the form builds the preview internally but still counts once; a missing Excel, a failed code check or a cancelled confirmation costs nothing).
+- **Everything locks at zero.** When the fifth run is spent, **Run now** / **Generate code** grey out, every feature entry point is refused and the VIP window opens; if the counter is already empty, the next launch is gated by the activation window. VIP machines never count.
+- `mkr/license.py` swaps `register_launch()` (per launch) for `consume()` (per action); `ensure_licensed()` no longer counts at start-up and only gates an exhausted PC. New text key `vip_locked`; the trial hint now reads “N free runs (generate or run) left”.
+
+### v1.27.0 (2026-12-25)
 
 - **Now paid, but only once:** ¥9.9 per PC, lifetime. New `mkr/license.py` (machine code, trial counter, VIP codes) and `mkr/license_gui.py` (activation window with the machine code, both payment QR codes and the code box); the title bar gained a **VIP** button.
 - **Ten free launches per PC**; from the 11th, the activation window must be satisfied before the main window opens. Once activated the PC stays VIP forever and upgrades are free.

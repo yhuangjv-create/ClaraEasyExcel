@@ -1,4 +1,4 @@
-"""Offline licence: Ed25519 codes, machine binding and the 10-launch trial.
+"""Offline licence: Ed25519 codes, machine binding and the 5-run trial.
 
 Every test injects its own FileStore list (and, where signing is involved, its
 own throw-away key pair) so the real registry / %APPDATA% state and the author's
@@ -146,16 +146,17 @@ def test_state_blob_does_not_transfer_between_machines():
 
 
 # ---------- trial counter ----------
-def test_trial_allows_ten_launches_then_gates(tmp_path):
+def test_trial_allows_five_runs_then_gates(tmp_path):
     paths = _paths(tmp_path)
     lic = _license(paths)
 
     for _ in range(TRIAL_LIMIT):
-        assert lic.can_run()
-        lic.register_launch()
+        assert lic.consume()
 
     assert lic.remaining == 0
     assert not lic.can_run()
+    assert not lic.consume()  # the sixth click is refused
+    assert lic.used == TRIAL_LIMIT  # ...and does not inflate the counter
     assert _license(paths).used == TRIAL_LIMIT
 
 
@@ -163,7 +164,7 @@ def test_deleting_one_copy_does_not_reset_the_trial(tmp_path):
     paths = _paths(tmp_path)
     lic = _license(paths)
     for _ in range(4):
-        lic.register_launch()
+        lic.consume()
 
     paths[0].unlink()
     assert _license(paths).used == 4
@@ -176,7 +177,7 @@ def test_hand_edited_counter_is_detected_and_blocked(tmp_path):
     paths = _paths(tmp_path)
     lic = _license(paths)
     for _ in range(3):
-        lic.register_launch()
+        lic.consume()
 
     paths[0].unlink()  # hidden files cannot be overwritten, only replaced
     paths[0].write_text("0~-~DEADBEEFDEADBEEFDEAD", encoding="utf-8")
@@ -190,7 +191,7 @@ def test_activate_makes_the_pc_vip_for_good(tmp_path):
     paths = _paths(tmp_path)
     lic = _license(paths)
     for _ in range(TRIAL_LIMIT):
-        lic.register_launch()
+        lic.consume()
     assert not lic.can_run()
 
     assert lic.activate(_code())
@@ -198,7 +199,7 @@ def test_activate_makes_the_pc_vip_for_good(tmp_path):
 
     restarted = _license(paths)
     assert restarted.vip
-    restarted.register_launch()  # VIP launches never consume the counter
+    assert restarted.consume()  # VIP runs never consume the counter
     assert restarted.used == TRIAL_LIMIT
 
 

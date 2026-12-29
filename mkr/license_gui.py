@@ -1,10 +1,11 @@
 """VIP activation window.
 
 Two jobs:
-  * ``ensure_licensed()`` — the start-up gate.  Ten free launches, then the
-    window below has to be satisfied before the app opens.
+  * ``ensure_licensed()`` — the start-up gate.  Five free runs ("Run now" /
+    "Generate code"); once they are gone the app only opens for VIP machines.
   * ``show_vip_dialog()`` — the same window, opened on demand from the title
-    bar so a trial user can activate whenever they want.
+    bar (or when the last free run is spent) so a trial user can activate
+    whenever they want.
 
 Colours and QSS come from :mod:`mkr.gui` (imported lazily: gui imports this
 module from ``launch()``).
@@ -238,13 +239,13 @@ def show_vip_dialog(lic: License, parent: QWidget | None = None) -> bool:
 
 
 def ensure_licensed(lic: License | None = None) -> bool:
-    """Start-up gate.  False → the caller must not open the main window."""
+    """Start-up gate.  False → the caller must not open the main window.
+
+    Opening the app is free; the trial counter is only spent by Run now /
+    Generate code (see :meth:`mkr.license.License.consume`).
+    """
     lic = lic or License.get()
-    if lic.vip:
-        lic.register_launch()  # re-stamps copies that were deleted
-        return True
     if lic.can_run():
-        lic.register_launch()
         return True
     LicenseDialog(lic, expired=True).exec()
     return lic.vip
