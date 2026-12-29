@@ -2262,7 +2262,6 @@ class SidecarWindow(QWidget):
         self.preview.back_requested.connect(self._back_to_wizard)
         self.preview.write_requested.connect(self._write_to_excel)
         self.preview.copy_requested.connect(self._copy_formula)
-        self.vba_setup.generated.connect(self._show_vba_preview)
         self.vba_setup.cancelled.connect(self._go_home)
         self.vba_setup.run_requested.connect(self._run_vba_from_setup)
         self.vba_setup.undo_requested.connect(self._undo_vba)
@@ -2319,10 +2318,9 @@ class SidecarWindow(QWidget):
 
     # ---------- trial ----------
     def _sync_trial_lock(self) -> bool:
-        """Gray out the paid actions while the free runs are gone.  True → locked."""
+        """Gray out 直接运行 while the free runs are gone.  True → locked."""
         locked = not License.get().can_run()
         self.vba_setup.btn_run_now.setEnabled(not locked)
-        self.vba_setup.btn_generate.setEnabled(not locked)
         return locked
 
     def _trial_over(self) -> bool:
@@ -2333,7 +2331,7 @@ class SidecarWindow(QWidget):
         return not License.get().can_run()
 
     def _spend_trial(self) -> bool:
-        """Charge one free run for 生成代码 / 直接运行."""
+        """Charge one free run for 直接运行."""
         if License.get().consume():
             self._sync_trial_lock()
             return True
@@ -2475,28 +2473,32 @@ class SidecarWindow(QWidget):
         self.stack.setCurrentWidget(self.vba_setup)
         Config.get().remember_feature("vba", name)
 
-    def _show_vba_preview(self, *, spend: bool = True) -> None:
+    def _fill_vba_preview(self) -> bool:
+        """Build the code for the current form values into the code screen.
+
+        The code screen is no longer a destination — 直接运行 on the form is the
+        only flow — but it still holds the generated module plus the run result.
+        """
         template = self.vba_setup.template
         if template is None:
-            return
-        if spend and not self._spend_trial():
-            return
+            return False
         code = template.build(**self.vba_setup.values())
         issues = check_code(code)
         status = self.bridge.vba_status() if self.bridge.is_connected() else None
         self.vba_preview.set_content(template, code, issues, status)
         self.vba_preview.set_undo_available(self._vba_undo is not None)
         self.vba_setup.set_undo_available(self._vba_undo is not None)
-        self.stack.setCurrentWidget(self.vba_preview)
-        if spend:
-            self._after_trial()
+        return True
+
+    def _show_vba_preview(self) -> None:
+        """Build the code and put the code screen on top (tests / debugging)."""
+        if self._fill_vba_preview():
+            self.stack.setCurrentWidget(self.vba_preview)
 
     def _run_vba_from_setup(self) -> None:
         """直接运行 straight from the filled-in form, staying on that form."""
-        self._show_vba_preview(spend=False)
-        if self.stack.currentWidget() is not self.vba_preview:
+        if not self._fill_vba_preview():
             return
-        self.stack.setCurrentWidget(self.vba_setup)
         before = self.vba_preview.result_label.text()
         self._run_vba_direct()
         # The result text lives on the code screen; mirror it so nobody misses a

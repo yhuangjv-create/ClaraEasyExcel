@@ -139,8 +139,9 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     "vba_level_intermediate": {"zh": "中级", "en": "Intermediate"},
     "vba_level_advanced": {"zh": "高级", "en": "Advanced"},
     "vba_setup_hint": {
-        "zh": "填好后生成代码，先看静态检查结果，再决定是否插入。",
-        "en": "Generate the code, review the static checks, then decide whether to insert.",
+        "zh": "填好参数后点「直接运行」，结果会显示在下方；跑错了可以点「撤销运行」。",
+        "en": "Fill in the options and press “Run now” — the result shows below, "
+        "and “Undo run” reverts it.",
     },
     "vba_current_sheet": {
         "zh": "当前工作表：{sheet}",
@@ -150,7 +151,6 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "zh": "当前工作表：{sheet}（工作簿：{workbook}）",
         "en": "Active sheet: {sheet} (workbook: {workbook})",
     },
-    "vba_generate": {"zh": "生成代码 →", "en": "Generate code →"},
     "vba_cancel": {"zh": "取消", "en": "Cancel"},
     "example_button": {"zh": "示例 ▾", "en": "Example ▾"},
     "example_preview": {"zh": "预览示例（直接打开）", "en": "Preview the example (open it)"},

@@ -140,6 +140,18 @@ def test_vba_mode_lists_templates_and_opens_setup(app):
     win.close()
 
 
+def test_setup_form_runs_without_a_generate_button(app):
+    # 直接运行 is the only way forward: no 生成代码 button, no code page on top.
+    win = _new_window(app)
+    win._open_vba("MergeSheets")
+    app.processEvents()
+
+    assert not hasattr(win.vba_setup, "btn_generate")
+    assert win.stack.currentWidget() is win.vba_setup
+    assert win.vba_setup.btn_run_now.text() == "直接运行"
+    win.close()
+
+
 def test_preview_generates_code_and_inserts_module(app, monkeypatch):
     win = _new_window(app)
     win._open_vba("MergeSheets")

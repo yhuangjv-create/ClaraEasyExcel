@@ -61,10 +61,10 @@ stable for a decade — we rely on that.
 
 ## Pricing & licence (lifetime VIP)
 
-> In one line: **¥9.9 per PC, paid once** — five free runs (each click on **Run now** or **Generate code** counts as one), then pay by scanning and the PC is a lifetime VIP: no further charges, free upgrades.
+> In one line: **¥9.9 per PC, paid once** — five free runs (each click on **Run now** counts as one), then pay by scanning and the PC is a lifetime VIP: no further charges, free upgrades.
 
 - **Per-PC licence.** The machine code is derived from Windows `MachineGuid`, the C: volume serial and the CPU name; a VIP code only unlocks the PC it was issued for — copying the app to another machine makes the code useless.
-- **5 free runs.** Opening the app is free; the counter only drops when the tool is actually used — one run per click on **Run now** or **Generate code**. After the fifth run every feature locks and the activation window opens; without a code the app cannot generate or run anything (and the window also gates the next launch).
+- **5 free runs.** Opening the app is free; the counter only drops when the tool is actually used — one run per click on **Run now**. After the fifth run every feature locks and the activation window opens; without a code the app cannot run anything (and the window also gates the next launch).
 - **¥9.9, paid once.** The activation window shows the WeChat Pay and Alipay QR codes directly.
 - **How to activate.** Click **VIP** in the title bar (or wait for the window at launch) → copy the **machine code** and send it to the author → the author replies with the **activation code** or a `.lic` file → paste it (Ctrl+V) or click **Import file**, then **Activate VIP**.
 - **The VIP promise.** This PC keeps working forever, no further charges, free upgrades (reinstalling Windows or swapping the disk changes the machine code — the author re-issues a code for free).
@@ -137,7 +137,7 @@ and the generic IFERROR repair remains last.
 
 ### VBA automation (v1.26.4 — thirty-one macros)
 
-The home screen puts **VBA automation** first and **Formulas** second, and opens on VBA automation. Every macro follows the same path: a few parameters → readable generated code → static checks → insert a `Clara_*` module → optionally run on an isolated copy.
+The home screen puts **VBA automation** first and **Formulas** second, and opens on VBA automation. Every macro follows the same path: a few parameters → press **Run now** → readable code is generated and statically checked → a `Clara_*` module is inserted → it runs → one click undoes it. The filled-in form is now the only page in the flow: the **Generate code** button and the separate code-preview page are gone.
 
 **The first run needs no Excel settings.** The app turns on “Trust access to the VBA project
 object model” itself (per-user registry `HKCU\Software\Microsoft\Office\<version>\Excel\Security\AccessVBOM=1`,
@@ -150,9 +150,9 @@ in front). One time only. An untitled workbook with unsaved edits is never throw
 restart — you are asked to save it first — and folder-level macros (batch merge, …) use a separate
 instance instead of touching the Excel you already have open.
 
-The manual **Open Trust Center settings** button only shows up when the value is locked by policy:
-it brings up Excel's Trust Center (`Tools → Macro → Security…`, falling back to `Tools → Options…`),
-lists steps ①–③, and **Recheck** picks the setting up without regenerating the code.
+When the value is locked by policy the automatic switch fails and the form says why: tick “Trust access
+to the VBA project object model” in Excel's Trust Center by hand, then press **Run now** again — no
+restart of the app needed.
 
 Search is shared by both modes: a keyword always queries formulas and macro templates together, macro cards carry a `VBA` badge, and clicking a result opens the matching wizard or macro setup page. The mode button only decides what the empty state lists.
 
@@ -393,7 +393,13 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.28.2 (2026-12-29)
+### Latest — v1.29.0 (2026-12-29)
+
+- **One entry point for every macro.** The parameter forms no longer carry a **Generate code** button and no longer jump to a code-preview page: fill in the options, press **Run now**, and the app generates the code, runs the static checks, inserts the `Clara_*` module and runs it, with the result reported as a single line on the form.
+- **Run now** is now the only primary button, at the bottom-right of the form; **Undo run** stays bottom-left and appears after a run. The form's hint text matches the new flow.
+- The trial follows the flow: one free run per click on **Run now** (still five in total); cancelling, a missing Excel connection or a failed code check never counts.
+
+### v1.28.2 (2026-12-29)
 
 - **A readable message when the certificate check fails.** A wrong PC clock, or a GitHub accelerator / antivirus intercepting HTTPS, makes TLS report `CERTIFICATE_VERIFY_FAILED`. Instead of the raw English exception the customer now reads “Cannot reach the update server: its certificate could not be verified — check the PC clock, or turn off any GitHub accelerator / antivirus HTTPS scanning and retry”, with the original error kept as details.
 - **A way out when the check fails.** “Check now” in Settings grows an “Open download page” button so the installer can be fetched in a browser; a one-click update that fails at download time shows the same hint.

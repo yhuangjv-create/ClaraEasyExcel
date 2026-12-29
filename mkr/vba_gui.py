@@ -631,7 +631,6 @@ class FlowLayout(QLayout):
 
 
 class VbaSetupScreen(QWidget):
-    generated = Signal()
     cancelled = Signal()
     # Same actions as the last screen, so a filled-in form can run right away.
     run_requested = Signal()
@@ -740,13 +739,15 @@ class VbaSetupScreen(QWidget):
         self.btn_example.setMenu(self._example_menu)
         bottom.addWidget(self.btn_example)
         bottom.addStretch(1)
-        self.btn_generate = QPushButton()
-        self.btn_generate.setStyleSheet(style.BTN)
-        self.btn_generate.clicked.connect(self._on_generate)
-        bottom.addWidget(self.btn_generate)
+        # 直接运行 is the one way out of this form: the code preview screen is
+        # no longer a destination, so the run button takes the primary slot.
+        self.btn_run_now = QPushButton()
+        self.btn_run_now.setStyleSheet(style.BTN)
+        self.btn_run_now.clicked.connect(self._on_run_now)
+        bottom.addWidget(self.btn_run_now)
         v.addLayout(bottom)
 
-        # Second row: 撤销运行 sits bottom-left, 直接运行 bottom-right.
+        # Second row: 撤销运行 appears only while a direct run can be reverted.
         actions = QHBoxLayout()
         self.btn_undo_now = QPushButton()
         self.btn_undo_now.setStyleSheet(style.BTN_GHOST)
@@ -754,10 +755,6 @@ class VbaSetupScreen(QWidget):
         self.btn_undo_now.setVisible(False)
         actions.addWidget(self.btn_undo_now)
         actions.addStretch(1)
-        self.btn_run_now = QPushButton()
-        self.btn_run_now.setStyleSheet(style.BTN_GHOST)
-        self.btn_run_now.clicked.connect(self._on_run_now)
-        actions.addWidget(self.btn_run_now)
         v.addLayout(actions)
 
     # ---------- lifecycle ----------
@@ -780,7 +777,6 @@ class VbaSetupScreen(QWidget):
         lang = Config.get().lang
         self.hint.setText(tr("vba_setup_hint", lang=lang))
         self.btn_cancel.setText(tr("vba_cancel", lang=lang))
-        self.btn_generate.setText(tr("vba_generate", lang=lang))
         self.btn_run_now.setText(tr("vba_run", lang=lang))
         self.btn_run_now.setToolTip(tr("vba_run_note", lang=lang))
         self.btn_undo_now.setText(tr("vba_undo", lang=lang))
@@ -1380,16 +1376,6 @@ class VbaSetupScreen(QWidget):
         self._pick_key = None
         super().hideEvent(event)
 
-    def _on_generate(self) -> None:
-        if self.template is None:
-            return
-        errors = self.template.validate(self.values())
-        if errors:
-            self.error.setText("\n".join(errors))
-            return
-        self.error.setText("")
-        self.generated.emit()
-
     def _on_run_now(self) -> None:
         if self.template is None:
             return
@@ -1418,9 +1404,8 @@ class VbaSetupScreen(QWidget):
         self.hint.setStyleSheet(style.LABEL_TIP)
         self.error.setStyleSheet(style.LABEL_WARN)
         self.btn_cancel.setStyleSheet(style.BTN_GHOST)
-        self.btn_run_now.setStyleSheet(style.BTN_GHOST)
+        self.btn_run_now.setStyleSheet(style.BTN)
         self.btn_undo_now.setStyleSheet(style.BTN_GHOST)
-        self.btn_generate.setStyleSheet(style.BTN)
 
 
 class VbaPreviewScreen(QWidget):
