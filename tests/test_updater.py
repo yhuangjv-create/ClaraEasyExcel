@@ -161,6 +161,13 @@ def test_updates_need_a_frozen_build():
     assert updater.updates_supported() is False
 
 
+def test_offline_links_point_at_real_hosts():
+    # Shown to customers who cannot reach GitHub at all.
+    assert updater.BAIDU_PAGE.startswith("https://pan.baidu.com/s/")
+    assert updater.BAIDU_CODE in updater.BAIDU_PAGE
+    assert updater.RELEASES_PAGE.startswith("https://github.com/")
+
+
 @pytest.mark.parametrize(
     "error, expected",
     [

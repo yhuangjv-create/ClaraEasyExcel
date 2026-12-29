@@ -25,6 +25,10 @@ from mkr import __version__
 REPO = "yhuangjv-create/ClaraEasyExcel-releases"
 API_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
+# Fallback for machines that cannot reach GitHub at all (many customers need an
+# accelerator for it): the same installer is mirrored on Baidu Netdisk.
+BAIDU_PAGE = "https://pan.baidu.com/s/1fY5zMaptp1pmiwxUpSfpmQ?pwd=9999"
+BAIDU_CODE = "9999"
 
 ASSET_PREFIX = "claraeasyexcel-"
 ASSET_SUFFIX = "-setup.exe"

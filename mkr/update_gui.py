@@ -49,6 +49,17 @@ def _human_size(size: int) -> str:
     return ""
 
 
+def _links_text(lang: str) -> str:
+    """Where to get the installer by hand when GitHub is unreachable."""
+    return tr(
+        "update_manual_links",
+        lang=lang,
+        baidu=updater.BAIDU_PAGE,
+        pwd=updater.BAIDU_CODE,
+        gh=updater.RELEASES_PAGE,
+    )
+
+
 class _CheckWorker(QObject):
     """Runs one GitHub request off the GUI thread."""
 
@@ -290,7 +301,7 @@ class UpdateDialog(QDialog):
         QMessageBox.warning(
             self,
             tr("update_title", lang=self.lang, ver=self.release.version),
-            tr(key, lang=self.lang, err=error),
+            tr(key, lang=self.lang, err=error) + "\n\n" + _links_text(self.lang),
         )
 
 
@@ -376,6 +387,13 @@ class SettingsDialog(QDialog):
         self.btn_page.clicked.connect(self._open_page)
         self.btn_page.hide()
         footer.addWidget(self.btn_page)
+        # Mirrors the installer for customers who cannot open GitHub at all.
+        self.btn_baidu = QPushButton(tr("update_open_baidu", lang=self.lang))
+        self.btn_baidu.setStyleSheet(gui.Style.BTN_GHOST)
+        self.btn_baidu.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_baidu.clicked.connect(self._open_baidu)
+        self.btn_baidu.hide()
+        footer.addWidget(self.btn_baidu)
         footer.addStretch(1)
         btn_close = QPushButton(tr("vip_close", lang=self.lang))
         btn_close.setStyleSheet(gui.Style.BTN_GHOST)
@@ -388,6 +406,9 @@ class SettingsDialog(QDialog):
     def _open_page(self) -> None:
         QDesktopServices.openUrl(QUrl(updater.RELEASES_PAGE))
 
+    def _open_baidu(self) -> None:
+        QDesktopServices.openUrl(QUrl(updater.BAIDU_PAGE))
+
     def _toggle_auto(self, checked: bool) -> None:
         cfg = Config.get()
         cfg.auto_check_update = bool(checked)
@@ -398,14 +419,21 @@ class SettingsDialog(QDialog):
         self.btn_check.setText(tr("settings_checking", lang=self.lang))
         self.status.clear()
         self.btn_page.hide()
+        self.btn_baidu.hide()
 
         def _done(release, error) -> None:
             self.btn_check.setEnabled(True)
             self.btn_check.setText(tr("settings_check_now", lang=self.lang))
             if error or release is None:
                 key = "update_cert_failed" if updater.is_cert_error(error) else "settings_check_failed"
-                self.status.setText(tr(key, lang=self.lang, err=error))
+                self.status.setText(
+                    tr(key, lang=self.lang, err=error) + "\n\n" + _links_text(self.lang)
+                )
+                self.status.setTextInteractionFlags(
+                    Qt.TextInteractionFlag.TextSelectableByMouse
+                )
                 self.btn_page.show()
+                self.btn_baidu.show()
                 return
             if not updater.is_newer(release.version):
                 self.status.setText(

@@ -393,7 +393,11 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.29.0 (2026-12-29)
+### Latest — v1.29.1 (2026-12-29)
+
+- **Offline download links whenever an update fails.** Many customers cannot reach the update server without a GitHub accelerator. A failed check or a failed one-click update now lists the **Baidu Netdisk** installer link (`https://pan.baidu.com/s/1fY5zMaptp1pmiwxUpSfpmQ?pwd=9999`, code 9999) and the **GitHub release page** in the message itself (the text is selectable, so it can be copied), and Settings gains a “Baidu Netdisk” button that opens the folder in the browser.
+
+### v1.29.0 (2026-12-29)
 
 - **One entry point for every macro.** The parameter forms no longer carry a **Generate code** button and no longer jump to a code-preview page: fill in the options, press **Run now**, and the app generates the code, runs the static checks, inserts the `Clara_*` module and runs it, with the result reported as a single line on the form.
 - **Run now** is now the only primary button, at the bottom-right of the form; **Undo run** stays bottom-left and appears after a run. The form's hint text matches the new flow.

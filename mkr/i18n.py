@@ -502,6 +502,7 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     "update_now": {"zh": "立即更新", "en": "Update now"},
     "update_later": {"zh": "稍后", "en": "Later"},
     "update_open_page": {"zh": "打开发布页", "en": "Open download page"},
+    "update_open_baidu": {"zh": "百度网盘下载", "en": "Baidu Netdisk"},
     "update_downloading": {"zh": "正在下载 {done} {total}", "en": "Downloading {done} {total}"},
     "update_ready": {
         "zh": "下载完成，正在校验并安装。软件会自动关闭，装好后重新打开。",
@@ -510,12 +511,17 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     "update_failed": {"zh": "更新失败：{err}", "en": "Update failed: {err}"},
     "update_cert_failed": {
         "zh": "连不上更新服务器：证书校验失败。请先校准电脑时间（设置 → 时间和语言 → 自动设置时间），"
-        "或关闭 GitHub 加速器、杀毒软件的 HTTPS 扫描后重试；也可以点「打开发布页」手动下载安装包。"
-        "（详情：{err}）",
+        "或关闭 GitHub 加速器、杀毒软件的 HTTPS 扫描后重试。（详情：{err}）",
         "en": "Cannot reach the update server: its certificate could not be verified. "
         "Check the PC clock (Settings → Time & language → set time automatically), or turn off any "
-        "GitHub accelerator / antivirus HTTPS scanning and retry. You can also press "
-        "“Open download page” and install by hand. (details: {err})",
+        "GitHub accelerator / antivirus HTTPS scanning and retry. (details: {err})",
+    },
+    # Shown whenever an update cannot be fetched: most customers need no GitHub
+    # access at all, because the same installer sits on Baidu Netdisk.
+    "update_manual_links": {
+        "zh": "也可以手动下载安装包覆盖升级：\n百度网盘：{baidu}（提取码 {pwd}）\nGitHub：{gh}",
+        "en": "You can also install the new version by hand:\n"
+        "Baidu Netdisk: {baidu} (code {pwd})\nGitHub: {gh}",
     },
     "update_no_checksum": {
         "zh": "这次发布没有提供 SHA256 校验值，为保证安全已停止自动安装。请到发布页手动下载。",
