@@ -5,11 +5,10 @@ like :mod:`mkr.license_gui`, because gui imports this module from ``launch()``).
 """
 from __future__ import annotations
 
-import tempfile
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, QUrl, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
@@ -90,7 +89,7 @@ class _DownloadWorker(QObject):
         threading.Thread(target=self._run, daemon=True).start()
 
     def _run(self) -> None:
-        dest = Path(tempfile.gettempdir()) / self.release.asset_name
+        dest = updater.update_dir() / self.release.asset_name
         try:
             updater.download(
                 self.release.asset_url,
@@ -284,10 +283,30 @@ class UpdateDialog(QDialog):
         )
 
     def _on_done(self, path: str) -> None:
-        self.status.setText(tr("update_ready", lang=self.lang))
+        self.bar.setRange(0, 100)
+        self.bar.setValue(100)
         if not updater.install_and_restart(Path(path)):
-            self._on_failed("launcher failed")
+            self._offer_manual_install(path)
             return
+        self.status.setText(tr("update_ready", lang=self.lang, path=path))
+        # Keep the window up long enough to read where the file went; the helper
+        # waits for this process, so it only installs after the app is gone.
+        QTimer.singleShot(2500, self._quit_app)
+
+    def _offer_manual_install(self, path: str) -> None:
+        """The silent install could not even be handed over: do it by hand."""
+        self.bar.hide()
+        self.btn_now.setEnabled(True)
+        self.btn_later.setEnabled(True)
+        QMessageBox.warning(
+            self,
+            tr("update_title", lang=self.lang, ver=self.release.version),
+            tr("update_install_manual", lang=self.lang, path=path),
+        )
+        self.status.clear()
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(path).parent)))
+
+    def _quit_app(self) -> None:
         app = QApplication.instance()
         if app is not None:
             app.quit()

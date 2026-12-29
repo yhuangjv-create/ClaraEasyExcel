@@ -393,7 +393,15 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.29.1 (2026-12-29)
+### Latest — v1.29.2 (2026-12-29)
+
+- **Fixed “the bar hits 100% and everything vanishes”.** The one-click update used to save the installer into `%TEMP%` and run it through one very long `-Command`; if that was blocked (antivirus, policy, a space in the path) it failed silently — the window just disappeared and the file was nowhere to be found. Now:
+  - the installer is kept in `%LOCALAPPDATA%\ClaraEasyExcel\update\`, that path is printed under the progress bar, and the window stays up for 2.5 s;
+  - the install step is a generated `install-update.ps1` in the same folder (no command-line quoting): wait for this process → `/SILENT /CLOSEAPPLICATIONS` → reopen the app, with every step appended to `update.log`;
+  - if the helper cannot even be started the dialog no longer pretends success: it shows the installer path and opens the folder so it can be double-clicked.
+- Installers already downloaded by 1.29.1 and earlier live in `%TEMP%\ClaraEasyExcel-<version>-setup.exe` and can be run directly.
+
+### v1.29.1 (2026-12-29)
 
 - **Offline download links whenever an update fails.** Many customers cannot reach the update server without a GitHub accelerator. A failed check or a failed one-click update now lists the **Baidu Netdisk** installer link (`https://pan.baidu.com/s/1fY5zMaptp1pmiwxUpSfpmQ?pwd=9999`, code 9999) and the **GitHub release page** in the message itself (the text is selectable, so it can be copied), and Settings gains a “Baidu Netdisk” button that opens the folder in the browser.
 

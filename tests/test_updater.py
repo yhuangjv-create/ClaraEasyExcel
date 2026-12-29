@@ -168,6 +168,32 @@ def test_offline_links_point_at_real_hosts():
     assert updater.RELEASES_PAGE.startswith("https://github.com/")
 
 
+def test_update_dir_is_a_findable_appdata_folder(tmp_path, monkeypatch):
+    # %TEMP% gets cleaned and customers cannot find the file to install by hand.
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    assert updater.update_dir() == tmp_path / "ClaraEasyExcel" / "update"
+
+
+def test_helper_script_waits_installs_and_relaunches(tmp_path):
+    installer = tmp_path / "My App-1.2.3-setup.exe"  # a space must survive quoting
+    target = tmp_path / "ClaraEasyExcel.exe"
+    log = tmp_path / "update.log"
+    script = updater._helper_script(installer, target, log, 4242)
+
+    assert "Get-Process -Id 4242" in script
+    assert "WaitForExit" in script
+    assert f"-FilePath '{installer}'" in script
+    assert "'/SILENT'" in script
+    assert f"-FilePath '{target}'" in script
+    assert f"$log = '{log}'" in script
+    assert "Write-Log" in script
+
+
+def test_install_and_restart_refuses_a_missing_installer(tmp_path):
+    # A vanished download must fail loudly instead of closing the app.
+    assert updater.install_and_restart(tmp_path / "gone-setup.exe") is False
+
+
 @pytest.mark.parametrize(
     "error, expected",
     [

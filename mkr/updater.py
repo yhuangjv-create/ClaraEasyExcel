@@ -200,22 +200,89 @@ def download(
     return dest
 
 
+HELPER_NAME = "install-update.ps1"
+LOG_NAME = "update.log"
+
+
+def update_dir() -> Path:
+    """Where installers are kept: ``%LOCALAPPDATA%\\ClaraEasyExcel\\update``.
+
+    Not %TEMP%: the customer has to be able to find the file by hand when the
+    silent install is blocked (antivirus, policy), and Temp gets cleaned.
+    """
+    base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
+    root = Path(base) if base else Path.home() / ".claraeasyexcel"
+    return root / "ClaraEasyExcel" / "update"
+
+
+def _ps_quote(value: Path | str) -> str:
+    """A single-quoted PowerShell literal; embedded quotes are doubled."""
+    return "'" + str(value).replace("'", "''") + "'"
+
+
+def _helper_script(installer: Path, target: Path, log_path: Path, pid: int) -> str:
+    """The deferred half of an update: wait for us, install, relaunch, log it."""
+    return (
+        "$ErrorActionPreference = 'Continue'\n"
+        f"$log = {_ps_quote(log_path)}\n"
+        "function Write-Log($m) {\n"
+        "  try { Add-Content -LiteralPath $log "
+        "-Value (((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $m)) } catch {}\n"
+        "}\n"
+        "Write-Log 'update helper started'\n"
+        f"try {{ $p = Get-Process -Id {pid} -ErrorAction SilentlyContinue; "
+        "if ($p) { $p.WaitForExit() } } "
+        "catch { Write-Log ('wait failed: ' + $_) }\n"
+        "Write-Log 'app exited, running the installer'\n"
+        "try {\n"
+        f"  $proc = Start-Process -FilePath {_ps_quote(installer)} "
+        "-ArgumentList '/SILENT','/NORESTART','/CLOSEAPPLICATIONS','/RESTARTAPPLICATIONS' "
+        "-Wait -PassThru\n"
+        "  Write-Log ('installer exit code: ' + $proc.ExitCode)\n"
+        "} catch { Write-Log ('installer failed: ' + $_) }\n"
+        f"try {{ Start-Process -FilePath {_ps_quote(target)}; Write-Log 'relaunched' }} "
+        "catch { Write-Log ('relaunch failed: ' + $_) }\n"
+    )
+
+
 def install_and_restart(installer: Path) -> bool:
-    """Hand the EXE to a detached shell: wait for us to exit, install, relaunch."""
+    """Hand the EXE to a detached shell: wait for us to exit, install, relaunch.
+
+    The work goes into a script *file* next to the installer instead of a long
+    ``-Command`` string, so paths with spaces survive intact, and every step is
+    appended to ``update.log`` — a silent installer that dies leaves evidence
+    instead of vanishing with the progress bar.
+    """
     if os.name != "nt":
         return False
+    installer = Path(installer)
+    if not installer.is_file():
+        return False
     target = Path(sys.executable)
-    script = (
-        f"$p = Get-Process -Id {os.getpid()} -ErrorAction SilentlyContinue; "
-        "if ($p) { $p.WaitForExit() }; "
-        f"Start-Process -FilePath '{installer}' "
-        "-ArgumentList '/SILENT','/NORESTART' -Wait; "
-        f"Start-Process -FilePath '{target}'"
-    )
+    folder = installer.parent
+    script_path = folder / HELPER_NAME
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        # utf-8-sig: Windows PowerShell 5 reads a BOM-less file as ANSI
+        script_path.write_text(
+            _helper_script(installer, target, folder / LOG_NAME, os.getpid()),
+            encoding="utf-8-sig",
+        )
+    except OSError:
+        return False
     flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
         subprocess.Popen(  # noqa: S603 - fixed, self-built command line
-            ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", script],
+            [
+                "powershell",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-WindowStyle",
+                "Hidden",
+                "-File",
+                str(script_path),
+            ],
             close_fds=True,
             creationflags=flags,
         )
