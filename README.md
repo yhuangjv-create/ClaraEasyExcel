@@ -393,7 +393,11 @@ MIT — see [LICENSE](./LICENSE)
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.28.0 (2026-12-28)
+### Latest — v1.28.1 (2026-12-29)
+
+- **The “check for updates automatically” tick in Settings now uses the app’s gold selection ring**: an 18px circle — hollow when off, gold outline on hover, gold fill with a pale-gold outline when on, exactly like the radio buttons elsewhere (the old 14px purple square was practically invisible on the purple card).
+
+### v1.28.0 (2026-12-28)
 
 - **The trial now counts actions, and 10 → 5.** Opening the app no longer costs anything: only a real use does — each click on **Run now** or **Generate code** counts as one (running straight from the form builds the preview internally but still counts once; a missing Excel, a failed code check or a cancelled confirmation costs nothing).
 - **Everything locks at zero.** When the fifth run is spent, **Run now** / **Generate code** grey out, every feature entry point is refused and the VIP window opens; if the counter is already empty, the next launch is gated by the activation window. VIP machines never count.

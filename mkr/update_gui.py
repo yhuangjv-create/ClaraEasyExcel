@@ -322,10 +322,11 @@ class SettingsDialog(QDialog):
             + "QLabel { background: transparent; border: none; }"
             + f"""
             QCheckBox {{ background: transparent; color: {gui._TEXT}; font-size: 12px; spacing: 8px; }}
-            QCheckBox::indicator {{ width: 14px; height: 14px; border-radius: 4px;
-                                    border: 1px solid {gui._BORDER}; background: {gui._BG_DEEP}; }}
-            QCheckBox::indicator:checked {{ background: {gui._ACCENT_HOVER};
-                                            border: 1px solid {gui._ACCENT_HOVER}; }}
+            QCheckBox::indicator {{ width: 18px; height: 18px; border-radius: 10px;
+                                    border: 2px solid {gui._BORDER_SOFT}; background: {gui._BG_DEEP}; }}
+            QCheckBox::indicator:hover {{ border: 2px solid {gui._WARN}; }}
+            QCheckBox::indicator:checked {{ background: {gui._WARN};
+                                            border: 2px solid {gui._WARN_RING}; }}
             QCheckBox:disabled {{ color: {gui._TEXT_DIM}; }}
             """
         )

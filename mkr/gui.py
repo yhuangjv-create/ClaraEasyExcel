@@ -72,6 +72,9 @@ _ACCENT_HOVER = "#744DA9"
 _TEXT = "#F6F1FD"
 _TEXT_DIM = "#DCCEF2"
 _WARN = "#FFD27A"
+# Pale halo around a picked control, so the gold "chosen" mark reads as a ring
+# rather than a flat disc.  Shared by the radios and the settings checkbox.
+_WARN_RING = "#FFE9B8"
 _OK = "#E9DFFB"
 
 DEFAULT_BASE = DEFAULT_THEME
@@ -368,7 +371,7 @@ def _rebuild_style() -> None:
         }}
         QRadioButton::indicator:hover {{ border: 2px solid {_WARN}; }}
         QRadioButton::indicator:checked {{
-            border: 2px solid #FFE9B8; background: {_WARN};
+            border: 2px solid {_WARN_RING}; background: {_WARN};
         }}
         QRadioButton:checked {{ color: {_TEXT}; font-weight: 600; }}
     """
