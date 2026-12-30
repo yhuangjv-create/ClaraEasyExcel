@@ -1,4 +1,4 @@
-MIT License
+MIT License (source code) + commercial terms for the official builds
 
 Copyright (c) 2026 yhuangjv-create
 
@@ -19,3 +19,64 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+================================================================================
+商业发行条款 / Commercial terms for the official builds
+================================================================================
+
+上面一段是标准的 MIT 授权，规范的是**源代码**：你可以自由使用、修改、合并、
+再分发本仓库的代码。以下条款只针对**作者本人发布的官方安装包和授权服务**，
+不改变上面 MIT 授权对源代码的效力。
+
+1. 官方安装包是商业软件，采用「先试用、后付费」模式：每台电脑可免费试用
+   5 次「直接运行」（生成代码不再单独计数）。试用用完后，所有功能锁定，
+   需缴费解锁才能继续使用。
+
+2. 价格与授权范围：9.9 元 / 台电脑，一次付费终身使用（VIP）。VIP 用户后续
+   所有版本升级免费，作者不再另行收费。授权与机器码绑定，每台电脑一个
+   激活码，不可转让。
+
+3. 激活码由作者使用私钥（Ed25519）签发，客户端只内置公钥验签。任何破解、
+   绕过、伪造激活状态、篡改本机授权记录或传播破解工具的行为，均视为违反
+   本条款；作者保留停止提供更新与技术支持的权利。
+
+4. 未激活状态下软件只提供有限试用，不构成对全部功能的授权；试用期间的
+   使用结果仍受上面「按现状提供、不提供任何担保」的免责声明约束。
+
+5. 从第三方渠道获得的副本，不享受本条款第 2 条承诺的免费升级与技术支持；
+   请以作者发布页和官方网盘中的安装包为准。
+
+6. 条款如有调整，以发布页当次版本随附的说明为准；已付费的 VIP 用户不受
+   后续涨价影响。
+
+--------------------------------------------------------------------------------
+English summary (the Chinese text above is authoritative)
+--------------------------------------------------------------------------------
+
+The MIT grant above covers the **source code**. The following applies only to
+the **official installers published by the author** and to the activation
+service; it does not narrow the MIT grant for the source code.
+
+1. Official builds are commercial software on a try-before-you-buy basis: each
+   computer gets 5 free "Run now" actions. When they are used up every feature
+   is locked until an unlock code is entered.
+
+2. Price and scope: CNY 9.9 per computer, one-time payment, lifetime use (VIP).
+   VIP users receive all future versions free of charge. A licence is bound to
+   the machine code of one computer and is not transferable.
+
+3. Activation codes are signed by the author with an Ed25519 private key; the
+   client only carries the public key. Cracking, bypassing, forging activation
+   state, tampering with the local licence records, or distributing crack tools
+   violates these terms, and the author may stop providing updates and support.
+
+4. An unactivated copy is a limited trial only and conveys no licence to the
+   full feature set; trial use remains subject to the "as is", no-warranty
+   disclaimer above.
+
+5. Copies obtained from third-party channels do not carry the free upgrades and
+   support promised in clause 2. Always use the installers from the author's
+   release page or the official netdisk folder.
+
+6. Terms may be revised with each published version; users who already paid are
+   not affected by later price increases.

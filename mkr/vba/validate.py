@@ -1,8 +1,9 @@
 """Static checks that run before generated VBA is allowed into a workbook.
 
 The validator is deliberately conservative: it blocks code that would hang an
-unattended run (modal dialogs), delete files, leave Excel in a broken state, or
-fail to compile because of unbalanced blocks.  It never rewrites code.
+unattended run (modal dialogs), delete files, leave Excel in a broken state,
+fail to compile (unbalanced blocks, VBA keywords used as variable names), or
+otherwise not run.  It never rewrites code.
 """
 from __future__ import annotations
 
@@ -45,6 +46,25 @@ _DANGEROUS = [
      "直接读写文件前请确认路径和编码。",
      "Review the path and encoding before reading or writing files."),
 ]
+
+# Words VBA refuses as a variable name: "Dim local As String" is a compile
+# error ("Expected: identifier"), and a compile error kills the whole module,
+# so the macro never even starts.  Only true reserved words are listed —
+# contextual keywords such as Name, Date or Format are legal identifiers, and
+# flagging them would block working code.
+_RESERVED_WORDS = {
+    "addressof", "alias", "as", "byref", "byval", "call", "case", "const",
+    "declare", "dim", "do", "each", "else", "elseif", "end", "enum", "erase",
+    "event", "exit", "false", "for", "friend", "function", "global", "gosub",
+    "goto", "if", "implements", "in", "is", "let", "lib", "local", "loop",
+    "lset", "me", "mod", "new", "next", "nothing", "not", "null", "on",
+    "option", "optional", "paramarray", "preserve", "private", "property",
+    "public", "raiseevent", "redim", "resume", "return", "rset", "select",
+    "static", "step", "stop", "sub", "then", "to", "true", "type", "typeof",
+    "until", "wend", "while", "with", "withevents", "xor",
+}
+
+_DECLARED_NAME = re.compile(r"(?:^|[(,\s])([A-Za-z_]\w*)\s+As\s+", re.I)
 
 _BLOCK_OPEN = [
     (re.compile(r"^\s*(?:(?:public|private|friend)\s+)?(?:static\s+)?sub\b", re.I), "sub"),
@@ -176,6 +196,19 @@ def check_code(code: str) -> list[VbaIssue]:
         for pattern, severity, zh, en in _DANGEROUS:
             if pattern.search(line):
                 issues.append(VbaIssue(severity, zh, en, number))
+
+    for number, raw in enumerate(lines, start=1):
+        for match in _DECLARED_NAME.finditer(_strip_noise(raw)):
+            if match.group(1).lower() in _RESERVED_WORDS:
+                issues.append(
+                    VbaIssue(
+                        _ERROR,
+                        f"第 {number} 行把 VBA 保留字“{match.group(1)}”当变量名，宏会编译失败。",
+                        f"Line {number} uses the VBA keyword “{match.group(1)}” as a "
+                        "variable name, so the module cannot compile.",
+                        number,
+                    )
+                )
 
     for flag, zh, en in (
         ("EnableEvents", "事件开关", "event handling"),

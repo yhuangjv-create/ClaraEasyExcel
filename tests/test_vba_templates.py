@@ -23,6 +23,7 @@ EXPECTED_ORDER = [
     "MERGEFOLDERWORKBOOKS",
     "SPLITTOWORKBOOKS",
     "FUZZDATA",
+    "MASKFIELDS",
     "TIEREDCALC",
     "MOVECOLUMNSTOSHEET",
     "RECONCILESHEETS",
@@ -72,6 +73,34 @@ def test_merge_branch_uses_literal_header_and_prefix_choices():
     assert "dst.Rows(dstRow).RowHeight = src.Rows(1).RowHeight" in kept
     assert "dst.Rows(dstRow + c - 1).RowHeight" in kept
     assert "dst.Columns(c).ColumnWidth = ws.Columns" in kept
+
+
+def test_reserved_word_as_variable_name_is_blocked():
+    # "Dim local As String" is a compile error in VBA, and one compile error
+    # stops the whole module: the macro never runs.  It shipped once in
+    # MASKFIELDS, so the validator has to catch it before the module is written.
+    bad = 'Option Explicit\n\nPublic Sub Clara_Demo()\n    Dim local As String\nEnd Sub\n'
+    issues = [issue for issue in check_code(bad) if issue.severity == "error"]
+
+    assert len(issues) == 1
+    assert "local" in issues[0].zh_message
+    assert issues[0].line == 4
+
+
+def test_contextual_keywords_stay_usable_as_names():
+    # Name, Date and Format are legal identifiers — flagging them would block
+    # templates that work fine in Excel.
+    fine = (
+        "Option Explicit\n\n"
+        "Private Function Clara_Exists(ByVal wb As Workbook, ByVal name As String) As Boolean\n"
+        "    Dim sheetName As String\n"
+        "    Dim Date1 As Long\n"
+        "    sheetName = name\n"
+        "    Date1 = Len(sheetName)\n"
+        "End Function\n"
+    )
+
+    assert [issue for issue in check_code(fine) if issue.severity == "error"] == []
 
 
 def test_tiered_calc_skips_a_tall_title_and_tier_block():
@@ -618,6 +647,82 @@ def test_fuzz_data_arguments_and_validation():
     assert template.validate({"scope": "selection", "range": "A2:"})
     assert template.validate({"scope": "planet"})
     assert template.validate({"scope": "sheet", "consistency": "maybe"})
+
+
+def test_mask_fields_covers_range_sheet_and_workbook():
+    template = get_template("MaskFields")
+    for scope in ("selection", "sheet", "workbook"):
+        code = template.build(sheet="客户", range="B2:F200", scope=scope, rule="auto")
+        assert "Public Sub Clara_MaskFields()" in code
+        assert f'scope = "{scope}"' in code
+    workbook = template.build(scope="workbook", rule="auto")
+    assert "For Each sheetItem In wb.Worksheets" in workbook
+    sheet = template.build(sheet="客户", scope="sheet", rule="name")
+    assert "ClaraMaskSheet ws, ws.UsedRange" in sheet
+    assert 'gRule = "name"' in sheet
+    selection = template.build(sheet="客户", range="B2:F200", rule="bank")
+    assert "Application.Intersect(ws.Range(address), ws.UsedRange)" in selection
+    assert 'gRule = "bank"' in selection
+
+
+def test_mask_fields_arguments_and_validation():
+    template = get_template("MaskFields")
+    scope_arg = template.args()[2]
+    assert scope_arg.key == "scope"
+    assert scope_arg.radios is True
+    assert [choice[0] for choice in scope_arg.choices] == ["selection", "sheet", "workbook"]
+    rule_arg = template.args()[3]
+    assert rule_arg.key == "rule"
+    assert rule_arg.radios is True
+    assert rule_arg.default == "auto"
+    assert [choice[0] for choice in rule_arg.choices] == [
+        "auto",
+        "name",
+        "phone",
+        "idcard",
+        "bank",
+        "email",
+    ]
+    assert template.validate({"scope": "selection", "range": "B2:F200", "rule": "auto"}) == []
+    assert template.validate({"scope": "sheet", "range": "", "rule": "email"}) == []
+    assert template.validate({"scope": "workbook", "rule": "bank"}) == []
+    assert template.validate({"scope": "selection", "range": "", "rule": "auto"})
+    assert template.validate({"scope": "selection", "range": "A2:", "rule": "auto"})
+    assert template.validate({"scope": "planet", "rule": "auto"})
+    assert template.validate({"scope": "sheet", "rule": "everything"})
+
+
+def test_mask_fields_skips_formulas_and_writes_text():
+    code = get_template("MaskFields").build(range="A8:F11", scope="selection", rule="auto")
+    # Formula cells are skipped and merged blocks only take the top-left cell.
+    assert "If cell.HasFormula Then" in code
+    assert "Private Function ClaraIsMergedTail(" in code
+    # The mask is written as text, so a phone never becomes 1.38E+10.
+    assert 'cell.NumberFormat = "@"' in code
+    assert "Private Function ClaraMaskName(" in code
+    assert "Private Function ClaraMaskKeepEnds(" in code
+    assert "Private Function ClaraMaskEmail(" in code
+    assert "ClaraMaskKeepEnds(text, 3, 4)" in code
+    assert "ClaraMaskKeepEnds(text, 4, 4)" in code
+    assert "ClaraMaskKeepEnds(text, 0, 4)" in code
+    assert "Private Function ClaraLooksLikePhone(" in code
+    assert "Private Function ClaraLooksLikeId(" in code
+    assert "Private Function ClaraLooksLikeBank(" in code
+    # A protected worksheet is an error, never a silent skip.
+    assert 'Err.Raise vbObjectError + 812, "Clara_MaskFields"' in code
+    assert "Worksheet is protected:" in code
+    # The error codes 810–819 are MaskFields' own block: no clash with FuzzData (720–729).
+    for taken in range(720, 730):
+        assert f"vbObjectError + {taken}" not in code
+
+
+def test_mask_fields_example_is_registered():
+    from mkr.examples import example_path, has_example
+
+    assert has_example("MASKFIELDS")
+    path = example_path("MASKFIELDS")
+    assert path is not None
+    assert path.name == "MASKFIELDS.xlsx"
 
 
 def test_fill_blanks_copies_formulas_and_only_touches_empty_cells():

@@ -626,6 +626,16 @@ EXAMPLES: dict[str, Example] = _spec(
         " organisations for look-alike fakes, keeping suffixes and digit counts.",
     ),
     (
+        "MASKFIELDS",
+        "通用",
+        "字段打码：姓名、手机号、证件号只留首尾",
+        "Mask fields: keep the ends of names, phones and card numbers",
+        "名单外发前要打码：姓名留首字、手机号留前 3 后 4、身份证留前 4 后 4、银行卡只留后 4、"
+        "邮箱留首字母和域名，位数不变、格式还对得上。",
+        "Before a roster leaves the office, names keep their first character, phones keep 3+4,"
+        " ID cards keep 4+4, bank cards keep the last four and e-mails keep their domain.",
+    ),
+    (
         "AMOUNTWORDS",
         "会计",
         "财务钱数大写：报销金额下面补一行大写",

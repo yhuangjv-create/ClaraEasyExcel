@@ -3,7 +3,7 @@
 <div align="center">
 
 ![Version](https://img.shields.io/badge/version-1.27.0-blue)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT%20%2B%20commercial-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
 
@@ -172,6 +172,7 @@ Search is shared by both modes: a keyword always queries formulas and macro temp
 | Number rows before plain or merged cells | Worksheet, number column (the numbers go here), style (digits/Chinese/upper/lower), start number | Numbers are written into the column you pick (e.g. A8:A13); a merged cell in the column on its right makes the number just as tall, so one block keeps one number; an empty column on the right or existing text stops the run with a hint |
 | Amount in financial words | Worksheet, amount range, where the words go (cell below / same cell) | 235.67 → 贰佰叁拾伍元陆角柒分; whole yuan gets 整, a missing jiao gets 零, negatives get 负; write below or replace the cell |
 | Scramble data into look-alike values | Worksheet, range, scope (selection/sheet/file), scrambling (all random / identical stay identical) | Real data becomes plausible fakes: 9887 → 8652, 张三 → 李强, 计算机学院 → 计算数据学院; formulas and merged blocks are skipped |
+| Mask sensitive fields | Worksheet, range, scope (selection/sheet/file), rule (automatic/name/phone/ID card/bank card/e-mail) | Stars out what must not leave the office: 张三 → 张\*, 13800008888 → 138\*\*\*\*8888, 110101199001011234 → 1101\*\*\*\*\*\*\*\*\*\*1234, a bank card keeps its last four, zhao@qq.com → z\*\*\*@qq.com; values are written as text so nothing turns into 1.38E+10; formulas and merged blocks are skipped |
 | Fill blank cells | Worksheet, range, method, constant | Fill down, fill up, or one constant; whole-column picks are clipped to the used range |
 | Clean text | Worksheet, range, space/break/invisible toggles | Text cells only; handles full-width and non-breaking spaces |
 | Split one column into several | Worksheet, column, header rows, split style (delimiter/fixed width/key=value), delimiter, widths, output, result sheet | Splits one column into new columns on the right, one row per part on a new sheet, or one column per key; leading-zero codes stay text |
@@ -195,13 +196,13 @@ Insertion requires a `.xlsm / .xlsb / .xls` workbook; “Trust access to the VBA
 
 **Run now** saves the workbook, snapshots the saved file as an undo point, then inserts the macro, runs it, and removes the temporary module again inside the same file; **Undo run** closes the workbook, restores the snapshot and reopens it. A failed run keeps the undo point too, and unsaved workbooks cannot be run. **An .xlsx workbook is no longer a dead end**: Run now inserts the module into the open file, runs it, removes the module and saves the results back into that same .xlsx, so no extra .xlsm copy appears. Only **Insert module** still needs a real .xlsm to keep the macro around.
 
-### Bundled examples (v1.26.4 — all 43 formulas + 31 macros)
+### Bundled examples (v1.30.0 — all 43 formulas + 32 macros)
 
 Every formula wizard and macro setup screen ends with an **Example ▾** button: **Preview example** opens the shipped `.xlsx`, **Download example** saves a copy wherever you want it.
 
 - Each case is a complete, calculable scenario (school / accounting / business / production), not a fragment: yellow input cells, **output cells called out in bold navy on a light-blue fill with a thick blue border** (an orange accent bar sits under the output-column header), grey reference data and purple explanation, so editing an input recalculates the answer.
 - All 43 formula cards now ship a case: sums and counts, conditional totals (SUMIF/COUNTIF/SUMIFS/COUNTIFS/AVERAGEIF/SUBTOTAL), lookups (VLOOKUP/XLOOKUP/MULTILOOKUP/INDEX+MATCH/COUNTUNIQUE), text clean-up (LEFT/MID/RIGHT/CONCAT/TEXT/TRIM/LEN/UPPER/LOWER/PROPER/CLEAN/VALUE), dates (DATE/TODAY/NOW/YEAR/MONTH/DAY/FIND) and rounding or logic (ROUND/ROUNDUP/ROUNDDOWN/IF/IFS/AND/OR/NOT).
-- All 31 macros now ship a case with the same three sheets: **案例数据** (the raw table before the run, yellow cells editable), **结果预览** (a static snapshot of the result to compare against) and **怎么用** (each parameter, what to type, and why it is set that way); the cross-sheet search case adds a second data sheet (选课记录). Scenarios cover a school (merging monthly test sheets, renaming class tabs, de-duplicating course sign-ups, tidying a sheet list, looking one student ID up across sheets), accounting (bank reconciliation, exporting statements to PDF, merging a folder of monthly reports, payslips, a clickable index, fixing text-numbers), business (splitting by region, replacing part numbers inside one range, cleaning customer names, splitting workbooks per salesperson, tiered commission, subtotal by group) and production (dropping blank log rows, unmerging shop-floor cells, a four-warehouse freight matrix, Monte Carlo cost P90). **When the output lands in a new sheet, its tab is highlighted blue**, while the three tabs read orange (input) / blue (output) / purple (guide) at a glance.
+- All 32 macros now ship a case with the same three sheets: **案例数据** (the raw table before the run, yellow cells editable), **结果预览** (a static snapshot of the result to compare against) and **怎么用** (each parameter, what to type, and why it is set that way); the cross-sheet search case adds a second data sheet (选课记录). Scenarios cover a school (merging monthly test sheets, renaming class tabs, de-duplicating course sign-ups, tidying a sheet list, looking one student ID up across sheets), accounting (bank reconciliation, exporting statements to PDF, merging a folder of monthly reports, payslips, a clickable index, fixing text-numbers), business (splitting by region, replacing part numbers inside one range, cleaning customer names, splitting workbooks per salesperson, tiered commission, subtotal by group) and production (dropping blank log rows, unmerging shop-floor cells, a four-warehouse freight matrix, Monte Carlo cost P90) and general use (data scrambling, field masking). **When the output lands in a new sheet, its tab is highlighted blue**, while the three tabs read orange (input) / blue (output) / purple (guide) at a glance.
 - The palette uses blue / orange / yellow / purple / grey only — **no green anywhere**. The workbooks are generated by `tools/build_examples.py` and ship in `mkr/examples/files`.
 - Examples are teaching material only; nothing is ever written into your workbook automatically.
 
@@ -328,7 +329,7 @@ What the installer does:
 - Silent install/uninstall works too: `...setup.exe /VERYSILENT /DIR="D:\Tools\ClaraEasyExcel"`.
 - The installer touches no Excel security setting; "Trust access to the VBA project object model" is still handled by the app on the first **Run now**.
 
-Under the hood: `packaging\ClaraEasyExcel.spec` (PyInstaller — one folder, no console, icon + version resource, all 74 example workbooks), `packaging\installer.iss` (Inno Setup 6), `packaging\build.py` (drives the whole chain, version taken from `mkr.__version__`). A missing `mkr\assets\clara.ico` is generated on the fly by `tools\make_icon.py`. Portable only: `python packaging\build.py --skip-setup`.
+Under the hood: `packaging\ClaraEasyExcel.spec` (PyInstaller — one folder, no console, icon + version resource, all 75 example workbooks), `packaging\installer.iss` (Inno Setup 6), `packaging\build.py` (drives the whole chain, version taken from `mkr.__version__`). A missing `mkr\assets\clara.ico` is generated on the fly by `tools\make_icon.py`. Portable only: `python packaging\build.py --skip-setup`.
 
 ### Releasing an update (no server needed)
 
@@ -386,14 +387,56 @@ pytest -v
 
 ## License
 
-MIT — see [LICENSE](./LICENSE)
+- **Source code**: MIT — use, modify and redistribute freely. See [LICENSE](./LICENSE).
+- **Official installers**: commercial software on a try-before-you-buy basis — 5 free
+  "Run now" actions per computer, then CNY 9.9 per computer unlocks lifetime VIP use
+  with free upgrades. A licence is bound to one machine code; activation codes are
+  signed by the author with an Ed25519 private key, and cracking or forging activation
+  state violates the licence. See the "commercial terms" section of [LICENSE](./LICENSE).
 
 ---
 
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.29.2 (2026-12-29)
+### Latest — v1.30.0 (2026-12-30)
+
+- **New macro template "Mask sensitive fields" (`MASKFIELDS`)**: star out names, phone
+  numbers, ID cards, bank cards and e-mails before a roster leaves the office. The
+  parameter panel mirrors "Scramble data": worksheet / range / scope (selection, whole
+  sheet, whole file) / masking rule.
+  - Six rules: automatic (11-digit phone, 15/18-digit ID, 12–19-digit bank card, anything
+    with an @ is an e-mail, everything else masked as a name), name (keep the first
+    character: 张三 → 张\*, 欧阳修 → 欧\*\*), phone (keep 3 and 4: 138\*\*\*\*8888), ID card
+    (keep 4 and 4: 1101\*\*\*\*\*\*\*\*\*\*1234), bank card (last four only:
+    \*\*\*\*\*\*\*\*\*\*\*\*\*\*\*1234) and e-mail (first letter plus domain: z\*\*\*@qq.com).
+  - Only non-empty cells change, formulas are skipped, a merged block is written at its
+    top-left cell; masked values are written as text so a phone never turns into
+    `1.38E+10`; column widths and other formats stay untouched; the same input always
+    masks to the same output; "Undo run" restores the original.
+  - Dedicated error codes 810–819; ships sample `MASKFIELDS.xlsx` (six columns, before
+    and after); the example library is now 75 workbooks (43 formulas + 32 macros).
+- **Fixed**: the pre-run static check now rejects a VBA keyword used as a variable name.
+  The masking template's e-mail helper declared `Dim local As String`, and `local` is a
+  VBA keyword, so the whole module failed to compile: "Run now" stopped in the VBE with
+  "Expected: identifier". The variable is renamed, and such code is now blocked before
+  the module is inserted. Example sheets for in-place templates (masking) no longer
+  claim "the macro never touches this sheet"; they now say to keep a copy and use
+  "Undo run".
+- Also included: the "commercial terms" section added to `LICENSE` (see v1.29.3 below).
+
+### v1.29.3 (2026-12-30)
+
+- Rewrote `LICENSE`: the source stays MIT, with an added "commercial terms" section
+  covering the official installers — 5 free "Run now" actions per computer, CNY 9.9
+  per computer for lifetime VIP use with free upgrades, licences bound one-to-one to
+  machine codes, activation codes signed with the author's private key, and cracking
+  or forging them prohibited. The section states explicitly that it does not narrow
+  the MIT grant for the source code.
+- Both README licence sections and the licence badge now say "MIT + commercial terms"
+  so the MIT badge alone cannot be mistaken for "the installer is free".
+
+### v1.29.2 (2026-12-29)
 
 - **Fixed “the bar hits 100% and everything vanishes”.** The one-click update used to save the installer into `%TEMP%` and run it through one very long `-Command`; if that was blocked (antivirus, policy, a space in the path) it failed silently — the window just disappeared and the file was nowhere to be found. Now:
   - the installer is kept in `%LOCALAPPDATA%\ClaraEasyExcel\update\`, that path is printed under the progress bar, and the window stays up for 2.5 s;

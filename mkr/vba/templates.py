@@ -3946,6 +3946,433 @@ End Function'''
         )
 
 
+_MASK_SCOPE = ("selection", "sheet", "workbook")
+
+_MASK_RULES = ("auto", "name", "phone", "idcard", "bank", "email")
+
+
+@register("MaskFields")
+class MaskFields(VbaTemplate):
+    name = "MaskFields"
+    level = "intermediate"
+    popularity = 601
+    zh_title = "字段打码"
+    en_title = "Mask names, phones and ID numbers"
+    zh_desc = (
+        "敏感字段外发前打上星号：姓名只留首字（张三 → 张*）、手机号留前 3 后 4（138****8888）、"
+        "身份证留前 4 后 4（1101**********1234）、银行卡只留后 4（***************1234）、"
+        "邮箱只留首字母和域名（z***@qq.com）。范围可选框选区域、整个工作表或整个文件，"
+        "打码结果按文本写入，手机号与身份证不会变成科学计数法。"
+    )
+    en_desc = (
+        "Masks the sensitive fields of a roster before it leaves the office: a name keeps its"
+        " first character (张三 → 张*), a phone keeps the first three and last four digits"
+        " (138****8888), an ID card keeps four and four (1101**********1234), a bank card keeps"
+        " only the last four (***************1234) and an e-mail keeps its first letter and domain"
+        " (z***@qq.com). Scope can be the picked range, one worksheet or the whole file."
+    )
+    zh_tips = [
+        "先保存一份副本再跑：打码会直接改掉原格内容（旁边有「撤销运行」可以还原）。",
+        "「自动识别」按内容判断：11 位且 1 开头的当手机号，15/18 位当身份证，12~19 位当银行卡，"
+        "带 @ 当邮箱，其余文本按姓名规则处理。",
+        "身份证、银行卡请按文本存放：Excel 一旦把它存成数字，超过 15 位已经丢精度、读回来是科学计数法，"
+        "这类格子会被跳过。",
+        "打码结果以文本写入，并先把单元格设成文本格式，手机号、身份证不会显示成 1.38E+10；"
+        "列宽和其它格式保持不变。",
+        "公式单元格不处理：公式照常计算，它引用的单元格打完码后结果跟着变；合并块只写左上角那一格。",
+    ]
+    en_tips = [
+        "Keep a copy before running: masking overwrites the original cells (Undo run restores it).",
+        "Automatic detection reads the content: eleven digits starting with 1 is a phone, fifteen or"
+        " eighteen is an ID card, twelve to nineteen is a bank card, an @ makes it an e-mail, and any"
+        " other text is masked like a name.",
+        "Store ID and bank card numbers as text: once Excel holds them as numbers, more than fifteen"
+        " digits are already lost and read back in scientific notation, so those cells are skipped.",
+        "The masked value is written as text and the cell is switched to text format first, so a phone"
+        " never shows up as 1.38E+10; column widths and every other format stay untouched.",
+        "Formula cells are skipped: the formulas recalculate over the masked data, and a merged block"
+        " only receives the mask in its top-left cell.",
+    ]
+
+    def args(self) -> list[VbaArg]:
+        return [
+            VbaArg(
+                "sheet",
+                "工作表名称",
+                "Worksheet",
+                zh_hint="留空表示当前活动工作表；处理整个文件时忽略此项",
+                en_hint="Blank = the active worksheet; ignored when the whole file is masked",
+            ),
+            VbaArg(
+                "range",
+                "处理区域",
+                "Range",
+                zh_hint="选「用户选择区域」时先在 Excel 里框选，如 B2:F200",
+                en_hint="Pick it in Excel when the scope is a selection, e.g. B2:F200",
+            ),
+            VbaArg(
+                "scope",
+                "处理范围",
+                "Scope",
+                kind="choice",
+                radios=True,
+                default="selection",
+                choices=[
+                    ("selection", "用户选择区域", "The selected range"),
+                    ("sheet", "整个工作表", "The whole worksheet"),
+                    ("workbook", "整个 EXCEL 文件（所有工作表）", "The whole file (every worksheet)"),
+                ],
+                zh_hint="默认只处理框选的区域",
+                en_hint="Only the picked range by default",
+            ),
+            VbaArg(
+                "rule",
+                "打码规则",
+                "Rule",
+                kind="choice",
+                radios=True,
+                default="auto",
+                choices=[
+                    ("auto", "自动识别（按内容判断号码 / 姓名）", "Detect it from the content"),
+                    ("name", "姓名：保留首字，其余打星（张三 → 张*）", "Name: keep the first character"),
+                    ("phone", "手机号：留前 3 后 4（138****8888）", "Phone: keep 3 and 4"),
+                    ("idcard", "身份证：留前 4 后 4（1101**********1234）", "ID card: keep 4 and 4"),
+                    ("bank", "银行卡：只留后 4 位（***************1234）", "Bank card: keep the last four"),
+                    ("email", "邮箱：留首字母和域名（z***@qq.com）", "E-mail: first letter and domain"),
+                ],
+                zh_hint="拿不准选「自动识别」：它按每一格的内容各自判断",
+                en_hint="Not sure? Keep the automatic one — it decides cell by cell",
+            ),
+        ]
+
+    def validate(self, values: dict[str, str]) -> list[str]:
+        errors: list[str] = []
+        sheet = str(values.get("sheet", "")).strip()
+        if sheet and _bad_sheet_name(sheet):
+            errors.append("工作表名称不合法 / Invalid worksheet name")
+        scope = str(values.get("scope", "selection")).strip() or "selection"
+        if scope not in _MASK_SCOPE:
+            errors.append("处理范围只能是选区、工作表或整个文件 / Unknown scope")
+        address = str(values.get("range", "")).strip()
+        if scope == "selection" and not address:
+            errors.append("选「用户选择区域」时请先框选区域 / Pick a range for the selection scope")
+        if address and not re.fullmatch(_RANGE_PATTERN, address):
+            errors.append("区域请写成 A1、A2:F200 或 J:J / Use A1, A2:F200 or J:J")
+        rule = str(values.get("rule", "auto")).strip() or "auto"
+        if rule not in _MASK_RULES:
+            errors.append("打码规则只能是自动识别、姓名、手机号、身份证、银行卡或邮箱 / Unknown rule")
+        return errors
+
+    def build(self, **kwargs) -> str:
+        sheet = str(kwargs.get("sheet", "")).strip()
+        address = str(kwargs.get("range", "")).strip().upper()
+        scope = str(kwargs.get("scope", "selection")).strip() or "selection"
+        if scope not in _MASK_SCOPE:
+            scope = "selection"
+        rule = str(kwargs.get("rule", "auto")).strip() or "auto"
+        if rule not in _MASK_RULES:
+            rule = "auto"
+        body = rf'''Private gRule As String
+Private gWritten As Long
+Private gSkipped As Long
+
+Public Sub Clara_MaskFields()
+    Dim wb As Workbook
+    Dim ws As Worksheet
+    Dim sheetItem As Variant
+    Dim target As Range
+    Dim sourceName As String
+    Dim address As String
+    Dim message As String
+    Dim scope As String
+    Dim sheetCount As Long
+    Dim oldCalc As Long
+
+    sourceName = {vba_literal(sheet)}
+    address = {vba_literal(address)}
+    scope = {vba_literal(scope)}
+    gRule = {vba_literal(rule)}
+
+    On Error GoTo Failed
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    Application.EnableEvents = False
+    oldCalc = Application.Calculation
+    Application.Calculation = xlCalculationManual
+
+    Set wb = ThisWorkbook
+    If scope = "workbook" Then
+        For Each sheetItem In wb.Worksheets
+            If TypeName(sheetItem) = "Worksheet" Then
+                Set ws = sheetItem
+                If ws.ProtectContents Then
+                    Err.Raise vbObjectError + 812, "Clara_MaskFields", _
+                        "Worksheet is protected: " & ws.Name
+                End If
+                ClaraMaskSheet ws, ws.UsedRange
+                sheetCount = sheetCount + 1
+            End If
+        Next sheetItem
+    Else
+        If Len(sourceName) = 0 Then
+            Set ws = wb.ActiveSheet
+            If ws Is Nothing Then
+                Err.Raise vbObjectError + 810, "Clara_MaskFields", "No active worksheet"
+            End If
+            If Not ws.Parent Is wb Then
+                Err.Raise vbObjectError + 811, "Clara_MaskFields", _
+                    "The active sheet belongs to another workbook; open the workbook you want to mask"
+            End If
+        Else
+            Set ws = wb.Worksheets(sourceName)
+        End If
+        If ws.ProtectContents Then
+            Err.Raise vbObjectError + 812, "Clara_MaskFields", "Worksheet is protected: " & ws.Name
+        End If
+        If scope = "sheet" Then
+            ClaraMaskSheet ws, ws.UsedRange
+        Else
+            If Len(address) = 0 Then
+                Err.Raise vbObjectError + 813, "Clara_MaskFields", _
+                    "Pick a range first, or choose the whole worksheet or file"
+            End If
+            Set target = Application.Intersect(ws.Range(address), ws.UsedRange)
+            If target Is Nothing Then
+                Err.Raise vbObjectError + 814, "Clara_MaskFields", _
+                    "Range " & address & " has no data on " & ws.Name
+            End If
+            ClaraMaskSheet ws, target
+        End If
+        sheetCount = 1
+    End If
+
+Done:
+    Application.StatusBar = "ClaraEasyExcel: masked " & CStr(gWritten) & " cell(s), skipped " & _
+        CStr(gSkipped) & " in " & CStr(sheetCount) & " sheet(s)"
+    Application.Calculation = oldCalc
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Exit Sub
+
+Failed:
+    message = Err.Description
+    Application.Calculation = oldCalc
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+    Application.EnableEvents = True
+    Err.Raise vbObjectError + 819, "Clara_MaskFields", message
+End Sub
+
+Private Sub ClaraMaskSheet(ByVal ws As Worksheet, ByVal target As Range)
+    Dim data As Variant
+    Dim firstRow As Long
+    Dim firstColumn As Long
+    Dim rowCount As Long
+    Dim colCount As Long
+    Dim rowIndex As Long
+    Dim colIndex As Long
+    Dim cell As Range
+    Dim original As Variant
+    Dim replacement As Variant
+    Dim packed As Boolean
+
+    If target Is Nothing Then Exit Sub
+    data = target.Value
+    packed = IsArray(data)
+    firstRow = target.Row
+    firstColumn = target.Column
+    rowCount = target.Rows.Count
+    colCount = target.Columns.Count
+
+    For rowIndex = 1 To rowCount
+        For colIndex = 1 To colCount
+            Set cell = ws.Cells(firstRow + rowIndex - 1, firstColumn + colIndex - 1)
+            If cell.HasFormula Then
+                gSkipped = gSkipped + 1
+            ElseIf ClaraIsMergedTail(cell) Then
+                gSkipped = gSkipped + 1
+            Else
+                If packed Then
+                    original = data(rowIndex, colIndex)
+                Else
+                    original = data
+                End If
+                replacement = ClaraMaskValue(original)
+                If IsEmpty(replacement) Then
+                    gSkipped = gSkipped + 1
+                Else
+                    ' Text format first: a masked phone must never come back as 1.38E+10.
+                    cell.NumberFormat = "@"
+                    cell.Value = replacement
+                    gWritten = gWritten + 1
+                End If
+            End If
+        Next colIndex
+    Next rowIndex
+End Sub
+
+Private Function ClaraIsMergedTail(ByVal cell As Range) As Boolean
+    ClaraIsMergedTail = False
+    If cell.MergeCells Then
+        If StrComp(cell.Address, cell.MergeArea.Cells(1, 1).Address, vbTextCompare) <> 0 Then
+            ClaraIsMergedTail = True
+        End If
+    End If
+End Function
+
+Private Function ClaraMaskValue(ByVal value As Variant) As Variant
+    Dim text As String
+    Dim kind As String
+
+    ClaraMaskValue = Empty
+    If IsEmpty(value) Then Exit Function
+    If IsError(value) Then Exit Function
+    text = CStr(value)
+    If Len(Trim$(text)) = 0 Then Exit Function
+    kind = gRule
+    If kind = "auto" Then kind = ClaraDetectKind(text)
+    If kind = "phone" Then
+        If ClaraLooksLikePhone(text) Then ClaraMaskValue = ClaraMaskKeepEnds(text, 3, 4)
+    ElseIf kind = "idcard" Then
+        If ClaraLooksLikeId(text) Then ClaraMaskValue = ClaraMaskKeepEnds(text, 4, 4)
+    ElseIf kind = "bank" Then
+        If ClaraLooksLikeBank(text) Then ClaraMaskValue = ClaraMaskKeepEnds(text, 0, 4)
+    ElseIf kind = "email" Then
+        If InStr(text, "@") > 0 Then ClaraMaskValue = ClaraMaskEmail(text)
+    Else
+        ClaraMaskValue = ClaraMaskName(text)
+    End If
+End Function
+
+Private Function ClaraDetectKind(ByVal text As String) As String
+    ClaraDetectKind = "name"
+    If InStr(text, "@") > 0 Then
+        ClaraDetectKind = "email"
+    ElseIf ClaraLooksLikePhone(text) Then
+        ClaraDetectKind = "phone"
+    ElseIf ClaraLooksLikeId(text) Then
+        ClaraDetectKind = "idcard"
+    ElseIf ClaraLooksLikeBank(text) Then
+        ClaraDetectKind = "bank"
+    End If
+End Function
+
+Private Function ClaraMaskName(ByVal text As String) As String
+    Dim length As Long
+
+    length = Len(text)
+    If length <= 1 Then
+        ClaraMaskName = text
+    Else
+        ClaraMaskName = Left$(text, 1) & String$(length - 1, "*")
+    End If
+End Function
+
+Private Function ClaraMaskKeepEnds(ByVal text As String, ByVal head As Long, ByVal tail As Long) As String
+    Dim length As Long
+
+    length = Len(text)
+    If length <= head + tail Then
+        ClaraMaskKeepEnds = ClaraMaskName(text)
+    Else
+        ClaraMaskKeepEnds = Left$(text, head) & String$(length - head - tail, "*") & Right$(text, tail)
+    End If
+End Function
+
+Private Function ClaraMaskEmail(ByVal text As String) As String
+    Dim atPos As Long
+    Dim namePart As String
+
+    atPos = InStr(text, "@")
+    If atPos <= 1 Then
+        ClaraMaskEmail = ClaraMaskName(text)
+        Exit Function
+    End If
+    namePart = Left$(text, atPos - 1)
+    If Len(namePart) <= 1 Then
+        ClaraMaskEmail = namePart & Mid$(text, atPos)
+    Else
+        ClaraMaskEmail = Left$(namePart, 1) & "***" & Mid$(text, atPos)
+    End If
+End Function
+
+Private Function ClaraOnlyDigits(ByVal text As String) As Boolean
+    Dim i As Long
+
+    ClaraOnlyDigits = False
+    If Len(text) = 0 Then Exit Function
+    For i = 1 To Len(text)
+        If Mid$(text, i, 1) < "0" Or Mid$(text, i, 1) > "9" Then Exit Function
+    Next i
+    ClaraOnlyDigits = True
+End Function
+
+Private Function ClaraLooksLikePhone(ByVal text As String) As Boolean
+    ClaraLooksLikePhone = False
+    If Len(text) <> 11 Then Exit Function
+    If Left$(text, 1) <> "1" Then Exit Function
+    ClaraLooksLikePhone = ClaraOnlyDigits(text)
+End Function
+
+Private Function ClaraLooksLikeId(ByVal text As String) As Boolean
+    Dim body As String
+
+    ClaraLooksLikeId = False
+    If Len(text) = 15 Then
+        ClaraLooksLikeId = ClaraOnlyDigits(text)
+    ElseIf Len(text) = 18 Then
+        body = Left$(text, 17)
+        If ClaraOnlyDigits(body) Then
+            If ClaraOnlyDigits(Right$(text, 1)) Then
+                ClaraLooksLikeId = True
+            ElseIf UCase$(Right$(text, 1)) = "X" Then
+                ClaraLooksLikeId = True
+            End If
+        End If
+    End If
+End Function
+
+Private Function ClaraLooksLikeBank(ByVal text As String) As Boolean
+    ClaraLooksLikeBank = False
+    If Len(text) < 12 Then Exit Function
+    If Len(text) > 19 Then Exit Function
+    ClaraLooksLikeBank = ClaraOnlyDigits(text)
+End Function'''
+        scope_zh = {
+            "selection": "所选区域",
+            "sheet": "整张工作表",
+            "workbook": "整个文件",
+        }[scope]
+        rule_zh = {
+            "auto": "自动识别",
+            "name": "姓名",
+            "phone": "手机号",
+            "idcard": "身份证",
+            "bank": "银行卡",
+            "email": "邮箱",
+        }[rule]
+        scope_en = {
+            "selection": "the picked range",
+            "sheet": "the whole worksheet",
+            "workbook": "every worksheet in the file",
+        }[scope]
+        rule_en = {
+            "auto": "detected automatically",
+            "name": "names",
+            "phone": "phone numbers",
+            "idcard": "ID numbers",
+            "bank": "bank cards",
+            "email": "e-mail addresses",
+        }[rule]
+        return module_code(
+            subtitle_zh=f"字段打码：{scope_zh}（{rule_zh}）",
+            subtitle_en=f"Mask fields in {scope_en} ({rule_en})",
+            procedure="Clara_MaskFields",
+            body=body,
+        )
+
+
 @register("FillBlanks")
 class FillBlanks(VbaTemplate):
     name = "FillBlanks"

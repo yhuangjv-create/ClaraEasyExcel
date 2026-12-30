@@ -269,6 +269,33 @@ def test_direct_run_offers_undo(app, monkeypatch):
     win.close()
 
 
+def test_mask_fields_run_offers_undo(app, monkeypatch):
+    """字段打码 writes straight into the cells, so the pre-run backup must be undoable."""
+    monkeypatch.setattr(
+        "mkr.gui.QMessageBox.question",
+        lambda *args, **kwargs: QMessageBox.StandardButton.Yes,
+    )
+    win = _new_window(app)
+    win._open_vba("MaskFields")
+    win.vba_setup._fields["range"].setText("B2:F200")
+    win._show_vba_preview()
+    win._run_vba_direct()
+    app.processEvents()
+
+    assert win.bridge.run_calls
+    assert win.bridge.run_calls[0][0] == "Clara_MaskFields"
+    assert "Public Sub Clara_MaskFields()" in win.bridge.run_calls[0][1]
+    assert win._vba_undo == (r"C:\tmp\undo\Book1.xlsm", r"C:\tmp\Book1.xlsm")
+    assert win.vba_preview.btn_undo.isVisible()
+
+    win.vba_preview.btn_undo.click()
+    app.processEvents()
+
+    assert win.bridge.undo_calls == [(r"C:\tmp\undo\Book1.xlsm", r"C:\tmp\Book1.xlsm")]
+    assert win._vba_undo is None
+    win.close()
+
+
 def test_folder_merge_runs_without_any_open_workbook(app, monkeypatch):
     """合并文件夹 must run straight from the folder: no open workbook at all."""
     monkeypatch.setattr(
