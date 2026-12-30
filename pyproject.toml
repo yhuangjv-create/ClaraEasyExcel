@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ClaraEasyExcel"
-version = "1.30.2"
+version = "1.30.3"
 description = "A lightweight Excel assistant — float-sidecar window that writes and diagnoses common formulas and VBA on the active cell."
 readme = "README.md"
-license = { text = "MIT" }
+license = { text = "Proprietary" }
 requires-python = ">=3.11"
 authors = [{ name = "yhuangjv-create" }]
 dependencies = [

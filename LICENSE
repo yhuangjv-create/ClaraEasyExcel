@@ -1,82 +1,82 @@
-MIT License (source code) + commercial terms for the official builds
+ClaraEasyExcel 商业授权条款 / Commercial Licence Terms
 
-Copyright (c) 2026 yhuangjv-create
+Copyright (c) 2026 yhuangjv-create. 保留所有权利 / All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+本文件适用于 ClaraEasyExcel（以下简称「本软件」）的安装包、可执行文件、随附的
+模板与文档，以及作者提供的授权服务。下载、安装或使用本软件，即表示你已阅读
+并同意以下条款。
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-================================================================================
-商业发行条款 / Commercial terms for the official builds
-================================================================================
-
-上面一段是标准的 MIT 授权，规范的是**源代码**：你可以自由使用、修改、合并、
-再分发本仓库的代码。以下条款只针对**作者本人发布的官方安装包和授权服务**，
-不改变上面 MIT 授权对源代码的效力。
-
-1. 官方安装包是商业软件，采用「先试用、后付费」模式：每台电脑可免费试用
+1. 授权性质：本软件是商业软件，采用「先试用、后付费」模式。每台电脑可试用
    5 次「直接运行」（生成代码不再单独计数）。试用用完后，所有功能锁定，
-   需缴费解锁才能继续使用。
+   需缴费解锁后才能继续使用。未经付费获得的只是一份有限试用授权，不构成
+   对全部功能的授权，也不构成任何形式的所有权转移。
 
 2. 价格与授权范围：9.9 元 / 台电脑，一次付费终身使用（VIP）。VIP 用户后续
    所有版本升级免费，作者不再另行收费。授权与机器码绑定，每台电脑一个
-   激活码，不可转让。
+   激活码，不可转让、不可共享、不可转售。
 
 3. 激活码由作者使用私钥（Ed25519）签发，客户端只内置公钥验签。任何破解、
    绕过、伪造激活状态、篡改本机授权记录或传播破解工具的行为，均视为违反
-   本条款；作者保留停止提供更新与技术支持的权利。
+   本条款；作者保留停止提供更新与技术支持、并追究相应责任的权利。
 
-4. 未激活状态下软件只提供有限试用，不构成对全部功能的授权；试用期间的
-   使用结果仍受上面「按现状提供、不提供任何担保」的免责声明约束。
+4. 知识产权：本软件的著作权及相关权利归作者所有。除本条款明确授予的使用权
+   外，你不得复制、修改、反编译、反向工程、出租、出借、分销或以其他方式
+   利用本软件的安装包与可执行文件，也不得移除或修改其中的版权、授权标识。
 
-5. 从第三方渠道获得的副本，不享受本条款第 2 条承诺的免费升级与技术支持；
-   请以作者发布页和官方网盘中的安装包为准。
+5. 渠道限制：从第三方渠道获得的副本，不享受本条款第 2 条承诺的免费升级与
+   技术支持；请以作者发布页和官方网盘中的安装包为准。
 
-6. 条款如有调整，以发布页当次版本随附的说明为准；已付费的 VIP 用户不受
-   后续涨价影响。
+6. 免责声明：本软件按「现状」提供，不附带任何明示或默示的担保，包括但不限于
+   适销性、特定用途适用性与不侵权的担保。在适用法律允许的最大范围内，作者
+   不对任何直接、间接、附带、特殊或后果性损失（包括数据丢失、业务中断、
+   利润损失）承担责任。使用本软件处理数据前，请自行备份原始文件。
+
+7. 条款变更：条款如有调整，以发布页当次版本随附的说明为准；已付费的 VIP
+   用户不受后续涨价影响。
 
 --------------------------------------------------------------------------------
 English summary (the Chinese text above is authoritative)
 --------------------------------------------------------------------------------
 
-The MIT grant above covers the **source code**. The following applies only to
-the **official installers published by the author** and to the activation
-service; it does not narrow the MIT grant for the source code.
+This licence covers the ClaraEasyExcel installer, executables, bundled templates
+and documentation, and the activation service. Downloading, installing or using
+the software means you accept these terms.
 
-1. Official builds are commercial software on a try-before-you-buy basis: each
-   computer gets 5 free "Run now" actions. When they are used up every feature
-   is locked until an unlock code is entered.
+1. Nature of the licence: official builds are commercial software on a
+   try-before-you-buy basis. Each computer gets 5 trial "Run now" actions
+   (code generation is no longer counted separately). When they are used up
+   every feature is locked until an unlock code is entered. An unactivated copy
+   is a limited trial only and conveys no licence to the full feature set or any
+   ownership.
 
 2. Price and scope: CNY 9.9 per computer, one-time payment, lifetime use (VIP).
    VIP users receive all future versions free of charge. A licence is bound to
-   the machine code of one computer and is not transferable.
+   the machine code of one computer and may not be transferred, shared or
+   resold.
 
 3. Activation codes are signed by the author with an Ed25519 private key; the
    client only carries the public key. Cracking, bypassing, forging activation
    state, tampering with the local licence records, or distributing crack tools
-   violates these terms, and the author may stop providing updates and support.
+   violates these terms, and the author may stop providing updates and support
+   and pursue remedies.
 
-4. An unactivated copy is a limited trial only and conveys no licence to the
-   full feature set; trial use remains subject to the "as is", no-warranty
-   disclaimer above.
+4. Intellectual property: all copyright and related rights remain with the
+   author. Apart from the right of use granted here, you may not copy, modify,
+   decompile, reverse engineer, rent, lend, redistribute or otherwise exploit
+   the installer or executables, nor remove or alter any copyright or licence
+   notice in them.
 
-5. Copies obtained from third-party channels do not carry the free upgrades and
-   support promised in clause 2. Always use the installers from the author's
-   release page or the official netdisk folder.
+5. Channels: copies obtained from third-party channels do not carry the free
+   upgrades and support promised in clause 2. Always use the installers from the
+   author's release page or the official netdisk folder.
 
-6. Terms may be revised with each published version; users who already paid are
-   not affected by later price increases.
+6. Disclaimer: the software is provided "as is", without any express or implied
+   warranty, including but not limited to the warranties of merchantability,
+   fitness for a particular purpose and non-infringement. To the maximum extent
+   permitted by applicable law, the author is not liable for any direct,
+   indirect, incidental, special or consequential damages, including loss of
+   data, business interruption or lost profits. Back up your original files
+   before processing data with the software.
+
+7. Changes: terms may be revised with each published version; users who already
+   paid are not affected by later price increases.

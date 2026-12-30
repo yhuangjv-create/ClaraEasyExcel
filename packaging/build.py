@@ -65,7 +65,7 @@ def write_version_resource() -> Path:
         StringStruct('FileDescription', 'ClaraEasyExcel - Excel 公式与 VBA 助手'),
         StringStruct('FileVersion', '{__version__}'),
         StringStruct('InternalName', 'ClaraEasyExcel'),
-        StringStruct('LegalCopyright', 'MIT License'),
+        StringStruct('LegalCopyright', 'Copyright (c) 2026 yhuangjv-create. All rights reserved.'),
         StringStruct('OriginalFilename', 'ClaraEasyExcel.exe'),
         StringStruct('ProductName', 'ClaraEasyExcel'),
         StringStruct('ProductVersion', '{__version__}')

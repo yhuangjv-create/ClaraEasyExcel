@@ -3,7 +3,7 @@
 <div align="center">
 
 ![Version](https://img.shields.io/badge/version-1.27.0-blue)
-[![License: MIT](https://img.shields.io/badge/license-MIT%20%2B%20commercial-blue.svg)](./LICENSE)
+[![License: Commercial](https://img.shields.io/badge/license-commercial-blue.svg)](./LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Platform](https://img.shields.io/badge/platform-windows-blue)
 
@@ -387,19 +387,39 @@ pytest -v
 
 ## License
 
-- **Source code**: MIT — use, modify and redistribute freely. See [LICENSE](./LICENSE).
+- **Licence scope**: the source code, installers and bundled documentation are all
+  commercially licensed, all rights reserved; apart from the right of use granted in
+  [LICENSE](./LICENSE) you may not copy, modify, decompile or redistribute them.
 - **Official installers**: commercial software on a try-before-you-buy basis — 5 free
   "Run now" actions per computer, then CNY 9.9 per computer unlocks lifetime VIP use
   with free upgrades. A licence is bound to one machine code; activation codes are
   signed by the author with an Ed25519 private key, and cracking or forging activation
-  state violates the licence. See the "commercial terms" section of [LICENSE](./LICENSE).
+  state violates the licence. See the "Commercial Licence Terms" section of [LICENSE](./LICENSE).
 
 ---
 
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.30.2 (2026-12-30)
+### Latest — v1.30.3 (2026-12-30)
+
+- `LICENSE` rewritten as pure commercial terms: the MIT grant and the "source can be
+  used, modified and redistributed freely" / "does not narrow the MIT grant" wording are
+  gone, and two new clauses cover intellectual property and the warranty disclaimer.
+- Clause structure: nature of the licence (5 trial runs per computer), price and scope
+  (CNY 9.9 per computer, lifetime VIP), signed activation codes and anti-cracking,
+  intellectual property (no copying, decompiling, renting, redistributing, or removing
+  copyright notices), channels, disclaimer (as is, no warranty, no indirect damages),
+  and changes. The Chinese text is authoritative, with an English summary.
+- The installer's licence page reads this file directly, so the new terms ship with the
+  setup program.
+- All remaining MIT wording in the repo was cleaned up as well: the licence badges in
+  both READMEs now say "commercial", the licence sections now state that the source,
+  installers and docs are all commercially licensed, `pyproject.toml` declares
+  `Proprietary`, and the installer/EXE copyright strings read
+  `Copyright (c) 2026 yhuangjv-create. All rights reserved.`
+
+### v1.30.2 (2026-12-30)
 
 - The VIP window's payment steps now read exactly as the author wants: step 2 is
   "send the machine code above plus a screenshot of the payment (or the payment time)
