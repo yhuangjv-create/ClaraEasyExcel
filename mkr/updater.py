@@ -2,7 +2,9 @@
 
 Flow: read the "latest release" JSON → compare tags → download the installer
 asset → check its SHA-256 → hand over to a detached PowerShell that waits for
-this process to exit, runs the installer silently and reopens the app.
+this process to exit, runs the installer silently into *this* folder and reopens
+the app.  If the silent run fails (antivirus, policy, a declined UAC prompt) the
+same helper shows the normal install wizard instead of giving up.
 
 Only the *public* release repository is contacted, and only over HTTPS.  The
 SHA-256 published with the release is mandatory: a release without it is never
@@ -220,8 +222,59 @@ def _ps_quote(value: Path | str) -> str:
     return "'" + str(value).replace("'", "''") + "'"
 
 
-def _helper_script(installer: Path, target: Path, log_path: Path, pid: int) -> str:
+def _dir_writable(folder: Path) -> bool:
+    """Can this process replace files in ``folder`` without elevation?
+
+    ``%LOCALAPPDATA%\\Programs`` (a per-user install) says yes; ``Program Files``
+    (an "all users" install) says no.  That answer decides whether the installer
+    needs the UAC prompt — and a silent setup that needs elevation but never gets
+    it is exactly what silently does nothing on a customer machine.
+    """
+    probe = folder / f".write-test-{os.getpid()}"
+    try:
+        probe.write_bytes(b"")
+        probe.unlink()
+    except OSError:
+        return False
+    return True
+
+
+def _installer_arguments(target: Path, log_path: Path, elevated: bool, silent: bool) -> str:
+    """A PowerShell array literal with the switch list for one install attempt.
+
+    Two switches carry the weight:
+
+    * ``/CURRENTUSER`` (or ``/ALLUSERS`` when the app sits where only an
+      administrator can write).  Inno asks "install for all users or just me?"
+      with a dialog that is *also shown for a silent install*, so a helper that
+      does not answer the question up front hangs forever on a hidden dialog —
+      the app has already closed by then, so the customer just sees nothing.
+    * ``/DIR``: without it a silent upgrade of an "all users" installation
+      quietly installs a *second*, per-user copy into ``%LOCALAPPDATA%\\Programs``
+      and leaves the old version running, which looks like "the update did
+      nothing".
+    """
+    switches = ['/NORESTART', '/CLOSEAPPLICATIONS', '/RESTARTAPPLICATIONS']
+    if silent:
+        switches[:0] = ['/SILENT', '/SUPPRESSMSGBOXES']
+    switches.append('/ALLUSERS' if elevated else '/CURRENTUSER')
+    args = ",\n  ".join(f"'{s}'" for s in switches)
+    return (
+        "(\n  "
+        + args
+        + ',\n  (\'/DIR="\' + '
+        + _ps_quote(target.parent)
+        + ' + \'"\'),\n  (\'/LOG="\' + '
+        + _ps_quote(log_path)
+        + ' + \'"\')\n)'
+    )
+
+
+def _helper_script(installer: Path, target: Path, log_path: Path, pid: int, elevated: bool = False) -> str:
     """The deferred half of an update: wait for us, install, relaunch, log it."""
+    silent = _installer_arguments(target, log_path, elevated, silent=True)
+    wizard = _installer_arguments(target, log_path, elevated, silent=False)
+    verb = " -Verb RunAs" if elevated else ""
     return (
         "$ErrorActionPreference = 'Continue'\n"
         f"$log = {_ps_quote(log_path)}\n"
@@ -229,20 +282,48 @@ def _helper_script(installer: Path, target: Path, log_path: Path, pid: int) -> s
         "  try { Add-Content -LiteralPath $log "
         "-Value (((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $m)) } catch {}\n"
         "}\n"
+        f"$installer = {_ps_quote(installer)}\n"
+        f"$target = {_ps_quote(target)}\n"
         "Write-Log 'update helper started'\n"
         f"try {{ $p = Get-Process -Id {pid} -ErrorAction SilentlyContinue; "
         "if ($p) { $p.WaitForExit() } } "
         "catch { Write-Log ('wait failed: ' + $_) }\n"
         "Write-Log 'app exited, running the installer'\n"
+        "$ok = $false\n"
+        "$canceled = $false\n"
         "try {\n"
-        f"  $proc = Start-Process -FilePath {_ps_quote(installer)} "
-        "-ArgumentList '/SILENT','/NORESTART','/CLOSEAPPLICATIONS','/RESTARTAPPLICATIONS' "
-        "-Wait -PassThru\n"
-        "  Write-Log ('installer exit code: ' + $proc.ExitCode)\n"
-        "} catch { Write-Log ('installer failed: ' + $_) }\n"
-        f"try {{ Start-Process -FilePath {_ps_quote(target)}; Write-Log 'relaunched' }} "
-        "catch { Write-Log ('relaunch failed: ' + $_) }\n"
+        f"  $proc = Start-Process -FilePath $installer -ArgumentList {silent}{verb} -Wait -PassThru\n"
+        "  Write-Log ('silent installer exit code: ' + $proc.ExitCode)\n"
+        "  $ok = ($proc.ExitCode -eq 0)\n"
+        "} catch {\n"
+        "  Write-Log ('silent installer failed: ' + $_)\n"
+        "  $canceled = ($_ -match 'cancel|取消')\n"
+        "}\n"
+        # A helper the customer can see beats a hidden window that does nothing.
+        "if (-not $ok -and -not $canceled) {\n"
+        "  Write-Log 'silent install failed, showing the install wizard'\n"
+        "  try {\n"
+        f"    $proc = Start-Process -FilePath $installer -ArgumentList {wizard}{verb} -Wait -PassThru\n"
+        "    Write-Log ('wizard exit code: ' + $proc.ExitCode)\n"
+        "    $ok = ($proc.ExitCode -eq 0)\n"
+        "  } catch { Write-Log ('wizard failed: ' + $_) }\n"
+        "}\n"
+        "try {\n"
+        "  if (Test-Path -LiteralPath $target) {\n"
+        "    Write-Log ('installed version: ' + (Get-Item -LiteralPath $target).VersionInfo.FileVersion)\n"
+        "    Start-Process -FilePath $target\n"
+        "    Write-Log 'relaunched'\n"
+        "  } else { Write-Log ('target missing: ' + $target) }\n"
+        "} catch { Write-Log ('relaunch failed: ' + $_) }\n"
+        "Write-Log ('update helper finished, ok=' + $ok)\n"
     )
+
+
+def _powershell() -> str:
+    """The PowerShell bundled with Windows; PATH is not guaranteed on a customer PC."""
+    windir = os.environ.get("SystemRoot") or os.environ.get("WINDIR") or r"C:\Windows"
+    exe = Path(windir) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+    return str(exe) if exe.is_file() else "powershell"
 
 
 def install_and_restart(installer: Path) -> bool:
@@ -261,20 +342,26 @@ def install_and_restart(installer: Path) -> bool:
     target = Path(sys.executable)
     folder = installer.parent
     script_path = folder / HELPER_NAME
+    elevated = not _dir_writable(target.parent)
     try:
         folder.mkdir(parents=True, exist_ok=True)
         # utf-8-sig: Windows PowerShell 5 reads a BOM-less file as ANSI
         script_path.write_text(
-            _helper_script(installer, target, folder / LOG_NAME, os.getpid()),
+            _helper_script(installer, target, folder / LOG_NAME, os.getpid(), elevated),
             encoding="utf-8-sig",
         )
     except OSError:
         return False
-    flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    # CREATE_NO_WINDOW gives the helper its own invisible console, and the new
+    # process group keeps it alive after we quit.  DETACHED_PROCESS must *not* be
+    # added: on Windows 10/11 that makes PowerShell 5 exit immediately with code 0
+    # without ever running the script — the Popen succeeds, the install never
+    # happens and there is not even a log to show for it.
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     try:
-        subprocess.Popen(  # noqa: S603 - fixed, self-built command line
+        helper = subprocess.Popen(  # noqa: S603 - fixed, self-built command line
             [
-                "powershell",
+                _powershell(),
                 "-NoProfile",
                 "-ExecutionPolicy",
                 "Bypass",
@@ -288,4 +375,11 @@ def install_and_restart(installer: Path) -> bool:
         )
     except OSError:
         return False
-    return True
+    # The helper's first act is to wait for *us* to exit, so an early exit means
+    # it never got going.  Saying so beats pretending the update is under way:
+    # the caller then shows the download folder instead of closing the app.
+    try:
+        helper.wait(timeout=2.0)
+    except subprocess.TimeoutExpired:
+        return True
+    return False

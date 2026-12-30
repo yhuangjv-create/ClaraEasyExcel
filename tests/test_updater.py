@@ -6,6 +6,7 @@ download test serves a local file:// URL.
 from __future__ import annotations
 
 import hashlib
+import subprocess
 
 import pytest
 
@@ -182,16 +183,117 @@ def test_helper_script_waits_installs_and_relaunches(tmp_path):
 
     assert "Get-Process -Id 4242" in script
     assert "WaitForExit" in script
-    assert f"-FilePath '{installer}'" in script
+    assert f"$installer = '{installer}'" in script
     assert "'/SILENT'" in script
-    assert f"-FilePath '{target}'" in script
+    assert f"$target = '{target}'" in script
     assert f"$log = '{log}'" in script
     assert "Write-Log" in script
+
+
+def test_helper_script_installs_into_the_folder_we_already_live_in(tmp_path):
+    # Without /DIR a silent upgrade of an all-users install quietly adds a second,
+    # per-user copy and leaves the old version running: "the update did nothing".
+    target = tmp_path / "Program Files" / "ClaraEasyExcel" / "ClaraEasyExcel.exe"
+    log = tmp_path / "update dir" / "update.log"
+    script = updater._helper_script(tmp_path / "setup.exe", target, log, 1)
+
+    assert f"'/DIR=\"' + '{target.parent}' + '\"'" in script
+    assert f"'/LOG=\"' + '{log}' + '\"'" in script
+
+
+def test_helper_script_asks_for_elevation_only_when_the_folder_is_protected(tmp_path):
+    target = tmp_path / "ClaraEasyExcel.exe"
+    script = tmp_path / "update.log"
+    plain = updater._helper_script(tmp_path / "setup.exe", target, script, 1, elevated=False)
+    admin = updater._helper_script(tmp_path / "setup.exe", target, script, 1, elevated=True)
+
+    assert "RunAs" not in plain
+    assert "'/CURRENTUSER'" in plain
+    assert "/ALLUSERS" not in plain
+    assert "-Verb RunAs" in admin
+    assert "'/ALLUSERS'" in admin
+    assert "/CURRENTUSER" not in admin
+
+
+@pytest.mark.parametrize("elevated", [False, True])
+def test_helper_always_answers_the_install_mode_question(tmp_path, elevated):
+    # Inno shows "install for all users / just me" even when /SILENT is used; an
+    # unanswered question is a hidden dialog, i.e. an upgrade that never happens.
+    script = updater._helper_script(
+        tmp_path / "setup.exe", tmp_path / "app.exe", tmp_path / "u.log", 1, elevated=elevated
+    )
+    silent_run = script.split("silent installer exit code")[0]
+    assert "/CURRENTUSER" in silent_run or "/ALLUSERS" in silent_run
+
+
+def test_helper_script_falls_back_to_the_visible_wizard(tmp_path):
+    # A blocked silent install must not leave the customer with a closed window
+    # and no explanation: the same helper opens the normal wizard instead.
+    script = updater._helper_script(tmp_path / "setup.exe", tmp_path / "app.exe", tmp_path / "u.log", 1)
+
+    assert script.count("Start-Process -FilePath $installer") == 2
+    wizard = script.split("showing the install wizard")[1]
+    assert "'/SILENT'" not in wizard
+    assert "/CLOSEAPPLICATIONS" in wizard
+
+
+def test_dir_writable_reports_what_the_installer_will_face(tmp_path, monkeypatch):
+    assert updater._dir_writable(tmp_path) is True
+    assert list(tmp_path.iterdir()) == []  # the probe file never lingers
+
+    def denied(self, _data):
+        raise PermissionError("access denied")
+
+    monkeypatch.setattr(updater.Path, "write_bytes", denied)
+    assert updater._dir_writable(tmp_path) is False
+
+
+def test_powershell_is_named_explicitly(tmp_path):
+    # PATH is not guaranteed on a customer PC, so the absolute path is preferred.
+    assert updater._powershell().lower().endswith("powershell.exe")
 
 
 def test_install_and_restart_refuses_a_missing_installer(tmp_path):
     # A vanished download must fail loudly instead of closing the app.
     assert updater.install_and_restart(tmp_path / "gone-setup.exe") is False
+
+
+def test_install_and_restart_never_starts_the_helper_detached(tmp_path, monkeypatch):
+    # DETACHED_PROCESS makes PowerShell 5 exit at once, code 0, script never run:
+    # the update "succeeds", installs nothing and leaves no log behind.
+    installer = tmp_path / "setup.exe"
+    installer.write_bytes(b"MZ")
+    seen = {}
+
+    class SlowProc:
+        def wait(self, timeout=None):
+            raise subprocess.TimeoutExpired("powershell", timeout)
+
+    def fake_popen(cmd, **kwargs):
+        seen["cmd"] = cmd
+        seen["flags"] = kwargs.get("creationflags", 0)
+        return SlowProc()
+
+    monkeypatch.setattr(updater.subprocess, "Popen", fake_popen)
+    assert updater.install_and_restart(installer) is True
+    assert not seen["flags"] & getattr(subprocess, "DETACHED_PROCESS", 0)
+    assert seen["flags"] & getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    assert seen["cmd"][-1].endswith(updater.HELPER_NAME)
+    assert (tmp_path / updater.HELPER_NAME).is_file()
+
+
+def test_install_and_restart_reports_a_helper_that_dies_at_once(tmp_path, monkeypatch):
+    # The helper waits for us first, so an immediate exit means "nothing will
+    # happen": the app must stay open and offer the download folder instead.
+    installer = tmp_path / "setup.exe"
+    installer.write_bytes(b"MZ")
+
+    class DeadProc:
+        def wait(self, timeout=None):
+            return 1
+
+    monkeypatch.setattr(updater.subprocess, "Popen", lambda cmd, **kwargs: DeadProc())
+    assert updater.install_and_restart(installer) is False
 
 
 @pytest.mark.parametrize(

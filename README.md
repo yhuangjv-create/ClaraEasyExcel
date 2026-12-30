@@ -399,7 +399,34 @@ pytest -v
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.30.0 (2026-12-30)
+### Latest — v1.30.1 (2026-12-30)
+
+- **Fixed "the bar reaches 100 %, the window closes, nothing is installed"**: the
+  download was never the problem — the install was. The update helper ran setup with
+  `/SILENT`, but Inno still shows its "install for all users / only for me" dialog, and
+  a hidden helper answers nothing: setup waits forever on an invisible box while the app
+  has already quit. That is exactly the "100 % → window gone → nothing changed" report.
+  - The helper now answers that question up front (`/CURRENTUSER`, or `/ALLUSERS` with a
+    UAC prompt when the app sits in Program Files), so a silent install never stops at an
+    unanswered dialog.
+  - It also passes `/DIR=<current install folder>`: without it a silent upgrade of an
+    "all users" installation quietly adds a second per-user copy and leaves the old
+    version running, which looks like no update at all.
+  - If the silent run still fails (antivirus, a declined UAC prompt, a non-zero exit
+    code) the same helper opens the **visible install wizard** instead of giving up
+    silently.
+  - `update.log` now records the installer's exit code and the version actually installed,
+    and setup itself runs with `/LOG=`, so "did it install, and where did it stop" is
+    answerable.
+  - The wizard's "Launch ClaraEasyExcel" box is no longer pre-ticked, so it cannot fight
+    with the app the helper reopens.
+- Also fixed: the mask-fields example `MASKFIELDS.xlsx` had no width for column D, so that
+  column wrapped mid-value and failed the layout self-check; the workbook is regenerated.
+- Note: machines still on 1.30.0 or older need one manual install of 1.30.1 (Baidu
+  Netdisk or GitHub, then double-click); fully automatic in-app updating starts with
+  1.30.1.
+
+### v1.30.0 (2026-12-30)
 
 - **New macro template "Mask sensitive fields" (`MASKFIELDS`)**: star out names, phone
   numbers, ID cards, bank cards and e-mails before a roster leaves the office. The

@@ -505,9 +505,11 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     "update_open_baidu": {"zh": "百度网盘下载", "en": "Baidu Netdisk"},
     "update_downloading": {"zh": "正在下载 {done} {total}", "en": "Downloading {done} {total}"},
     "update_ready": {
-        "zh": "下载完成，安装包已保存到：\n{path}\n\n正在启动安装程序，软件会自动关闭，装好后重新打开。",
+        "zh": "下载完成，安装包已保存到：\n{path}\n\n正在自动安装：本窗口会关闭，"
+        "安装期间可能弹出权限确认（请点「是」），装好以后新版本会自动打开。",
         "en": "Download finished. The installer is saved at:\n{path}\n\n"
-        "Starting it now — the app closes and reopens itself.",
+        "Installing now: this window closes, a permission prompt may appear (choose Yes), "
+        "and the new version reopens by itself once setup is done.",
     },
     "update_install_manual": {
         "zh": "安装包已下载，但无法自动启动安装程序（可能被杀毒软件或系统策略拦截）。\n\n"
