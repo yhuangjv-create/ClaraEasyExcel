@@ -399,7 +399,19 @@ pytest -v
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.30.1 (2026-12-30)
+### Latest — v1.30.2 (2026-12-30)
+
+- The VIP window's payment steps now read exactly as the author wants: step 2 is
+  "send the machine code above plus a screenshot of the payment (or the payment time)
+  to chrisod@126.com", step 3 is "the author checks it and replies to your email with
+  this PC's activation code".
+- The address is a clickable gold link: one click copies `chrisod@126.com` to the
+  clipboard, the label shows "Copied ✓" for a moment and a tooltip explains it, so the
+  customer can paste it straight into a mail.
+- Two tests pin the wording and the clickable link, so a future copy edit cannot drop
+  the mailbox again.
+
+### v1.30.1 (2026-12-30)
 
 - **Fixed "the bar reaches 100 %, the window closes, nothing is installed"**: the
   download was never the problem — the install was. The update helper ran setup with

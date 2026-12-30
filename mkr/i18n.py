@@ -4,6 +4,11 @@ All UI strings live here so language switching is a one-line change.
 Missing keys fall back to the zh value, then to the key itself.
 """
 
+# Where a customer sends the machine code and the payment proof.  The VIP window
+# turns this exact string into a click-to-copy link, so keep it out of the
+# translations' hands: one literal, one source of truth.
+SUPPORT_MAIL = "chrisod@126.com"
+
 _TRANSLATIONS: dict[str, dict[str, str]] = {
     # ---------- GUI chrome ----------
     "app_title": {
@@ -437,15 +442,20 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     "vip_qr_missing": {"zh": "收款码图片缺失", "en": "Payment QR image missing"},
     "vip_steps": {
         "zh": "① 用微信或支付宝扫码支付 9.9 元\n"
-              "② 把上面的机器码发给作者（微信 / 邮箱均可）\n"
-              "③ 作者核对到账后回复本机的激活码（比较长，直接复制）\n"
+              "② 把上面的机器码及付款截图或者付款时间发给" + SUPPORT_MAIL + "\n"
+              "③ 作者核对后，回复用户邮箱，本机激活码\n"
               "④ 把激活码粘贴到下面，或点「导入文件」选作者发来的 .lic 文件，"
               "再点「激活 VIP」即成为终身会员",
         "en": "① Scan with WeChat or Alipay and pay ¥9.9\n"
-              "② Send the machine code above to the author\n"
-              "③ The author replies with this PC's activation code (long — copy it)\n"
+              "② Send the machine code above plus a screenshot of the payment "
+              "(or just the payment time) to " + SUPPORT_MAIL + "\n"
+              "③ The author checks it and replies to your email with this PC's activation code\n"
               "④ Paste it below, or click “Import file” and pick the .lic file, "
               "then click “Activate VIP”",
+    },
+    "vip_mail_tip": {
+        "zh": "点击邮箱地址即可复制，再粘贴到你的邮箱里发送",
+        "en": "Click the address to copy it, then paste it into your mailbox",
     },
     "vip_code_placeholder": {
         "zh": "在这里粘贴激活码（Ctrl+V），或点「导入文件」",

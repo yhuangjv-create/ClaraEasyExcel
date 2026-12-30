@@ -12,6 +12,7 @@ module from ``launch()``).
 """
 from __future__ import annotations
 
+import html
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
@@ -31,11 +32,27 @@ from PySide6.QtWidgets import (
 )
 
 from mkr.config import Config
-from mkr.i18n import tr
+from mkr.i18n import SUPPORT_MAIL, tr
 from mkr.license import License, parse_token
 
 _ASSETS = Path(__file__).resolve().parent / "assets"
 _MONO = '"Cascadia Mono", "Consolas", "Courier New"'
+# Same gold as the rest of the UI's highlights, so the link is readable on purple.
+_MAIL_COLOR = "#FFD27A"
+
+
+def _steps_html(text: str, copied: str | None = None) -> str:
+    """The step list as rich text, with the support mailbox as a clickable link.
+
+    ``copied`` swaps the link caption for the short confirmation shown after a
+    click, so the label itself doubles as the "copied" toast.
+    """
+    shown = html.escape(copied) if copied else SUPPORT_MAIL
+    link = (
+        f'<a href="mailto:{SUPPORT_MAIL}" '
+        f'style="color:{_MAIL_COLOR}; text-decoration:underline;"><u>{shown}</u></a>'
+    )
+    return html.escape(text).replace("\n", "<br>").replace(SUPPORT_MAIL, link)
 
 
 def _ui():
@@ -111,10 +128,13 @@ class LicenseDialog(QDialog):
             qr_row.addWidget(self._qr_card(filename, tr(caption, lang=lang)))
         outer.addLayout(qr_row)
 
-        steps = QLabel(tr("vip_steps", lang=lang))
-        steps.setStyleSheet(gui.Style.LABEL_TIP)
-        steps.setWordWrap(True)
-        outer.addWidget(steps)
+        self.steps = QLabel(_steps_html(tr("vip_steps", lang=lang)))
+        self.steps.setStyleSheet(gui.Style.LABEL_TIP)
+        self.steps.setWordWrap(True)
+        self.steps.setTextFormat(Qt.TextFormat.RichText)
+        self.steps.setToolTip(tr("vip_mail_tip", lang=lang))
+        self.steps.linkActivated.connect(self._copy_mail)
+        outer.addWidget(self.steps)
 
         # ---- activation code ----
         code_row = QHBoxLayout()
@@ -195,6 +215,15 @@ class LicenseDialog(QDialog):
         QGuiApplication.clipboard().setText(self.lic.machine)
         self.btn_copy.setText(tr("vip_copied", lang=lang))
         QTimer.singleShot(1600, lambda: self.btn_copy.setText(tr("vip_copy", lang=lang)))
+
+    def _copy_mail(self, _href: str = "") -> None:
+        """Clicking the address copies it — few PCs have a mail client wired up."""
+        lang = self.lang
+        QGuiApplication.clipboard().setText(SUPPORT_MAIL)
+        self.steps.setText(_steps_html(tr("vip_steps", lang=lang), copied=tr("vip_copied", lang=lang)))
+        QTimer.singleShot(
+            1600, lambda: self.steps.setText(_steps_html(tr("vip_steps", lang=lang)))
+        )
 
     def _import_file(self) -> None:
         """Read the .lic file the author sent and activate it straight away."""

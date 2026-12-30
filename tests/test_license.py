@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from mkr import ed25519
+from mkr.i18n import SUPPORT_MAIL, tr
 from mkr.license import (
     PUBLIC_KEY,
     TRIAL_LIMIT,
@@ -243,3 +244,21 @@ def test_private_key_is_not_embedded_in_the_package():
     package = Path(__file__).resolve().parent.parent / "mkr"
     for path in package.glob("*.py"):
         assert seed_hex not in path.read_text(encoding="utf-8"), f"private key leaked into {path.name}"
+
+
+def test_vip_page_asks_for_the_payment_proof_by_mail():
+    # The two sentences the author asked for, word for word.
+    steps = tr("vip_steps", lang="zh")
+
+    assert f"② 把上面的机器码及付款截图或者付款时间发给{SUPPORT_MAIL}" in steps
+    assert "③ 作者核对后，回复用户邮箱，本机激活码" in steps
+
+
+def test_vip_page_turns_the_mailbox_into_a_click_to_copy_link():
+    from mkr.license_gui import _steps_html
+
+    rendered = _steps_html(tr("vip_steps", lang="zh"))
+
+    assert f'href="mailto:{SUPPORT_MAIL}"' in rendered
+    assert "<br>" in rendered  # one line per step, not one run-on paragraph
+    assert _steps_html(tr("vip_steps", lang="zh"), copied="已复制 ✓").count("已复制 ✓") == 1
