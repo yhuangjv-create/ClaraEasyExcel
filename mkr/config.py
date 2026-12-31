@@ -84,8 +84,8 @@ class Config:
         self.open_page: str = "home"
         self.auto_connect: bool = True
         self.theme: str = DEFAULT_THEME  # "#RRGGBB", or "auto" = Windows accent
-        # Look for a newer build on the public release page at start-up (opt-out).
-        self.auto_check_update: bool = True
+        # Look for a newer build on the public release page at start-up (opt-in).
+        self.auto_check_update: bool = False
         # Version the user dismissed in the update dialog — ask again only after
         # a *newer* release shows up, never for the same one twice.
         self.skipped_update_version: str = ""
@@ -135,7 +135,7 @@ class Config:
         self.lang = data.get("lang", "zh")
         self.auto_connect = bool(data.get("auto_connect", True))
         self.theme = str(data.get("theme", DEFAULT_THEME))
-        self.auto_check_update = bool(data.get("auto_check_update", True))
+        self.auto_check_update = bool(data.get("auto_check_update", False))
         self.skipped_update_version = str(data.get("skipped_update_version", "") or "")
         self.recent_formulas = list(data.get("recent_formulas", []))
         self.last_feature = _clean_feature(data.get("last_feature"))

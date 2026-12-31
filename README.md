@@ -84,7 +84,7 @@ python tools\make_key.py 3F7A-91C2-0B54-DE18
 
 - `python tools\make_key.py --genkey` creates a new key pair (replace `PUBLIC_KEY` in `mkr/license.py` and rebuild; older codes stop working).
 - `licences/` and `tools/vip_private_key.txt` are git-ignored. **Back the private key up** — losing it means shipping a new key pair.
-- **Free upgrades without a server.** At start-up (and on demand from **Settings → Check now**) the app asks the public release repository for the newest version, compares tags and offers a one-click upgrade; it never uploads anything, and it stays silent when offline. Settings has a **Check for updates automatically** switch (on by default) for users who want the app to stay offline.
+- **Free upgrades without a server.** The app can ask the public release repository for the newest version, compare tags and offer a one-click upgrade; it never uploads anything, and it stays silent when offline. **Automatic checking is off by default** — tick **Check for updates automatically** in Settings, or press **Check now**.
 
 ---
 
@@ -401,7 +401,15 @@ pytest -v
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.30.4 (2026-12-31)
+### Latest — v1.30.5 (2026-12-31)
+
+- **Settings → Check for updates automatically** is now **off by default**: a fresh
+  install no longer queries the release page on start-up; tick it in Settings or press
+  **Check now**. Older configs that have no such key are treated as off as well.
+- Users who already ticked it are unaffected (their `config.json` still says
+  `auto_check_update: true`); they can turn it off in Settings the same way.
+
+### v1.30.4 (2026-12-31)
 
 - Fixed "the GitHub link in the update prompt never opens": it pointed at
   `https://github.com/<repo>/releases/latest`, which relies on a GitHub 302 redirect to
