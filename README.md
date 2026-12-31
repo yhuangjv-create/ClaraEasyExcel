@@ -91,7 +91,7 @@ python tools\make_key.py 3F7A-91C2-0B54-DE18
 
 ## Features
 
-### Smart command (v2.0.0 — say it, it is written)
+### Smart command (v2.0 — say it, it is written)
 
 Type the ask into the sidecar and press Enter; the formula is generated from the sheet's
 real data and written into the cell Excel still has selected.
@@ -102,13 +102,17 @@ real data and written into the cell Excel still has selected.
 | `A列大于100的个数` | `=COUNTIF($A$2:$A$87,">100")` |
 | `B列等于已完成的求和` | `=SUMIF($B$2:$B$87,"=已完成")` |
 | `C列有多少个不重复的值` | `=SUMPRODUCT(($C$2:$C$87<>"")/COUNTIF($C$2:$C$87,$C$2:$C$87&""))` |
+| `求第8行最大值` / `max of row 8` | `=MAX($B$8:$H$8)` — row 8's real strip |
+| `本行求和` (cursor at the row end) | `=SUM($A$8:$G$8)` — the strip to its left |
+| `A8:C8求和` | `=SUM($A$8:$C$8)` — an explicit rectangle |
 | `本列平均值` (cursor at the bottom) | `=AVERAGE($D$2:$D$40)` — the block above |
 
 Rules: aggregates are sum / average / count / non-empty count / max / min / median /
-product / standard deviation; a column is named by `A列`, `第3列` or `column C`; one
-condition per sentence (`大于 小于 等于 包含 不含`, or `>= <= != > < =`). Nothing runs
-without a named column — a bare `求和` still only lists cards — and the formula never
-references its own cell. Offline, deterministic, `Ctrl+Z` undoes.
+product / standard deviation; a target is named by `A列`, `第3列`, `column C`, `第8行`,
+`row 8`, `本列` / `本行` or an explicit range (`A2:A100`, `A8:C8`); one condition per
+sentence (`大于 小于 等于 包含 不含`, or `>= <= != > < =`). Nothing runs without a named
+target — a bare `求和` still only lists cards — and the formula never references its own
+cell. Offline, deterministic, `Ctrl+Z` undoes.
 
 ### Formula engine (v1.14.0 — 43 guided formulas + complete official catalog)
 
@@ -424,7 +428,19 @@ pytest -v
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v2.0.0 (2026-12-31)
+### Latest — v2.0.1 (2026-12-31)
+
+- **The smart command now reads rows too**: `求第8行最大值` → `=MAX($B$8:$H$8)`, built
+  from row 8's real used strip instead of only columns.
+- Rows are named by `第8行` or `row 8`; the range is the real data extent (leading and
+  trailing empty cells trimmed), and a whole-row reference is used only for an empty row.
+- Also new: `本行求和` (aggregate the strip left of the cursor — a row total) and
+  `A8:C8求和` (an explicit rectangle).
+- Same safety lines as the column axis: when the cursor sits inside that row only the
+  strip to its left is used, the formula never references its own cell, and an empty row
+  under the cursor is never written to.
+
+### v2.0.0 (2026-12-31)
 
 - **The search box now executes, not just searches.** Leave the cursor in a cell, type
   a plain-language ask and press Enter: the formula is built from the sheet's real data

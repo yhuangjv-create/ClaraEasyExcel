@@ -20,9 +20,10 @@ from mkr.gui import SidecarWindow
 class FakeBridge:
     """Just enough COM surface for the smart engine + the sidecar window."""
 
-    def __init__(self, address="C5", columns=None, connected=True):
+    def __init__(self, address="C5", columns=None, rows=None, connected=True):
         self.address = address
         self.columns = columns or {}
+        self.rows = rows or {}
         self.connected = connected
         self.written = []
 
@@ -52,6 +53,12 @@ class FakeBridge:
             return {"ok": True, "data": {"last_row": 0, "values": [], "truncated": False}}
         return {"ok": True, "data": data}
 
+    def row_snapshot(self, row, max_cols=512):
+        data = self.rows.get(row)
+        if data is None:
+            return {"ok": True, "data": {"last_col": 0, "values": [], "truncated": False}}
+        return {"ok": True, "data": data}
+
     def set_formula(self, address, formula, **_kwargs):
         self.written.append((address, formula))
         return {"ok": True, "data": address}
@@ -59,6 +66,10 @@ class FakeBridge:
 
 def _column(values):
     return {"last_row": len(values), "values": list(values), "truncated": False}
+
+
+def _row(values):
+    return {"last_col": len(values), "values": list(values), "truncated": False}
 
 
 # ---------- sentence parsing ----------
@@ -157,6 +168,65 @@ def test_plan_unique_count_formula():
     assert plan.formula == 'SUMPRODUCT(($B$2:$B$4<>"")/COUNTIF($B$2:$B$4,$B$2:$B$4&""))'
 
 
+# ---------- row axis ----------
+
+
+def test_parse_row_ask():
+    ask = smart.parse("求第8行最大值")
+    assert ask is not None
+    assert ask.function == "MAX"
+    assert ask.row == 8
+    assert ask.column == ""
+
+
+def test_plan_row_uses_real_extent():
+    """第8行: the strip starts at column B and ends at the last value."""
+    bridge = FakeBridge(rows={8: _row([None, "一月", 12, 34, 56])})
+    plan = smart.plan(bridge, "求第8行最大值")
+    assert plan is not None
+    assert plan.formula == "MAX($B$8:$E$8)"
+
+
+def test_plan_row_never_references_its_own_cell():
+    bridge = FakeBridge(address="D8", rows={8: _row([None, "一月", 12, 34, 56])})
+    plan = smart.plan(bridge, "第8行求和")
+    assert plan is not None
+    assert plan.formula == "SUM($B$8:$C$8)"
+
+
+def test_plan_row_relative_uses_block_to_the_left():
+    bridge = FakeBridge(address="H8", rows={8: _row([10, 20, 30, None])})
+    plan = smart.plan(bridge, "本行求和")
+    assert plan is not None
+    assert plan.formula == "SUM($A$8:$C$8)"
+
+
+def test_plan_row_criteria():
+    bridge = FakeBridge(rows={8: _row([None, 12, 340, 56])})
+    plan = smart.plan(bridge, "求第8行大于100的个数")
+    assert plan is not None
+    assert plan.formula == 'COUNTIF($B$8:$D$8,">100")'
+
+
+def test_plan_empty_row_falls_back_to_whole_row():
+    bridge = FakeBridge(rows={})
+    plan = smart.plan(bridge, "求第9行求和")
+    assert plan is not None
+    assert plan.formula == "SUM($9:$9)"
+
+
+def test_plan_refuses_whole_row_reference_to_itself():
+    bridge = FakeBridge(address="C8", rows={})
+    assert smart.plan(bridge, "求第8行求和") is None
+
+
+def test_plan_explicit_row_range():
+    bridge = FakeBridge(rows={8: _row([None, 1, 2, 3, 4, 5, 6])})
+    plan = smart.plan(bridge, "A8:C8求和")
+    assert plan is not None
+    assert plan.formula == "SUM($A$8:$C$8)"
+
+
 # ---------- execution ----------
 
 
@@ -198,4 +268,14 @@ def test_search_enter_stays_a_search_without_a_column(app):
     win.home.search.setText("求和")
     win.home._on_search()
     assert bridge.written == []
+    win.close()
+
+
+def test_search_enter_handles_a_row_ask(app):
+    bridge = FakeBridge(rows={8: _row([None, "一月", 12, 34, 56])})
+    win = SidecarWindow(bridge)
+    win.home.search.setText("求第8行最大值")
+    win.home._on_search()
+    assert bridge.written == [("C5", "MAX($B$8:$E$8)")]
+    assert "MAX($B$8:$E$8)" in win.status.text()
     win.close()

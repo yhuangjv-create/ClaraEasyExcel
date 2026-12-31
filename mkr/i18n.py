@@ -52,8 +52,8 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "en": "What do you want? (e.g. lookup, sum condition, count, error guard, concat)",
     },
     "home_placeholder": {
-        "zh": "直接说需求：给A列求和 / A列大于100的个数",
-        "en": "Just ask: sum column A / count column A above 100",
+        "zh": "直接说需求：给A列求和 / 求第8行最大值",
+        "en": "Just ask: sum column A / max of row 8",
     },
     "home_all": {"zh": "全部公式", "en": "All formulas"},
     "home_recent": {"zh": "最近使用", "en": "Recent"},

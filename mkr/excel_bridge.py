@@ -73,8 +73,9 @@ _XL_ERROR_CODES: dict[int, str] = {
     -2146826273: "#VALUE!",
 }
 
-# XlDirection: xlUp, needed by column_snapshot(); late-bound COM needs the number.
+# XlDirection: late-bound COM needs the numbers, not the constants.
 _XL_UP = -4162
+_XL_LEFT = -4159
 
 
 def _col_letters(col: int) -> str:
@@ -669,6 +670,49 @@ class ExcelComBridge:
                     "last_row": last_row,
                     "values": values,
                     "truncated": last_row > max_rows,
+                },
+            }
+
+        return self._with_protection(_work)
+
+    def row_snapshot(self, row: int, max_cols: int = 512) -> dict:
+        """Data extent + live values of one row on the active sheet.
+
+        Mirror of column_snapshot() for asks like "求第8行最大值": End(xlToLeft)
+        finds the last used column, then the strip is read once.  `values` is
+        index 0 → column A, so callers keep real column numbers.
+        """
+
+        def _work() -> dict:
+            ws = self._excel.ActiveSheet
+            index = int(row)
+            if index < 1 or index > 1048576:
+                return {"ok": False, "error": f"invalid row: {row}"}
+            last_col = int(ws.Cells(index, ws.Columns.Count).End(_XL_LEFT).Column)
+            head = ws.Cells(index, 1).Value
+            head_empty = head is None or (isinstance(head, str) and not str(head).strip())
+            if last_col <= 1 and head_empty:
+                return {
+                    "ok": True,
+                    "data": {"last_col": 0, "values": [], "truncated": False},
+                }
+            last_col = max(last_col, 1)
+            scan_end = min(last_col, max_cols)
+            block = ws.Range(ws.Cells(index, 1), ws.Cells(index, scan_end)).Value
+            values: list = []
+            if isinstance(block, (tuple, list)):
+                strip = block[0] if block else None
+                cells = strip if isinstance(strip, (tuple, list)) else block
+                for value in cells:
+                    values.append(_normalize_value(value))
+            else:
+                values.append(_normalize_value(block))
+            return {
+                "ok": True,
+                "data": {
+                    "last_col": last_col,
+                    "values": values,
+                    "truncated": last_col > max_cols,
                 },
             }
 
