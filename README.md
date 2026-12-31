@@ -19,6 +19,7 @@ ClaraEasyExcel is a small **float-sidecar window** that sits next to Microsoft E
 novice Excel users write common internal formulas and everyday VBA macros. It offers:
 
 - **Intent detection** — type "lookup" or "匹配" and ClaraEasyExcel recommends VLOOKUP
+- **Say it, it is written (v2.0)** — "给A列求和" lands as `=SUM($A$2:$A$87)` in the cell you left selected
 - **Step-by-step wizards** — no need to memorize parameter order or quotes
 - **Built-in tips & warnings** — why the lookup table should use `$`, when to use FALSE vs TRUE
 - **Live error diagnosis** — Excel returns `#N/A`? ClaraEasyExcel tells you why and how to fix it
@@ -89,6 +90,25 @@ python tools\make_key.py 3F7A-91C2-0B54-DE18
 ---
 
 ## Features
+
+### Smart command (v2.0.0 — say it, it is written)
+
+Type the ask into the sidecar and press Enter; the formula is generated from the sheet's
+real data and written into the cell Excel still has selected.
+
+| You type | What lands in the selected cell |
+|----------|---------------------------------|
+| `给A列求和` / `sum column A` | `=SUM($A$2:$A$87)` — header skipped, real extent |
+| `A列大于100的个数` | `=COUNTIF($A$2:$A$87,">100")` |
+| `B列等于已完成的求和` | `=SUMIF($B$2:$B$87,"=已完成")` |
+| `C列有多少个不重复的值` | `=SUMPRODUCT(($C$2:$C$87<>"")/COUNTIF($C$2:$C$87,$C$2:$C$87&""))` |
+| `本列平均值` (cursor at the bottom) | `=AVERAGE($D$2:$D$40)` — the block above |
+
+Rules: aggregates are sum / average / count / non-empty count / max / min / median /
+product / standard deviation; a column is named by `A列`, `第3列` or `column C`; one
+condition per sentence (`大于 小于 等于 包含 不含`, or `>= <= != > < =`). Nothing runs
+without a named column — a bare `求和` still only lists cards — and the formula never
+references its own cell. Offline, deterministic, `Ctrl+Z` undoes.
 
 ### Formula engine (v1.14.0 — 43 guided formulas + complete official catalog)
 
@@ -380,8 +400,11 @@ pytest -v
 
 ## Roadmap
 
-- **v1.16–1.17** — Intermediate VBA: cross-workbook summaries, split into separate workbooks, batch jobs with progress and logs; then advanced UserForm / event / UDF templates
-- **v2.0.0** — Swap keyword-based intent → LLM-driven intent; support nested formula generation and natural-language VBA; optional Ollama local backend
+- **v2.0.1** — Natural-language macro running: "split into one workbook per value in
+  column A" fills the existing templates' parameters and runs them
+- **v2.1.0** — Optional LLM backend (local Ollama or an OpenAI-compatible endpoint) for
+  the sentences the local rule engine cannot resolve; off by default, so the app keeps
+  working offline
 
 ---
 
@@ -401,7 +424,32 @@ pytest -v
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.30.5 (2026-12-31)
+### Latest — v2.0.0 (2026-12-31)
+
+- **The search box now executes, not just searches.** Leave the cursor in a cell, type
+  a plain-language ask and press Enter: the formula is built from the sheet's real data
+  and written straight into that cell.
+  `给A列求和` → `=SUM($A$2:$A$87)`, `A列大于100的个数` → `=COUNTIF($A$2:$A$87,">100")`,
+  `本列平均值` → `=AVERAGE($B$2:$B$40)`.
+- What it understands: sum / average / count / non-empty count / max / min / median /
+  product / standard deviation over a named column or an explicit range (`A2:A100`),
+  text columns included; `A列`, `第3列`, `column C` all name the column; one condition
+  per sentence — `大于 / 小于 / 等于 / 包含 / 不含` (or `>= <= != > < =`) — becomes
+  `SUMIF` / `AVERAGEIF` / `COUNTIF`; "how many distinct values" produces the classic
+  SUMPRODUCT + COUNTIF form.
+- The range is not a guess: the column's real used extent is read from Excel first, a
+  text header is skipped, and a whole-column reference is used only for an empty column.
+- Two safety lines: nothing is written unless the sentence names a column (a bare
+  `求和` still just lists formula cards), and a formula is never written where it would
+  reference its own cell — when the cursor sits inside the aggregated column, only the
+  block above it is used and the written formula shows exactly that. `Ctrl+Z` undoes it.
+- After a write, a gold one-liner names the cell and the exact formula, and the matching
+  cards stay listed, so one click opens the wizard when the guess was not what you meant.
+- Fully offline and deterministic: no network, no API key, no model — the same sentence
+  over the same data always yields the same formula. Natural-language macro running and
+  an optional LLM fallback are the next milestones.
+
+### v1.30.5 (2026-12-31)
 
 - **Settings → Check for updates automatically** is now **off by default**: a fresh
   install no longer queries the release page on start-up; tick it in Settings or press

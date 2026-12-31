@@ -73,6 +73,9 @@ _XL_ERROR_CODES: dict[int, str] = {
     -2146826273: "#VALUE!",
 }
 
+# XlDirection: xlUp, needed by column_snapshot(); late-bound COM needs the number.
+_XL_UP = -4162
+
 
 def _col_letters(col: int) -> str:
     """1-based column number → spreadsheet letters (1 → A, 27 → AA)."""
@@ -82,6 +85,15 @@ def _col_letters(col: int) -> str:
         n, rem = divmod(n - 1, 26)
         letters = chr(65 + rem) + letters
     return letters
+
+
+def _col_number(letters: str) -> int:
+    """Spreadsheet letters → 1-based column number (A → 1, AA → 27)."""
+    n = 0
+    for ch in str(letters).upper():
+        if "A" <= ch <= "Z":
+            n = n * 26 + (ord(ch) - ord("A") + 1)
+    return n
 
 
 def _a1(cell) -> str:
@@ -614,6 +626,53 @@ class ExcelComBridge:
         if isinstance(out, dict) and not out.get("ok"):
             return None
         return out
+
+    def column_snapshot(self, column: str, max_rows: int = 20000) -> dict:
+        """Data extent + live values of one column on the active sheet.
+
+        The smart engine needs the real extent of "A列" before it can write
+        =SUM(...): a guessed A1:A10 would silently miss rows.  End(xlUp) finds
+        the last used row in one COM call, then the block is read once.
+        `values` is index 0 → row 1, so callers keep real row numbers without a
+        second read; `truncated` says the scan window was capped.
+        """
+
+        def _work() -> dict:
+            ws = self._excel.ActiveSheet
+            idx = _col_number(column)
+            if not idx:
+                return {"ok": False, "error": f"invalid column: {column}"}
+            last_row = int(ws.Cells(ws.Rows.Count, idx).End(_XL_UP).Row)
+            head = ws.Cells(1, idx).Value
+            head_empty = head is None or (isinstance(head, str) and not str(head).strip())
+            if last_row <= 1 and head_empty:
+                return {
+                    "ok": True,
+                    "data": {"last_row": 0, "values": [], "truncated": False},
+                }
+            last_row = max(last_row, 1)
+            scan_end = min(last_row, max_rows)
+            block = ws.Range(ws.Cells(1, idx), ws.Cells(scan_end, idx)).Value
+            values: list = []
+            if isinstance(block, (tuple, list)):
+                for row in block:
+                    if isinstance(row, (tuple, list)):
+                        for value in row:
+                            values.append(_normalize_value(value))
+                    else:
+                        values.append(_normalize_value(row))
+            else:
+                values.append(_normalize_value(block))
+            return {
+                "ok": True,
+                "data": {
+                    "last_row": last_row,
+                    "values": values,
+                    "truncated": last_row > max_rows,
+                },
+            }
+
+        return self._with_protection(_work)
 
     # ---------- proactive search across all workbooks ----------
     def list_open_workbooks(self) -> list[dict]:

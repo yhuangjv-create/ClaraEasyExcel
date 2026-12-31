@@ -57,6 +57,7 @@ from mkr.formulas.base import ArgStep, FormulaBase, all_formula_names, get_formu
 from mkr.i18n import tr
 from mkr.intent import detect
 from mkr.license import License
+from mkr.smart import execute as smart_execute
 from mkr.vba import all_template_names, check_code, get_template
 from mkr.vba_gui import VbaPreviewScreen, VbaSetupScreen, _WidePopupComboBox
 
@@ -461,6 +462,7 @@ def _text_has(text: str, needle: str) -> bool:
 class HomeScreen(QWidget):
     open_wizard = Signal(str)  # formula name
     open_vba = Signal(str)  # VBA template key
+    smart_requested = Signal(str)  # plain-language ask (v2.0.0)
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -562,6 +564,22 @@ class HomeScreen(QWidget):
     def _on_search(self) -> None:
         query = self.search.text().strip()
         self._render_cards(query)
+        # v2.0.0: Enter also *runs* a plain-language ask — "给A列求和" lands in
+        # the cell Excel still has selected.  The cards stay listed below, so a
+        # wrong guess costs one click on the wizard instead of a stuck formula.
+        if query:
+            self.smart_requested.emit(query)
+
+    def show_smart_note(self, text: str) -> None:
+        """Gold one-liner above the results: what the smart write just did."""
+        item = QListWidgetItem(text)
+        item.setFlags(Qt.ItemFlag.NoItemFlags)
+        item.setData(Qt.ItemDataRole.ForegroundRole, QColor(_WARN))
+        font = item.font()
+        font.setBold(True)
+        item.setFont(font)
+        item.setSizeHint(QSize(1, 24))
+        self.list_widget.insertItem(0, item)
 
     def _render_cards(self, query: str) -> None:
         cfg = Config.get()
@@ -2256,6 +2274,7 @@ class SidecarWindow(QWidget):
     def _connect_signals(self) -> None:
         self.home.open_wizard.connect(self._open_wizard)
         self.home.open_vba.connect(self._open_vba)
+        self.home.smart_requested.connect(self._run_smart)
         self.wizard.next_ready.connect(self._show_preview)
         self.wizard.cancelled.connect(self._go_home)
         self.preview.go_home.connect(self._go_home)
@@ -2795,6 +2814,33 @@ class SidecarWindow(QWidget):
         cb = QApplication.clipboard()
         cb.setText("=" + self.preview.generated)
         self._set_status(lambda lang: tr("copied", lang=lang))
+
+    # ---------- smart command (v2.0.0) ----------
+    def _run_smart(self, query: str) -> None:
+        """Execute a plain-language ask against the cell Excel has selected.
+
+        A silent no-op when the sentence is not a command (the card list is
+        already the answer) or when Excel is not attached — the search box must
+        never fail loudly just because the ask was a keyword.
+        """
+        if not query or not self.bridge.is_connected():
+            return
+        outcome = smart_execute(self.bridge, query)
+        if outcome is None:
+            return
+        if not outcome.get("ok"):
+            error = str(outcome.get("error") or "")
+            self._set_status(lambda lang: tr("smart_failed", lang=lang, err=error))
+            return
+        target = outcome["plan"]
+        cell = target.address
+        formula = target.formula
+        self._set_status(
+            lambda lang: tr("smart_written", lang=lang, cell=cell, formula=formula)
+        )
+        self.home.show_smart_note(
+            tr("smart_note", lang=Config.get().lang, cell=cell, formula=formula)
+        )
 
     # ---------- status line ----------
     def _set_status(self, renderer: Callable[[str], str]) -> None:

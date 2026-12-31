@@ -52,8 +52,8 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
         "en": "What do you want? (e.g. lookup, sum condition, count, error guard, concat)",
     },
     "home_placeholder": {
-        "zh": "输入关键词或描述（公式 / 宏）",
-        "en": "Type keyword or describe your need (formulas / macros)",
+        "zh": "直接说需求：给A列求和 / A列大于100的个数",
+        "en": "Just ask: sum column A / count column A above 100",
     },
     "home_all": {"zh": "全部公式", "en": "All formulas"},
     "home_recent": {"zh": "最近使用", "en": "Recent"},
@@ -359,6 +359,19 @@ _TRANSLATIONS: dict[str, dict[str, str]] = {
     "ok": {"zh": "好的", "en": "OK"},
     "copied": {"zh": "已复制到剪贴板 ✓", "en": "Copied to clipboard ✓"},
     "written": {"zh": "已写入并计算 ✓", "en": "Written and calculated ✓"},
+    # ---------- v2.0.0 smart command ----------
+    "smart_written": {
+        "zh": "智能写入 {cell}：={formula}（Ctrl+Z 可撤销）",
+        "en": "Smart write {cell}: ={formula} (Ctrl+Z undoes it)",
+    },
+    "smart_note": {
+        "zh": "✓ 已写入 {cell}：={formula}",
+        "en": "✓ Written to {cell}: ={formula}",
+    },
+    "smart_failed": {
+        "zh": "智能写入失败：{err}",
+        "en": "Smart write failed: {err}",
+    },
     "written_format_fixed": {
         "zh": "目标已从文本转为常规，公式已写入并计算 ✓",
         "en": "Target changed from Text to General; formula written and calculated ✓",
