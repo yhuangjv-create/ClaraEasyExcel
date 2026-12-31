@@ -26,7 +26,9 @@ from mkr import __version__
 
 REPO = "yhuangjv-create/ClaraEasyExcel-releases"
 API_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
-RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
+# The list page, not ``/releases/latest``: the latter needs a server-side 302 and
+# proxies/accelerators often swallow it, which looked like "the link never opens".
+RELEASES_PAGE = f"https://github.com/{REPO}/releases"
 # Fallback for machines that cannot reach GitHub at all (many customers need an
 # accelerator for it): the same installer is mirrored on Baidu Netdisk.
 BAIDU_PAGE = "https://pan.baidu.com/s/1fY5zMaptp1pmiwxUpSfpmQ?pwd=9999"

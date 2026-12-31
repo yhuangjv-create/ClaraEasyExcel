@@ -401,7 +401,18 @@ pytest -v
 <a id="changelog"></a>
 ## Changelog
 
-### Latest — v1.30.3 (2026-12-30)
+### Latest — v1.30.4 (2026-12-31)
+
+- Fixed "the GitHub link in the update prompt never opens": it pointed at
+  `https://github.com/<repo>/releases/latest`, which relies on a GitHub 302 redirect to
+  the concrete tag page; accelerators, proxies and antivirus HTTPS scanning often swallow
+  that redirect, so customers saw a blank page. It now points at the non-redirecting list
+  page `https://github.com/yhuangjv-create/ClaraEasyExcel-releases/releases`, which also
+  lets customers pick an older version themselves.
+- If a customer's network cannot reach GitHub at all, the Baidu Netdisk link in the same
+  prompt (code 9999) remains the fallback.
+
+### v1.30.3 (2026-12-30)
 
 - `LICENSE` rewritten as pure commercial terms: the MIT grant and the "source can be
   used, modified and redistributed freely" / "does not narrow the MIT grant" wording are
